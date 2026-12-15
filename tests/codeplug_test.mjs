@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 const html = readFileSync(new URL("../tools/codeplug.html", import.meta.url), "utf8");
 const code = html.split("// ==codec-begin")[1].split("\n").slice(1).join("\n").split("// ==codec-end")[0];
-const m = new Function(code + "; return { parseImage, buildImage, newChannel, nacVal, nacTxt, toneVal, toneTxt, encodeRec, decodeRec, NSECT, SECT };")();
+const m = new Function(code + "; return { parseStockCodeplug, parseImage, buildImage, newChannel, nacVal, nacTxt, toneVal, toneTxt, encodeRec, decodeRec, NSECT, SECT };")();
 const fail = s => { console.log("FAIL: " + s); process.exit(1); };
 const ch = (name, rx, o = {}) => Object.assign(m.newChannel(), { name, rx, tx: rx }, o);
 const zones = [
@@ -28,4 +28,10 @@ if (back[0].ch[1].rec !== keep || diff.length < 1 || diff.length > 2 || diff[0] 
 if (m.nacVal("2a5") !== 0x2A5 || m.nacVal("") !== 0 || m.nacTxt(0x1F) !== "01F") fail("nac text");
 try { m.nacVal("1G"); fail("bad nac accepted"); } catch (e) { if (String(e).startsWith("FAIL")) throw e; }
 try { m.buildImage([{ name: "x", flags: 0, entry: null, ch: [m.newChannel()] }], base); fail("channel with no rx saved"); } catch (e) { if (String(e).includes("FAIL")) throw e; }
+if (process.argv[3]) {	// a real data-memory backup: the zones must match what the firmware's reader makes of it
+  const z = m.parseStockCodeplug(new Uint8Array(readFileSync(process.argv[3])));
+  console.log("stock codeplug:", z.length, "zones,", z.reduce((a, x) => a + x.ch.length, 0), "channels:", z.map(x => x.name + "=" + x.ch.length).join(" "));
+  const im = m.buildImage(z, base), rb = m.parseImage(im);
+  if (rb.length !== z.length || rb.some((x, i) => x.ch.length !== z[i].ch.length)) fail("stock codeplug did not survive the image");
+}
 console.log("ok: codeplug codec round trip (" + diff.join(",") + " changed by a NAC edit)");

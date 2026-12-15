@@ -40,6 +40,8 @@ td.nacdim input{opacity:.35}
     <button id="bWrite" disabled>Write to radio</button>
     <button id="bSave" class="alt" disabled>Save image</button>
     <button id="bLoad" class="alt">Load image</button>
+    <button id="bOld" class="alt" title="Add the zones of an old radio backup (data-memory.bin) as zones of yours">Import old zones</button>
+    <input type="file" id="fOld" accept=".bin" style="display:none">
     <input type="file" id="fImg" accept=".bin" style="display:none">
     <span id="st" class="status">Not connected. You can also load an image file and edit it without a radio.</span>
   </div>
@@ -149,6 +151,46 @@ function buildImage(zones, base) {	// zones -> the channel area (everything outs
   });
   img.set([0x57, 0x58, 0x43, 0x31]); p16(img, 4, zones.length); p16(img, 6, all.length);
   return img;
+}
+// The stock / RadioFoundry codeplug in a 16 MB data-flash backup (data-memory.bin), read as the firmware does it
+// (src/radio.c codeplug_read): channels in block 0x12 (48 bytes each), zones in 0x5C, each channel's TX contact in 0x42 / 0x44
+function bcdN(v, nd) { let r = 0; for (let i = nd - 1; i >= 0; i--) { const d = (v >>> (4 * i)) & 15; if (d > 9) return 0; r = r * 10 + d; } return r; }
+function toneBcd(w) {
+  if (w === 0xFFFF || w === 0) return 0;
+  if (w & 0x8000) { const a = (w >> 8) & 15, b = (w >> 4) & 15, c = w & 15; return a > 7 || b > 7 || c > 7 ? 0 : 0x8000 | a << 6 | b << 3 | c; }
+  let v = 0; for (let i = 3; i >= 0; i--) { const d = (w >> (4 * i)) & 15; if (d > 9) return 0; v = v * 10 + d; } return v;
+}
+function parseStockCodeplug(d) {
+  if (d.length !== 16 * 1024 * 1024) throw new Error("that isn't a 16 MB data-memory backup");
+  const pageOf = blk => { for (let p = 0x1000; p < 0xC9000; p += 0x1000) if (d[p + 0xFFF] === blk) return p; return 0; };
+  const text = (o, n) => { let t = ""; for (let i = 0; i < n && d[o + i] && d[o + i] !== 0xFF; i++) t += d[o + i] >= 32 && d[o + i] < 127 ? String.fromCharCode(d[o + i]) : "?"; return t; };
+  const pc = pageOf(0x12); if (!pc) throw new Error("no channels found in that backup");
+  const n = Math.min(u16(d, pc), 84), chs = [];
+  for (let i = 0; i < n; i++) {
+    const o = pc + 0x10 + 48 * i, c = newChannel();
+    c.rx = bcdN(u32(d, o + 0x10), 8) * 10; c.tx = bcdN(u32(d, o + 0x14), 8) * 10;
+    if (c.rx < 16000000 || c.rx > 1300000000) c.rx = 0;
+    c.name = text(o, 16).slice(0, 14) || "Channel";
+    c.digital = (d[o + 0x18] >> 4) & 1; c.wide = d[o + 0x19] >> 7;
+    c.cc = d[o + 0x1D] & 15; c.ts = (d[o + 0x1D] >> 4) & 1 ? 2 : 1;
+    c.rxt = toneBcd(u16(d, o + 0x21)); c.txt = toneBcd(u16(d, o + 0x23));
+    chs.push(c);
+  }
+  const pt = pageOf(0x42), pk = pageOf(0x44);
+  if (pt && pk) for (let i = 0; i < chs.length; i++) {
+    const k = d[pt + 2 * i + 1]; if (!k) continue;
+    const r = pk + 24 * (k - 1); chs[i].tg = d[r + 0x13] | d[r + 0x14] << 8 | d[r + 0x15] << 16; chs[i].group = d[r + 0x16] !== 3 ? 1 : 0;
+  }
+  const pz = pageOf(0x5C), zones = [];
+  for (let z = 0, nz = pz ? Math.min(d[pz], 11) : 0; z < nz; z++) {
+    const o = pz + 0x10 + 145 * z, zone = { name: text(o, 16) || "Zone", flags: 0, entry: null, ch: [] };
+    for (let i = 0, cnt = Math.min(d[o + 16], 64); i < cnt; i++) {
+      const k = d[o + 17 + 2 * i] | d[o + 18 + 2 * i] << 8;
+      if (k >= 1 && k <= chs.length && chs[k - 1].rx) zone.ch.push({ ...chs[k - 1], raw: null, rec: null });
+    }
+    if (zone.ch.length) zones.push(zone);
+  }
+  return zones;
 }
 // ==codec-end
 
@@ -278,6 +320,17 @@ $("bWrite").onclick = guard(async () => {
   st("Written and read back. The radio has reloaded its zones.", "ok");
 });
 $("bSave").onclick = () => { try { const img = buildImage(zones, base || new Uint8Array(NSECT * SECT).fill(0xFF)); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([img])); a.download = "dm32-channels.bin"; a.click(); } catch (e) { st(String(e.message), "bad"); } };
+$("bOld").onclick = () => $("fOld").click();
+$("fOld").onchange = guard(async () => {
+  const f = $("fOld").files[0]; if (!f) return; $("fOld").value = "";
+  const add = parseStockCodeplug(new Uint8Array(await f.arrayBuffer()));
+  if (!add.length) throw new Error("no zones with channels in that backup");
+  if (!base) { base = new Uint8Array(NSECT * SECT).fill(0xFF); orig = null; }	// no radio read yet: a blank area (read the radio first to keep what it holds)
+  const nch = add.reduce((a, z) => a + z.ch.length, 0);
+  if (!confirm(`Add ${add.length} zones with ${nch} channels from ${f.name} to your zones?`)) return;
+  zones.push(...add); sel = zones.length - add.length; show();
+  st(`Added ${add.length} zones (${nch} channels). Check them, then Write to radio.` + (port ? "" : " Connect and read the radio first if you want to keep its zones."), "ok");
+});
 $("bLoad").onclick = () => $("fImg").click();
 $("fImg").onchange = async () => { const b = new Uint8Array(await $("fImg").files[0].arrayBuffer()); if (b.length !== NSECT * SECT) return st(`that file is ${b.length} bytes: an image is ${NSECT * SECT}`, "bad"); base = b; orig = null; zones = parseImage(b); sel = 0; show(); st(`Loaded ${zones.length} zones.` + (port ? "" : " Connect to write it to a radio."), "ok"); };
 if (!("serial" in navigator)) st("This browser has no Web Serial: use Chrome or Edge on a desktop PC. Loading and editing image files still works.", "bad");
