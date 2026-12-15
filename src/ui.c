@@ -930,7 +930,8 @@ static void home_info(void)
 	p = t;
 	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); put_u(p, rv.cc, 1, '0'); }
 	else if (rv.mode == 2) { static const char hx[] = "0123456789ABCDEF"; p = put_s(p, "NAC ");
-		*p++ = hx[(rv.nac >> 8) & 15]; *p++ = hx[(rv.nac >> 4) & 15]; *p++ = hx[rv.nac & 15]; *p = 0; }
+		uint16_t nac = rv.rx ? rv.nac : radio_p25_tx_nac();	// heard: the call's NAC; otherwise the one this channel sends
+		*p++ = hx[(nac >> 8) & 15]; *p++ = hx[(nac >> 4) & 15]; *p++ = hx[nac & 15]; *p = 0; }
 	else if (rv.am) put_s(p, rv.hz < 30000000 ? "AM  CB, RX only" : rv.hz >= 108000000 && rv.hz < 137000000 ? "AM air band" : "AM  RX only");
 	else if (rv.mode == 3) put_s(p, "NXDN 4800");
 	else if (rv.mode == 4) put_s(p, "NXDN 9600");
@@ -1062,7 +1063,7 @@ static void home_side_b(void)
 	if (sm == 2) {				// P25: the call from the link control (the vocoder is built in)
 		static const char hx[] = "0123456789ABCDEF";
 		p = put_s(t, rv.rx ? "P25 CALL   NAC " : "P25   NAC ");
-		for (int i = 8; i >= 0; i -= 4) *p++ = hx[(p25.nac >> i) & 15];
+		{ uint16_t nac = rv.rx ? p25.nac : radio_p25_tx_nac(); for (int i = 8; i >= 0; i -= 4) *p++ = hx[(nac >> i) & 15]; }	// idle: the NAC this channel sends
 		*p = 0;
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
 		if (!p25.lc_ok) put_s(t, rv.rx ? "Voice" : "Listening");
