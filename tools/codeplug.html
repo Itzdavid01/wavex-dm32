@@ -181,15 +181,18 @@ function parseStockCodeplug(d) {
     const k = d[pt + 2 * i + 1]; if (!k) continue;
     const r = pk + 24 * (k - 1); chs[i].tg = d[r + 0x13] | d[r + 0x14] << 8 | d[r + 0x15] << 16; chs[i].group = d[r + 0x16] !== 3 ? 1 : 0;
   }
-  const pz = pageOf(0x5C), zones = [];
+  const pz = pageOf(0x5C), zones = [], used = new Set();
   for (let z = 0, nz = pz ? Math.min(d[pz], 11) : 0; z < nz; z++) {
     const o = pz + 0x10 + 145 * z, zone = { name: text(o, 16) || "Zone", flags: 0, entry: null, ch: [] };
     for (let i = 0, cnt = Math.min(d[o + 16], 64); i < cnt; i++) {
       const k = d[o + 17 + 2 * i] | d[o + 18 + 2 * i] << 8;
       if (k >= 1 && k <= chs.length && chs[k - 1].rx) zone.ch.push({ ...chs[k - 1], raw: null, rec: null });
     }
-    if (zone.ch.length) zones.push(zone);
+    zones.push(zone);	// an empty zone too (the firmware's own reader leaves those out): you can fill it here
+    for (let i = 0; i < Math.min(d[o + 16], 64); i++) used.add(d[o + 17 + 2 * i] | d[o + 18 + 2 * i] << 8);
   }
+  const loose = chs.filter((c, i) => c.rx && !used.has(i + 1));	// channels the old radio kept in no zone
+  if (loose.length && zones.length < 11) zones.push({ name: "No zone", flags: 0, entry: null, ch: loose.map(c => ({ ...c, raw: null, rec: null })) });
   return zones;
 }
 // ==codec-end
