@@ -184,7 +184,7 @@ Tick the zones you use with <kbd>0</kbd> in the zone list: a box at the left of 
 <tr><td align="center" valign="top" width="220"><img src="guide/ched.png" width="200" alt="Editing a channel."><br><sub>Editing a channel.</sub></td><td align="center" valign="top" width="220"><img src="guide/ched2.png" width="200" alt="Further down: mode, width, tones."><br><sub>Further down: mode, width, tones.</sub></td></tr>
 </table>
 
-Rows: Name, Receive, Transmit (<kbd>&#35;</kbd> makes it receive only), Mode (FM, AM (RX), SSB (RX), DMR, NXDN, P25, NXDN96, dPMR, YSF, M17, D-STAR), Width, RX tone, TX tone, Talk group, Color code, Timeslot, Call (Group or Private), RX list, Squelch, Power, Scan (Yes or Skip).
+Rows: Name, Receive, Transmit (<kbd>&#35;</kbd> makes it receive only), Mode (FM, AM (RX), SSB (RX), DMR, NXDN, P25, NXDN96, dPMR, YSF, M17, D-STAR), Width, RX tone, TX tone, Talk group, Color code, Timeslot, Call (Group or Private), RX list, Squelch, Power, Scan (Yes or Skip), NAC (P25 channels: three hex digits, or P1 / P2 to step; empty: the radio's own NAC).
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: the row. <kbd>OK</kbd>, <kbd>P1</kbd>, <kbd>P2</kbd>: change it. Digits type; <kbd>&#42;</kbd> is the decimal point in a frequency.
 - <kbd>Back</kbd>: save and leave. <kbd>&#42;</kbd> (when not typing a frequency): cancel.
@@ -321,7 +321,7 @@ Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or o
 
 Conventional P25 (Phase 1) receives and transmits on the ham bands; set your radio ID in CONTACTS first. The P25 app (DIGITAL \> P25 trunking) shows calls and can follow trunked systems (receive only).
 
-- <kbd>OK</kbd>: P25 on or off. <kbd>&#42;</kbd>: the talk group you send to. <kbd>&#35;</kbd>: the NAC.
+- <kbd>OK</kbd>: P25 on or off. <kbd>&#42;</kbd>: the talk group you send to. <kbd>&#35;</kbd>: the NAC. A P25 channel with its own NAC (channel editor, NAC row) sends that one instead, and <kbd>&#35;</kbd> says so.
 - <kbd>0</kbd>: trunking on or off. <kbd>1</kbd>: filter (every talk group, yours first, or yours only). <kbd>2</kbd> / <kbd>3</kbd>: add this control channel to the systems / clear the list.
 - In a trunk call: <kbd>4</kbd> skips that talk group, <kbd>5</kbd> holds it.
 - Encrypted calls are muted, and the scan passes them.

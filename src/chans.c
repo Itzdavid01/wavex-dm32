@@ -81,6 +81,7 @@ static void decode(const uint8_t *r, chan_t *c)
 	if (c->am == 3) c->am = 0;
 	c->sq = r[29] <= 10 ? r[29] : 0;
 	c->rxg = r[34] <= CH_RXG ? r[34] : 0;
+	c->nac = rd16(r + 35); if (c->nac > 0xFFF) c->nac = 0;	// P25 NAC (0 / FFFF: the radio's own)
 	if (!c->name[0]) strcpy(c->name, "Channel");
 }
 void chans_decode(const uint8_t *r, chan_t *c) { decode(r, c); }	// EA7JRS: the repeater list's 48-byte records start with one
@@ -96,9 +97,10 @@ static void encode(const chan_t *c, uint8_t *r)
 	r[29] = c->sq <= 10 ? c->sq : 0;
 	wr32(r + 30, c->tg);
 	r[34] = c->rxg <= CH_RXG ? c->rxg : 0;
+	wr16(r + 35, c->nac <= 0xFFF ? c->nac : 0);
 }
 void chans_encode(const chan_t *c, uint8_t *r) { encode(c, r); }	// 1.4.1: any zone's channel as a record (pcread.c)
-static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0 };
+static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 };
 const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);

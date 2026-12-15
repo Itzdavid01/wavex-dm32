@@ -195,6 +195,19 @@ int main(void) {
 		if (chans_zone_flags(z3 - 1) != 0) { printf("flags: FF read as set\n"); return 1; }
 		printf("ok: zone flags stay with their zones (reload, rename, channels in and out, a zone deleted before them)\n");
 	}
+	{	// a P25 channel's own NAC (bytes 35-36): kept, and an old record (zeros or FFFF there) reads as the radio's own (0)
+		chan_t a, b; uint8_t r[CH_REC];
+		memset(&a, 0, sizeof a); strcpy(a.name, "P25"); a.rx = 851000000; a.tx = 806000000; a.digital = 3; a.nac = 0x2A5;
+		chans_encode(&a, r); chans_decode(r, &b);
+		if (b.nac != 0x2A5 || r[35] != 0xA5 || r[36] != 0x02) { printf("nac: %03X want 2A5 (bytes %02X %02X)\n", b.nac, r[35], r[36]); return 1; }
+		a.nac = 0; chans_encode(&a, r); chans_decode(r, &b);
+		if (b.nac != 0) { printf("nac: %03X want 0\n", b.nac); return 1; }
+		r[35] = r[36] = 0xFF; chans_decode(r, &b);
+		if (b.nac != 0) { printf("nac: an old FFFF reads %03X want 0\n", b.nac); return 1; }
+		r[35] = 0; r[36] = 0x20; chans_decode(r, &b);
+		if (b.nac != 0) { printf("nac: out of range %03X want 0\n", b.nac); return 1; }
+		printf("ok: a P25 channel's NAC round-trips; old and out-of-range values read as the radio's own\n");
+	}
 	return 0;
 }
 int app_n;

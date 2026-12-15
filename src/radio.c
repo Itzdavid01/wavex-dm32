@@ -48,7 +48,7 @@ static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too
 // ---- WaveX's own channels (zone 0) ----
 #define W 1
 #define NW 0
-#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0 }
+#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 }
 static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
@@ -185,7 +185,7 @@ static void mem_build(void)
 		mem_slot[mem_n++] = (uint8_t)i;
 	}
 }
-static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0 };
+static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };
 // Zone 2: the repeaters, nearest first once GPS has a fix. From the website's list in the data flash (FLASH_RPT: "WXRP",
 // count, record size 32; records: rx, tx (u32 Hz), tone (u16, CTCSS 0.1 Hz or DCS 0x8000|octal), lat, lon (i32, 1e-5 deg),
 // name 13, wide) when there is one, else the built-in list (empty in the public build). The NRPT nearest are kept here.
@@ -382,7 +382,10 @@ static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 int radio_sending_data(void) { return sms_tx || text_tx; }	// 1.5 (#76): a text, a reply or a position going out (no mic)
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
-uint16_t radio_p25_nac(void) { return p25_tx_nac; }
+uint16_t radio_p25_nac(void) { return p25_tx_nac; }		// the radio's own NAC (the one saved in Settings)
+// The NAC a P25 transmission sends: the channel's own when it has one (the editor's NAC row), else the radio's
+uint16_t radio_p25_ch_nac(void) { if (vfo) return 0; const chan_t *c = zone_chan(zone, idx); return c->digital == 3 ? c->nac : 0; }
+uint16_t radio_p25_tx_nac(void) { uint16_t n = radio_p25_ch_nac(); return n ? n : p25_tx_nac; }
 uint16_t radio_p25_tg(void) { return p25_tx_tg; }
 int radio_p25_tx(void) { return p25_tx; }
 static int changed = 1;
@@ -1147,7 +1150,7 @@ int radio_ptt(int down)
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }
 		voice_stop();
-		p25tx_cfg_t c = { p25_tx_nac, gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
+		p25tx_cfg_t c = { radio_p25_tx_nac(), gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
 		gw_once = 0;
 		p25tx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
@@ -1969,7 +1972,7 @@ void radio_tick(uint32_t ms)
 		} else if (p25_tx == 1 && !phy_busy()) {	// the watchdog stopped it
 			// test4: PTT is still held: key up again (a new header, the voice goes on after a short gap), up to three
 			// times in an over; only then give up with the message
-			p25tx_cfg_t c = { p25_tx_nac, p25_tx_tg, saved.dmr_id, 1, 2 };
+			p25tx_cfg_t c = { radio_p25_tx_nac(), p25_tx_tg, saved.dmr_id, 1, 2 };
 			if (p25_rekeys < 3) {
 				p25_rekeys++;
 				p25tx_start(&c);

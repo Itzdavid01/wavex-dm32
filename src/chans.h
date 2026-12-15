@@ -14,6 +14,7 @@
 //             28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 spare   30 talk group or ID (u32)   34-39 spare
 //   1.1.3: flags bits 2-3 receive AM (1) / SSB (2) on an FM channel; byte 29 squelch (0 the radio's setting, 1-10 = SQ 0-9);
 //   1.3: flags bit 6: left out of scans.
+//   P25 channels: bytes 35-36 the NAC to transmit (u16, 0x001-0xFFF; 0 or FFFF = the radio's own NAC, as an old record has).
 //             byte 34 receive talk group list (0 none: every group plays; 1-16). Sector 0 from 0xC20: the 16 lists, 56 bytes
 //             each: name (8, zero padded), 12 talk groups (u32; 0 or FFFFFFFF unused)
 #pragma once

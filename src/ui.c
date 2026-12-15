@@ -1376,7 +1376,7 @@ static void p25_draw(int full)
 	// what PTT sends
 	ni = 0;
 	p = put_s(t, radio_p25_tx() ? "SENDING  NAC " : "TX  NAC ");
-	for (int i = 8; i >= 0; i -= 4) *p++ = hx[(radio_p25_nac() >> i) & 15];
+	for (int i = 8; i >= 0; i -= 4) *p++ = hx[(radio_p25_tx_nac() >> i) & 15];	// the channel's own NAC, else the radio's
 	p = put_s(p, "  TG ");
 	if (p25_editing) { p = put_u(p, p25_tg_edit, 1, ' '); *p++ = '_'; *p = 0; }
 	else p = put_u(p, radio_p25_tg(), 1, ' ');
@@ -3670,6 +3670,7 @@ static void app_key(int k)
 			return;
 		}
 		if (k == K_STAR) { p25_editing = 1; p25_tg_edit = 0; p25_draw(0); return; }
+		if (k == K_HASH && radio_p25_ch_nac()) { toast("This channel has its own NAC\n(Channels: edit)"); return; }
 		if (k == K_HASH) {			// NAC: the one heard on this frequency, the default 293, the next ones
 			uint16_t n = radio_p25_nac();
 			uint16_t heard = p25.nac && p25.nac != 0xF7E ? p25.nac : 0x293;

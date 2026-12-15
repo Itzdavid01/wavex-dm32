@@ -18,6 +18,7 @@ typedef struct {
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
 	uint8_t skip;		// 1.3: left out of scans
+	uint16_t nac;		// P25: the NAC this channel transmits (0x001-0xFFF; 0 the radio's own)
 } chan_t;
 
 #define MAX_ZONES 12
@@ -164,6 +165,8 @@ void radio_set_dmr(int on, int cc, int ts, uint32_t tg);
 uint32_t radio_dmr_id(void);
 
 extern uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder
+uint16_t radio_p25_tx_nac(void);	// the NAC P25 transmit sends now: the channel's own, else the radio's
+uint16_t radio_p25_ch_nac(void);	// the channel's own NAC (0: none)
 void radio_set_p25(uint16_t nac, uint16_t tg);	// what P25 transmit sends
 uint16_t radio_p25_nac(void);
 uint16_t radio_p25_tg(void);
