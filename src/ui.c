@@ -16,6 +16,7 @@
 #include "fonts.h"
 #include "icons.h"
 #include "radio.h"
+#include "mcw.h"
 #include "boot.h"
 #include "rf.h"
 #include "flash.h"
@@ -2147,9 +2148,10 @@ static void keytest_draw(void)
 }
 
 static uint32_t raw_ms;
+static void morse_air_end(const char *note);	// (extras.inc)
 void ui_key_raw(int k)
 {
-	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; }
+	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; if (k != K_NONE) morse_air_end("Stopped"); }	// (here: also with the screen dark)
 	if (screen != S_APP || app_id != A_KEYTEST) return;
 	if (k != key_now) { key_now = k; if (k) keys_seen |= 1u << k; keytest_draw(); }
 }
@@ -4204,6 +4206,7 @@ static void home_live(void);
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)
 {
+	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on P25: PTT stops it, press again to talk
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
@@ -4491,6 +4494,7 @@ void ui_crash_screen(uint32_t vec, uint32_t pc)
 void ui_key(int k)
 {
 	idle_key_ms = 0; led_emerg_rx = 0;
+	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on P25: any key stops it and does nothing else
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
@@ -4686,6 +4690,7 @@ void ui_tick(uint32_t ms)
 		if (lim && !key_lock && idle_key_ms > lim && screen != S_PIN) { key_lock = 1; if (screen == S_HOME) { status_bar(); toast("Keys locked"); } }
 	}
 	mo_tap_ms += ms; ch_tap_ms += ms;
+	morse_air_tick();
 	cwb_tick(ms);		// the CW beacon and the fox (cwb.inc)
 	{ static uint32_t ca; if (screen == S_APP && app_id == A_MORSE && mo_page && (ca += ms) >= 1000) { ca = 0; cwb_draw(0); } }
 	{ static uint32_t ga; if (screen == S_APP && app_id == A_RSSI && (ga += ms) >= (uint32_t)gr_secs[gr_win] * 1000u / GR_W) { ga = 0; graph_draw(0); } }

@@ -7,6 +7,7 @@
 //   words: LC (RS 24,12,13) or encryption sync (RS 24,16,9), and the low speed data.
 //   Terminator (72): sync, NID, zeros.
 #include "p25tx.h"
+#include "mcw.h"
 #include "board.h"
 #include "p25fec.h"
 #include "p25_bits.h"
@@ -190,6 +191,7 @@ void p25tx_poll(void)
 		while (npcm < 160 && p_tail != p_head) { pcm[npcm++] = pend[p_tail & 1023]; WX_SYNC(); p_tail++; }
 		if (npcm < 160) break;
 		npcm = 0;
+		if (mcw_on()) mcw_fill(pcm, 160);	// the Morse app's tone instead of the microphone, a whole voice frame at a time
 		if (f_head - f_tail < FQ) { uint32_t t0 = board_ticks(); encode20(fq[f_head % FQ], pcm); WX_SYNC(); f_head++;
 			uint32_t us = (board_ticks() - t0) / 84u; if (us > p25tx_enc_us) p25tx_enc_us = us; }
 	}

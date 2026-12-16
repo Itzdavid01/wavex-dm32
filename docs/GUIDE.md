@@ -503,7 +503,7 @@ A few small games.
 - **Signal graph**: dBm on this frequency over the last 20 s, even with the squelch shut. <kbd>OK</kbd>: auto or fixed scale.
 - **Tone scan**: which CTCSS tone a station sends (it must be talking). <kbd>OK</kbd> keeps it.
 - **Reverse**, **Talkaround**: <kbd>OK</kbd> turns them on or off on a repeater channel ("No repeater split here" otherwise).
-- **Morse**: type a message; <kbd>OK</kbd> plays it here, <kbd>&#35;</kbd> sends it on the air (FM). <kbd>Down</kbd>: the CW beacon, the fox and ARTS (all Off until you set them).
+- **Morse**: type a message; <kbd>OK</kbd> plays it here, <kbd>&#35;</kbd> sends it on the air, on an FM or a P25 channel. On P25 it goes out as voice with the channel's NAC and talk group, at the nearest of 5, 6, 7, 8, 9, 10, 12, 15, 20 and 30 words a minute, and any key or PTT stops it; the other digital modes refuse. <kbd>Down</kbd>: the CW beacon, the fox and ARTS (all Off until you set them).
 - **S-meter**: a needle. <kbd>OK</kbd>: reset the peak. <kbd>&#35;</kbd>: antenna check (save antenna A, then swap).
 - **Waypoints**: three places, with an arrow, distance and bearing. <kbd>1</kbd>-<kbd>3</kbd> pick, <kbd>OK</kbd> saves here, <kbd>&#35;</kbd> GO TO, <kbd>&#42;</kbd> deletes.
 - **SSDV images**: pictures sent in FSK (as the APRS LoRa+ tracker sends them), drawn as they come; the last one is kept.
