@@ -140,6 +140,17 @@ check "  a temporary one stays" "$(tg "sel:0,0 $APP * 7 7 ok * 6 5 5 3 6 ok")" "
 check "  nor as the radio's" "$(run "p25ch:NacOnly,446400000,0,054 $APP * 7 7 ok * 6 5 5 3 6 ok msg $TX" v22,v23)" "Talk group 1-65535|77 054|v22=0 v23=77"
 check "65535 is" "$(tg "sel:0,0 $APP * 6 5 5 3 5 ok")" "65535"
 
+# ---- a number half typed is gone when the P25 app is left or the channel changes: 45 typed after it is 45 ----
+for a in "a talk group|*|45 054|45 0F1" "a NAC|#|100 045|200 045"; do n=${a%%|*}; a=${a#*|}; e=${a%%|*}; a=${a#*|}; w=${a%|*}; o=${a#*|}
+	HALF="sel:0,0 $APP $e 1 2"; AGAIN="$e 4 5 ok"
+	check "$n half typed, then home and the app again" "$(last "$HALF $HOME $APP $AGAIN")" "$w"
+	check "  another app" "$(last "$HALF open:215 t:100 $APP $AGAIN")" "$w"
+	check "  Back twice" "$(last "$HALF back back t:100 $APP $AGAIN")" "$w"
+	check "  SK2 (the flashlight), and back" "$(run "set:41,1 $HALF sk2 t:100 back t:100 $APP $AGAIN $TX")" "$w|"
+	check "  another channel chosen meanwhile: the next digit isn't taken as one, nor as a command" "$(last "$HALF sel:0,1 0 $AGAIN")" "$o"
+	check "  the PC wrote the channels meanwhile" "$(last "$HALF chload sel:0,0 0 $AGAIN")" "$w"
+done
+
 # ---- an over that starts again after a stall keeps what it started with ----
 check "the channel changed meanwhile: still the first one's" "$(run "sel:0,0 PTT t:100 sel:0,1 phystall t:100 txst p25tx")" "1|100 054|"
 check "  the next over: the new channel's" "$(last "sel:0,0 PTT t:100 sel:0,1 phystall t:100 PTTUP t:100")" "200 0F1"

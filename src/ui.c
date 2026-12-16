@@ -1364,6 +1364,18 @@ static void p25_track(void)		// once a second: a new call (or a new talker) goes
 }
 static uint32_t p25_tg_edit; static int p25_tg_n, p25_editing;	// 1 typing a talk group: * starts, OK sets; 2 typing a NAC: # starts; p25_tg_n: a digit typed
 static uint16_t p25_nac_edit; static int p25_nac_n;	// the NAC typed so far, its digits (0: nothing yet)
+static int p25_ed_vfo, p25_ed_z, p25_ed_i; static uint32_t p25_ed_rev;	// where it is being typed
+static void p25_edit(int what)
+{
+	p25_editing = what; p25_tg_edit = 0; p25_tg_n = 0; p25_nac_edit = 0; p25_nac_n = 0;
+	p25_ed_vfo = radio_is_vfo(); p25_ed_z = radio_zone(); p25_ed_i = radio_index(); p25_ed_rev = chans_rev;
+}
+static int p25_edit_gone(void)	// 1: the channel changed while a number was being typed (a scan, the PC): the number goes, it was for the other one
+{
+	if (!p25_editing || (p25_ed_vfo == radio_is_vfo() && p25_ed_z == radio_zone() && p25_ed_i == radio_index() && p25_ed_rev == chans_rev)) return 0;
+	p25_editing = 0;
+	return 1;
+}
 static void p25_save_tx(void)
 {
 	saved.v[20] = (uint8_t)(radio_p25_nac() >> 8); saved.v[21] = (uint8_t)radio_p25_nac();
@@ -1376,6 +1388,7 @@ static void p25_draw(int full)
 	char t[96], *p;	// 1.1.2: room for the diagnostic line (40 overflowed while sending and crashed the radio)
 	static const char hx[] = "0123456789ABCDEF";
 	int on = rv.mode == 2;
+	if (p25_edit_gone()) full = 1;
 	if (full) {
 		app_title("P25");
 		gfx_text_c(&f_tiny, SAFE_W / 2, 278, p25_editing == 2 ? "NAC: P1 P2 for A-F  # heard  OK sets" : on ? "*TG  #NAC  0 trunk  1 filter  2/3 sys" : "OK: listen to P25 here", C_DIM, C_BG);
@@ -3380,6 +3393,7 @@ static void open_app(int id)
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	screen = S_APP;
 	app_id = id;
+	p25_editing = 0;			// (a number half typed in the P25 app, left by any way)
 	if (id == A_CHANNELS) channels_open(radio_zone());
 	if (id == A_ZONES) { zmap_build(); zdel_z = -1; zones_list_set(zmap_pos(radio_zone())); }
 	if (id == A_SCOPE) scope_open();
@@ -3719,10 +3733,11 @@ static void app_key(int k)
 		return;
 	case A_GAME: games_key(k); return;
 	case A_P25:
+		if (p25_edit_gone()) { p25_draw(1); return; }	// (this key was for the number too)
 		if (p25_editing == 2) { p25_nac_key(k); return; }
 		if (p25_editing) { p25_tg_key(k); return; }
-		if (k == K_STAR) { p25_editing = 1; p25_tg_edit = 0; p25_tg_n = 0; p25_draw(0); return; }
-		if (k == K_HASH) { p25_editing = 2; p25_nac_edit = 0; p25_nac_n = 0; p25_draw(1); return; }
+		if (k == K_STAR) { p25_edit(1); p25_draw(0); return; }
+		if (k == K_HASH) { p25_edit(2); p25_draw(1); return; }
 		if (k == K_0 && rv.mode == 2) {	// trunking: this frequency is the control channel
 			int now = !radio_trunking();
 			radio_trunk(now);
