@@ -584,16 +584,19 @@ static int morse_send(const char *s, int air)	// plays (air: keys the radio, a t
 	if (air) { delay_ms(200); radio_ptt(0); } else beep_done();
 	return 1;
 }
-// P25 (the private branch p25-morse): the tone goes through the voice encoder (mcw.c), in the background, as the main
-// loop has to keep encoding. mo_air: 1 sending, 2 the over is ending; the microphone stays off until it is over
+// Digital modes: the tone goes through the voice encoder (mcw.c), in the background, as the main loop has to keep
+// encoding. mo_air: 1 sending, 2 the over is ending; the microphone stays off until it is over
 static uint8_t mo_air; static const char *mo_air_note;
 static const char *cwb_code(char c);	// (cwb.inc)
-static void morse_p25(void)
+static void morse_digital(void)
 {
-	mcw_start(mo_txt, mo_wpm, cwb_code);	// before PTT: not a moment of microphone
+	static const char *const nm[9] = { "", "DMR", "NXDN", "P25", "NXDN", "", "YSF", "M17", "D-STAR" };
+	int m = radio_digital();
+	if (m == 1 && !codec_ready()) { toast("No voice codec installed"); return; }	// (the others' PTT says so)
+	mcw_start(mo_txt, mo_wpm, cwb_code, m == 3 ? MCW_P25 : MCW_LEVEL);	// before PTT: not a moment of microphone
 	if (!radio_ptt(1)) { mcw_off(); toast(radio_tx_why()); return; }
 	mo_air = 1;
-	char t[48], *p = put_s(t, "Sending on P25, ");	// (the speed as sent: mcw.c)
+	char t[48], *p = put_s(t, "Sending on "); p = put_s(p, nm[m <= 8 ? m : 0]); p = put_s(p, ", ");	// (the speed as sent: mcw.c)
 	p = put_u(p, (uint32_t)(1200 / mcw_dot_ms(mo_wpm)), 1, ' '); put_s(p, " wpm\nAny key stops");
 	toast(t);
 }
@@ -620,8 +623,7 @@ static void morse_key(int k)
 	mo_tap = -1;
 	if (k == K_P1 || k == K_P2) { mo_wpm = k == K_P2 ? (mo_wpm < 30 ? mo_wpm + 1 : 30) : (mo_wpm > 5 ? mo_wpm - 1 : 5); morse_draw(0); return; }
 	if (k == K_OK && mo_n) { morse_send(mo_txt, 0); return; }
-	if (k == K_HASH && mo_n && radio_digital() == 3) { morse_p25(); return; }
-	if (k == K_HASH && mo_n && radio_digital()) { toast("Morse: FM or P25 only"); return; }	// (the other modes' voice has no tone)
+	if (k == K_HASH && mo_n && radio_digital()) { morse_digital(); return; }
 	if (k == K_HASH && mo_n) { morse_send(mo_txt, 1); morse_draw(1); return; }
 	if (k == K_STAR) {			// practice: listen first, then * again shows them
 		if (mo_quiz[0] && !mo_show) { mo_show = 1; morse_draw(0); return; }

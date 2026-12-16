@@ -7,6 +7,7 @@
 //  interrupt arms one burst (three LC headers, voice A-F, the terminator); the RF TX interrupt keys the RF and PA for
 //  the burst and the next timeslot interrupt unkeys it, so the radio hears the other slot.
 #include "dmr.h"
+#include "mcw.h"
 #include "crypt.h"
 #include "t3.h"
 #include "hw.h"
@@ -1192,6 +1193,7 @@ void dmr_poll(void)
 			static uint8_t bits[49];
 			for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = micq[(mic_tail + (uint32_t)i) & (MQ - 1)];
 			WX_SYNC(); mic_tail += CODEC_FRAME;
+			if (mcw_on()) mcw_fill(pcm, CODEC_FRAME);	// the Morse app's tone instead of the microphone
 			codec_encode(pcm, bits);
 			uint8_t *q = tq[tq_head % TQ]; memset(q, 0, 9);
 			for (int i = 0; i < 49; i++) if (bits[i]) q[i >> 3] |= (uint8_t)(0x80 >> (i & 7));

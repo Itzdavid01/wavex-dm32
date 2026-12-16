@@ -2,6 +2,7 @@
 // WaveX DM-32: D-STAR DV (dstar.h). From the JARL specification; DM32-nxdn-p25's dv_frame.c (GPL-3.0, lyra XE1POC) was
 // the reference for the header interleave (24 rows, rows 0-11 one bit longer) and the bit orders.
 #include "dstar.h"
+#include "mcw.h"
 // EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
 #include "inbox.h"
 extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
@@ -245,6 +246,7 @@ void dstartx_poll(void)
 		static int16_t pcm[MBE_FRAME_LEN];
 		for (int i = 0; i < MBE_FRAME_LEN; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		WX_SYNC(); p_tail += MBE_FRAME_LEN;
+		if (mcw_on()) mcw_fill(pcm, MBE_FRAME_LEN);	// the Morse app's tone instead of the microphone
 		mbe2400_enc_frame(&emem, pcm, aq[a_head % 8]);
 		WX_SYNC(); a_head++;
 	}

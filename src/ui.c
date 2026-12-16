@@ -4206,7 +4206,7 @@ static void home_live(void);
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)
 {
-	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on P25: PTT stops it, press again to talk
+	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on a digital mode: PTT stops it, press again to talk
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
@@ -4494,7 +4494,7 @@ void ui_crash_screen(uint32_t vec, uint32_t pc)
 void ui_key(int k)
 {
 	idle_key_ms = 0; led_emerg_rx = 0;
-	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on P25: any key stops it and does nothing else
+	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on a digital mode: any key stops it and does nothing else
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back

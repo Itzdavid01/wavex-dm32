@@ -1,3 +1,4 @@
+#include "../src/mcw.h"
 #include "../src/board.h"
 #include <stdlib.h>
 // WaveX DM-32 simulator: stand-ins for the radio chips and the data flash, with a few fake signals.
@@ -218,6 +219,7 @@ void dmr_poll(void)
 	}
 	dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B'));
 	sim_rf_mode = (sim_rf_mode & ~0x1000u) | (dmr_diag.any ? 0 : 0x1000u);
+	if (sim_dmrtx && mcw_on()) { int16_t x[80]; mcw_fill(x, 80); }
 	if (!chk || !sim_dmr || ++n % 12) return;
 	dmr_diag.sys_ints += 2; dmr_diag.ticks += 2;
 	if (sim_dmrtx) { dmr_diag.tx_ticks += 2; dmr_stats.tx_bursts++; dmr_rftx_n++; rf.pa_keys++; return; }
@@ -248,12 +250,11 @@ void rf_dmr(int on, uint32_t hz) {}
 p25_state_t p25;
 void p25_start(void) { memset(&p25, 0, sizeof p25); p25.alg = 0x80; } void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {} uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 #include "../src/p25tx.h"
-#include "../src/mcw.h"
 #include "../src/phy.h"
 p25tx_stats_t p25tx_stats; phy_stats_t phy_stats;
 static int sim_tx;
 uint32_t sim_p25_tg; uint16_t sim_p25_nac;	// what the P25 transmitter was given last (tests: "p25tx")
-void p25tx_start(const p25tx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = c->group; sim_p25_tg = c->dst; sim_p25_nac = c->nac; } void p25tx_pcm(const int16_t *x, int n) {} void p25tx_poll(void) { int16_t x[80]; if (mcw_on()) mcw_fill(x, 80); }	// (10 ms of the Morse tone a turn)
+void p25tx_start(const p25tx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = c->group; sim_p25_tg = c->dst; sim_p25_nac = c->nac; } void p25tx_pcm(const int16_t *x, int n) {} void p25tx_poll(void) {}
 void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0; } int p25tx_queued(void) { return 0; }
 void phy_data_burst(void) {}
 void rf_ssb(int on) { (void)on; }
@@ -272,7 +273,8 @@ void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 uint32_t sim_phy_hz;	// the frequency of the last digital transmission (tests: "phyhz")
 int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_phy_hz = hz; sim_tx = 1; return 1; }
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
-void phy_poll(void) {} int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
+void phy_poll(void) { int16_t x[80]; if (sim_tx && mcw_on()) mcw_fill(x, 80); }	// (10 ms of the Morse tone a turn)
+ int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;
 void p25_rx_reset(void) { p25.alg = 0x80; }	// 1.5: (as p25.c: the last call's encryption forgotten)
 #include "../src/nxdntx.h"

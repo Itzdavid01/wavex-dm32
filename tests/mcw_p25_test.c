@@ -14,16 +14,11 @@
 #include "imbe/typedef.h"
 #include "imbe/imbe_state.h"
 
-static int16_t heard[8000 * 120]; static int nheard;
+#include "mcw_read.h"
 uint32_t board_ticks(void) { static uint32_t t; return t += 84; }
-void voice_out(const int16_t *p) { if (nheard + 160 <= (int)(sizeof heard / 2)) { memcpy(heard + nheard, p, 320); nheard += 160; } }
+void voice_out(const int16_t *p) { hear(p); }
 int voice_room(void) { return 1000; } void voice_idle_check(void) {}
 uint32_t rf_rx_max(void) { return 0xFFFFFFFFu; }
-
-static const char *const tab[36] = { ".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..", ".---", "-.-", ".-..", "--", "-.", "---",
-	".--.", "--.-", ".-.", "...", "-", "..-", "...-", ".--", "-..-", "-.--", "--..",
-	"-----", ".----", "..---", "...--", "....-", ".....", "-....", "--...", "---..", "----." };
-static const char *code(char c) { return c >= 'A' && c <= 'Z' ? tab[c - 'A'] : c >= '0' && c <= '9' ? tab[26 + c - '0'] : 0; }
 
 static double c4fm[81];			// as p25_air_test.c: TIA-102.BAAA's pulse at 10 samples a symbol
 static void c4fm_make(void)
@@ -51,7 +46,7 @@ static int over(const char *text, int wpm, int stop_ms)	// one transmission; its
 	uint8_t ch[36]; int16_t pcm[80] = { 0 }; int r = 0, ms = 0, stopped = 0;
 	nheard = 0; memset(&p25, 0, sizeof p25); p25_start(); imbe_init();
 	for (int i = 0; i < 400; i++) air(rand() & 3);
-	mcw_start(text, wpm, code); p25tx_start(&c);
+	mcw_start(text, wpm, code, MCW_P25); p25tx_start(&c);
 	while (r != 2 && ms < 110000) {
 		for (int b = 0; b < 3; b++) p25tx_pcm(pcm, 80);
 		p25tx_poll(); p25tx_poll();
@@ -63,29 +58,6 @@ static int over(const char *text, int wpm, int stop_ms)	// one transmission; its
 	for (int i = 0; i < 1500; i++) air(rand() & 3);
 	mcw_off();
 	return r == 2 ? ms : -1;
-}
-static double worst_on;			// the largest error in a tone's length, in dots
-static void read_back(int wpm, char *out)
-{
-	static double e[sizeof heard / 2 / 40 + 1]; int n = 0; double top = 0; int dot = mcw_dot_ms(wpm);
-	for (int i = 0; i + 80 <= nheard; i += 40, n++) {	// the level of 700 Hz, every 5 ms
-		double a = 0, b = 0; for (int k = 0; k < 80; k++) { double w = 0.5 - 0.5 * cos(2 * M_PI * k / 80); a += w * heard[i + k] * cos(2 * M_PI * 700 * k / 8000); b += w * heard[i + k] * sin(2 * M_PI * 700 * k / 8000); }
-		e[n] = sqrt(a * a + b * b); if (e[n] > top) top = e[n];
-	}
-	char el[12]; int ne = 0, on = 0, run = 0; char *o = out; worst_on = 0;
-	for (int i = 0; i <= n; i++) {
-		int now = i < n && e[i] > top * 0.35;
-		if (now == on && i < n) { run += 5; continue; }
-		if (on) { int dash = run > 2 * dot; double err = fabs(run - (dash ? 3 : 1) * (double)dot) / dot; if (err > worst_on) worst_on = err; if (ne < 11) el[ne++] = dash ? '-' : '.'; }
-		if ((!on && run > 2 * dot) || i == n) {
-			el[ne] = 0;
-			if (ne) { char c = '?'; for (int k = 0; k < 36; k++) if (!strcmp(tab[k], el)) c = (char)(k < 26 ? 'A' + k : '0' + k - 26); *o++ = c; }
-			ne = 0; if (run > 5 * dot && o != out && i < n) *o++ = ' ';
-		}
-		on = now; run = 5;
-	}
-	while (o != out && o[-1] == ' ') o--;
-	*o = 0;
 }
 int main(int argc, char **argv)
 {

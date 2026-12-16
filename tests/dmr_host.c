@@ -52,6 +52,7 @@ volatile uint32_t *host_reg(uint32_t a)
 #define R(o) (settle(), c7[(o) / 4])
 static int wfind(int from, uint16_t off, uint32_t v) { settle(); for (int i = from; i < wn; i++) if (wlog[i].off == off && wlog[i].v == v) return i; return -1; }
 
+#include "mcw_read.h"
 // ---- time and interrupts. board_ticks() moves the clock 50 us a call, so loops that wait on it end; while the
 // model's slot clock runs it gives the timeslot interrupt every 30 ms, the RF TX interrupt 2.6 ms before a slot the
 // driver armed, and timer 5's after the burst, all only with interrupts on (not inside irq_off, not inside a handler) ----
@@ -98,9 +99,17 @@ int tx_policy_ok(uint32_t hz, int digital) { (void)hz; (void)digital; return 1; 
 uint8_t cal_tx_center(void) { return 115; }
 uint16_t cal_modcal(uint32_t hz) { (void)hz; return 0x4D4D; }
 void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME]) { (void)bits; memset(pcm, 0, sizeof(int16_t) * CODEC_FRAME); }
-void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) { (void)pcm; memset(bits, 0, 49); }
+void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) 	// (a stand-in: one bit says whether the frame has a tone)
+{
+	int pk = 0; for (int i = 0; i < CODEC_FRAME; i++) if (pcm[i] > pk) pk = pcm[i];
+	memset(bits, 0, 49); bits[0] = pk > 2000;
+}
 int ambe_decode(const uint8_t *in9, uint8_t *bits49) { (void)in9; memset(bits49, 0, 49); return 0; }
-void ambe_encode(const uint8_t *bits49, uint8_t *out9) { (void)bits49; memset(out9, 0, 9); }
+void ambe_encode(const uint8_t *bits49, uint8_t *out9)	// (what goes on the air: heard as the tone or nothing)
+{
+	static int16_t p[160]; for (int i = 0; i < 160; i++) p[i] = (int16_t)(bits49[0] ? 8000 * sin(2 * M_PI * 700 * i / 8000) : 0);
+	hear(p); memset(out9, 0, 9);
+}
 int crypt_tx_on(void) { return 0; }
 void crypt_rx_call(int p) { (void)p; }
 void crypt_rx_new(int p) { (void)p; }
@@ -581,6 +590,29 @@ static void test_texts(uint32_t t0)
 	test_capture(t0);
 }
 
+// the Morse app's tone instead of the microphone: every letter goes out, also the last, through a repeater too that takes
+// a second to wake (the voice waits in the queue meanwhile, and what is left in it at the end is dropped)
+static void test_morse(int via, uint32_t t0)
+{
+	char got[400]; const char *t = "CQ DE N0CALL K";
+	fresh('A', 0, t0);
+	if (via) dmr_set_repeater(1);
+	nheard = 0;
+	mcw_start(t, 15, code, MCW_LEVEL);
+	CHECK(dmr_tx(1, 446000000, 0, 9, 1, 555555) == 1, "key-up");
+	int ms = 0;
+	for (; ms < 30000 && !mcw_done(); ms += 10) {
+		run_ms(10); run_isr(IRQ_PCM_WR);
+		if (via && ms == 1000) sender_on();
+		if (via && ms >= 1000 && ms % 30 == 10) deframed(INFO_VOICE(1, 1) | 4u | ((uint32_t)(ms / 30 & 1) << 22));
+	}
+	CHECK(dmr_transmitting(), "still sending at %d ms", ms);
+	dmr_tx(0, 0, 0, 0, 0, 0); dmr_tx_cleanup(); dmr_tx_woke_take(); mcw_off();
+	read_back(15, got);
+	CHECK(!strcmp(got, t), "%s: \"%s\" after %d ms", via ? "repeater" : "direct", got, ms);
+	sender = 0; dmr_set_repeater(0);
+}
+
 int main(void)
 {
 	// the buffers the driver reaches by address: TX / RX RAM and the voice RAM (0x16000000), the mic's samples (0x18000000)
@@ -590,7 +622,7 @@ int main(void)
 	test_start();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
 		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); }
-		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]);
+		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]); test_morse(0, starts[i]); test_morse(1, starts[i]);
 	}
 	if (fails) { printf("dmr_host: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("dmr_host: %d checks passed (start-up words on both RF sections, a direct over, a key-up without slot ticks, receive and its restarts, a lost request, the repeater path left alone, the standard CSBKs answered, texts in three formats; with the clock wrapping)\n", checks);

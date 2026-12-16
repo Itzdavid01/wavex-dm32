@@ -4,6 +4,7 @@
 // number (0 destination, 1 source, 2 downlink, 3 uplink, 4-7 blank) and five AMBE+2 voice frames each, then a
 // terminator (FI 2) like the header. The encoders are the inverses of ysf.c's decoders (the same tables).
 #include "ysftx.h"
+#include "mcw.h"
 #include "ysf_gps.h"
 #include "p25fec.h"
 #include "codec.h"
@@ -148,6 +149,7 @@ void ysftx_poll(void)
 		static int16_t pcm[CODEC_FRAME];
 		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		WX_SYNC(); p_tail += CODEC_FRAME;
+		if (mcw_on()) mcw_fill(pcm, CODEC_FRAME);	// the Morse app's tone instead of the microphone
 		codec_encode(pcm, fq[f_head % FQ]);
 		WX_SYNC(); f_head++;
 	}
