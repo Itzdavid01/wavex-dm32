@@ -1919,6 +1919,14 @@ static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver h
 	if (dual_ms >= (digital_now() || rf.carrier ? 1000u : 300u)) b_look();	// 1.2.1: a second for a carrier whose code is still being read
 }
 
+// The NAC last heard: p25_start forgets its own each time the radio tunes, so after every over and with dual watch. Kept
+// with the frequency it was heard on and given only there: on another one it is another system's
+static uint16_t p25_heard; static uint32_t p25_heard_hz;
+uint16_t radio_p25_heard_nac(void) { return p25_heard_hz == rx_now() ? p25_heard : 0; }
+static void p25_hear(void)	// (not side B's, nor F7E, which a receiver takes for any NAC)
+{
+	if (p25.nac && p25.nac != 0xF7E && !on_b && !b_peek) { p25_heard = p25.nac; p25_heard_hz = rx_now(); }
+}
 void radio_tick(uint32_t ms)
 {
 	cat_tick(ms);
@@ -2045,7 +2053,7 @@ void radio_tick(uint32_t ms)
 			n = c7_audio_half(buf);
 		}
 		uint8_t on;
-		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
+		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); p25_hear(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
 		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }
 		else if (tap_mode == 6) {
 			if (n) ysf_samples(buf, n);

@@ -1481,8 +1481,8 @@ static void p25_nac_key(int k)
 		while (p25_nac_edit >> 4 * p25_nac_n) p25_nac_n++;
 		p25_draw(0);
 	} else if (k == K_HASH) {
-		if (!p25.nac || p25.nac == 0xF7E) { toast("No NAC heard yet"); return; }
-		p25_nac_edit = p25.nac; p25_nac_n = 3;
+		if (!radio_p25_heard_nac()) { toast("No NAC heard yet"); return; }
+		p25_nac_edit = radio_p25_heard_nac(); p25_nac_n = 3;
 		p25_draw(0);
 	} else if (k == K_OK) {
 		int was = radio_p25_tx_nac(), typed = p25_nac_n;

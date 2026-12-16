@@ -32,6 +32,13 @@ check "  nothing typed: from the NAC in use" "$(nac "sel:0,0 $APP # p2 ok")" "05
 check "  past FFF comes 001, and back" "$(nac "sel:0,0 $APP # 0 0 1 p1 ok") $(nac "sel:0,0 $APP # 0 0 1 p1 p2 ok")" "FFF 001"
 check "# again: the NAC last heard" "$(nac "sel:0,0 p25call:100,1AF $APP # # ok")" "1AF"
 check "  none heard: it says so, nothing changes" "$(run "sel:0,0 $APP # # msg") $(nac "sel:0,0 $APP # # ok")" "No NAC heard yet| 054"
+# the radio forgets the call heard whenever it tunes (an over, dual watch): the NAC last heard is kept, for its frequency
+HEARD="p25call:100,1AF p25end t:6000"
+check "  after an over of ours: still that one" "$(nac "sel:0,0 $HEARD $TX $APP # # ok")" "1AF"
+check "  after dual watch looked at side B, and heard it" "$(nac "sel:0,0 $HEARD open:213 ok open:-1 st:0,462562500,-128 t:4000 $APP # # ok") $(nac "sel:0,0 $HEARD open:213 ok open:-1 st:0,462562500,-60 t:3000 st:0,462562500,-128 t:7000 $APP # # ok")" "1AF 1AF"
+check "  F7E, which every NAC may send, isn't one" "$(nac "sel:0,0 $HEARD p25call:100,F7E p25end t:6000 $APP # # ok")" "1AF"
+check "  on another channel it isn't offered; back on this one it is" "$(run "sel:0,0 $HEARD sel:0,1 $APP # # msg") $(nac "sel:0,0 $HEARD sel:0,1 sel:0,0 $APP # # ok")" "No NAC heard yet| 1AF"
+check "  the VFO on that channel's frequency: it is" "$(nac "sel:0,0 $HEARD vfo:446000000 vfomode:3 $APP # # ok")" "1AF"
 check "Back: no change" "$(nac "sel:0,0 $APP # 1 2 3 back")" "054"
 check "  and a temporary one stays" "$(nac "sel:0,0 $APP # 1 2 3 ok # 4 5 6 back")" "123"
 check "OK with nothing typed: the channel's again" "$(nac "sel:0,0 $APP # 1 2 3 ok # ok")" "054"
