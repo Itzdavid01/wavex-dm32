@@ -2,6 +2,7 @@
 // WaveX DM-32: M17 (m17.h). Written from the M17 specification; the tables (puncture patterns, the randomizer, the
 // Golay matrix) are the specification's. Codec 2 3200 in integer arithmetic (src/c2, LGPL-2.1).
 #include "m17.h"
+#include "mcw.h"
 #include "fsk4.h"
 #include "voice.h"
 #include "board.h"
@@ -361,6 +362,7 @@ void m17tx_poll(void)
 		static int16_t pcm[160];
 		for (int i = 0; i < 160; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		WX_SYNC(); p_tail += 160;
+		if (mcw_on()) mcw_fill(pcm, 160);	// the Morse app's tone instead of the microphone
 		uint32_t t0 = board_ticks();
 		codec2_fixed_3200_encode(&enc, c2q[c_head % 8], pcm);
 		codec_ms10 = (int)((board_ticks() - t0) / (TICK_MS / 10));

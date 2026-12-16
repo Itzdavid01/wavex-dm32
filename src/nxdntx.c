@@ -4,6 +4,7 @@
 // each (structure 1/4 .. 4/4), four VCH of voice (at 9600 bit/s frames 2 and 4 are FACCH1 frames with the VCALL);
 // the last frame carries TX_REL in FACCH1. Voice is the AMBE+2 frame the DMR side encodes.
 #include "nxdntx.h"
+#include "mcw.h"
 #include "nxdnfec.h"
 #include "codec.h"
 #include "ambe.h"
@@ -126,7 +127,8 @@ void nxdntx_poll(void)
 		static uint8_t bits[49];
 		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		WX_SYNC(); p_tail += CODEC_FRAME;
-		miclimit_block(&mic_lim, MIC_GAIN_Q8, pcm, pcm, CODEC_FRAME);
+		if (mcw_on()) mcw_fill(pcm, CODEC_FRAME);	// the Morse app's tone instead of the microphone (no mic gain on it)
+		else miclimit_block(&mic_lim, MIC_GAIN_Q8, pcm, pcm, CODEC_FRAME);
 		codec_encode(pcm, bits);
 		ambe_encode(bits, fq[f_head % FQ]);
 		WX_SYNC(); f_head++;

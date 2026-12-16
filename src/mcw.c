@@ -2,10 +2,9 @@
 #include "mcw.h"
 
 #define MS 8			// samples in a millisecond
-#define LEAD (500 * MS)		// the header and the first voice frames: a receiver opens during them
-#define TAIL (300 * MS)		// what the encoder still holds goes out before the over ends
+#define LEAD (1000 * MS)	// a receiver opens during it (WaveX plays D-STAR from the second superframe on, 0.3 s in)
+#define TAIL (500 * MS)		// what still waits to go out is silence when the over ends (DMR drops it: up to 24 frames)
 #define EDGE 40			// 5 ms raised-cosine edges: no key clicks
-#define LEVEL 5000		// the P25 encoder's microphone gain (+12 dB) comes after this
 #define STEP 7			// 700 Hz, in steps of 100 Hz (80 samples hold a whole number of cycles)
 
 static const int16_t quarter[21] = { 0, 1285, 2563, 3825, 5063, 6270, 7438, 8561, 9630, 10641, 11585, 12458, 13255,
@@ -21,7 +20,7 @@ static int sine(int k)		// k: 80ths of a turn
 static char text[MCW_MAX + 1];
 static const char *at, *el;	// the next character, the next dot or dash of this one
 static mcw_code_t code_of;
-static int dot, left, len, tone, gap, phase, ending;
+static int level, dot, left, len, tone, gap, phase, ending;
 static volatile uint8_t on, done;
 
 // The vocoder works in frames of 20 ms. A tone that starts or ends inside one comes out with a wrong level, louder or
@@ -34,10 +33,10 @@ int mcw_dot_ms(int wpm)
 	int ms = (1200 / wpm + 10) / 20 * 20;
 	return ms;
 }
-void mcw_start(const char *s, int wpm, mcw_code_t code)
+void mcw_start(const char *s, int wpm, mcw_code_t code, int lvl)
 {
 	int n = 0;
-	on = 0;
+	on = 0; level = lvl;
 	while (s[n] && n < MCW_MAX) { text[n] = s[n]; n++; }
 	text[n] = 0;
 	at = text; el = ""; code_of = code; dot = mcw_dot_ms(wpm) * MS;
@@ -69,7 +68,7 @@ void mcw_fill(int16_t *x, int n)
 		if (!tone) x[i] = 0;
 		else {
 			int e = len - left < left - 1 ? len - left : left - 1;	// to the nearer end
-			int32_t v = sine(phase) * LEVEL >> 14;
+			int32_t v = sine(phase) * level >> 14;
 			if (e < EDGE) v = v * (16384 - sine(e + 20)) >> 15;	// (1 - cos) / 2
 			x[i] = (int16_t)v;
 			phase = (phase + STEP) % 80;

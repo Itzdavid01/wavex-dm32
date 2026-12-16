@@ -736,6 +736,7 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 static void toast(const char *s) { toast_c(s, C_GROUP); }
 static void toast_again(void) { uint32_t ms = toast_ms; toast_c(toast_txt, toast_col); toast_ms = ms; }	// 1.7: the last one, as it was
 void ui_toast(const char *s) { toast(s); }
+const char *ui_said(void) { return toast_txt; }	// tests: the last message shown
 // 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
 // is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
 // The screen it was on comes back after. Kept lit meanwhile (main.c, ui_pc_active). Not over the power-on PIN.
@@ -4512,7 +4513,7 @@ static void home_live(void);
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)
 {
-	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on P25: PTT stops it, press again to talk
+	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on a digital mode: PTT stops it, press again to talk
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
@@ -4821,7 +4822,7 @@ void ui_crash_screen(uint32_t vec, uint32_t pc)
 void ui_key(int k)
 {
 	idle_key_ms = 0; led_emerg_rx = 0;
-	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on P25: any key stops it and does nothing else
+	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on a digital mode: any key stops it and does nothing else
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
