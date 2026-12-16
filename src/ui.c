@@ -515,8 +515,8 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TRUNK:
 		if (restoring) { settings[i].v = 0; break; }	// never on by itself at power-on: the channel decides
 		{
-			uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
-			radio_trunk_filter(v == 2 ? (uint16_t)tg : 0);
+			uint32_t tg = rv.mode == 2 ? 0 : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
+			radio_trunk_filter(v == 2 ? (uint16_t)tg : 0, v == 2);	// (P25: the one PTT sends, looked up when a call comes)
 			if (!radio_trunk(v > 0)) { settings[i].v = 0; toast("Trunking: tune a DMR, NXDN or P25 control channel"); }
 			else toast(v ? "Trunking: following calls from this control channel" : "Trunking off");
 		}
@@ -4092,8 +4092,8 @@ static void app_key(int k)
 		if (k == K_1 && rv.mode == 2) {	// every talk group / only the TX one / every one with the TX one first
 			static int f;
 			f = (f + 1) % 3;
-			radio_trunk_filter(f == 1 ? radio_p25_tg() : 0);
-			radio_trunk_priority(f == 2 ? radio_p25_tg() : 0);
+			radio_trunk_filter(0, f == 1);
+			radio_trunk_yours_first(f == 2);
 			toast(f == 1 ? "Your talk group only" : f == 2 ? "All, yours first" : "Every talk group");
 			p25_draw(0);
 			return;
@@ -4105,8 +4105,8 @@ static void app_key(int k)
 		}
 		if (k == K_5 && rv.mode == 2) {	// hold: only the talk group playing now / back to all
 			uint32_t thz; uint16_t ttg;
-			if (radio_trunk_filter_tg()) { radio_trunk_filter(0); toast("Every talk group"); }
-			else if (radio_trunk_voice(&thz, &ttg) && ttg) { radio_trunk_filter(ttg); toast("Holding this talk group"); }
+			if (radio_trunk_filter_tg()) { radio_trunk_filter(0, 0); toast("Every talk group"); }
+			else if (radio_trunk_voice(&thz, &ttg) && ttg) { radio_trunk_filter(ttg, 0); toast("Holding this talk group"); }
 			else toast("Nothing playing to hold");
 			p25_draw(0);
 			return;

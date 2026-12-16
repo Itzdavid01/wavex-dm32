@@ -171,6 +171,7 @@ test: sim
 	sh tests/dmrplus_test.sh
 	sh tests/zonekey_test.sh
 	sh tests/leftout_test.sh
+	sh tests/p25trunk_test.sh
 	sh tests/dstar_refl_test.sh
 	sh tests/sat_test.sh
 	gcc -O2 -w -Isrc -o build/sstv_test tests/sstv_test.c src/sstv.c -lm
