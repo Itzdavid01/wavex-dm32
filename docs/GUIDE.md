@@ -507,7 +507,7 @@ A few small games.
 - **Signal graph**: dBm on this frequency over the last 20 s, even with the squelch shut. <kbd>OK</kbd>: auto or fixed scale.
 - **Tone scan**: which CTCSS tone a station sends (it must be talking). <kbd>OK</kbd> keeps it.
 - **Reverse**, **Talkaround**: <kbd>OK</kbd> turns them on or off on a repeater channel ("No repeater split here" otherwise).
-- **Morse**: type a message; <kbd>OK</kbd> plays it here, <kbd>&#35;</kbd> sends it on the air (FM). <kbd>Down</kbd>: the CW beacon, the fox and ARTS (all Off until you set them).
+- **Morse**: type a message; <kbd>OK</kbd> plays it here, <kbd>&#35;</kbd> sends it on the air, on an FM or a P25 channel. On P25 it goes out as voice with the channel's NAC and talk group, at the nearest of 5, 6, 7, 8, 9, 10, 12, 15, 20 and 30 words a minute, and any key or PTT stops it; the other digital modes refuse. <kbd>Down</kbd>: the CW beacon, the fox and ARTS (all Off until you set them).
 - **S-meter**: a needle. <kbd>OK</kbd>: reset the peak. <kbd>&#35;</kbd>: antenna check (save antenna A, then swap).
 - **Waypoints**: up to 20 named places, each with its distance and bearing: add one where you are (with a GPS fix) or type its position. <kbd>OK</kbd> opens one, <kbd>&#35;</kbd> starts GO TO with the compass, <kbd>0</kbd> renames, <kbd>&#42;</kbd> twice deletes. 1.6's three places come over as Point 1 to 3.
 - **DTMF dialer**: type digits, <kbd>OK</kbd> sends them on the air (FM).
