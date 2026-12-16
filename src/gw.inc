@@ -51,6 +51,12 @@ static void gw_build(void)
 	for (int i = 0; i < n; i++) gw_rows[gw_nrows++] = r[i];
 }
 static uint32_t gw_tg_now(void) { return gw_mode == 3 ? radio_p25_tx_tg() : saved.nxdn_tg ? saved.nxdn_tg : 1; }
+static int gw_tg_set(uint16_t tg)	// as * in the P25 app: 1 when it is for this channel only, until another is chosen
+{
+	if (gw_mode == 3) { if (radio_p25_set_tg(tg)) return 1; p25_save_tx(); }
+	else { saved.nxdn_tg = tg; settings_dirty(); }
+	return 0;
+}
 static void gw_row(int i, char *a, char *b)
 {
 	char r1[9], r2[9];
@@ -188,8 +194,7 @@ static void gw_choose(void)
 	case GR_TG: gw_num_what = 0; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
 	case GR_TGUNLINK: gw_send(0, 9999, "Unlinking..."); return;
 	case GR_PARROT:
-		if (gw_mode == 3) radio_set_p25(radio_p25_nac(), 10); else saved.nxdn_tg = 10;
-		settings_dirty(); toast("PTT: talk to the parrot"); break;
+		toast(gw_tg_set(10) ? "PTT: talk to the parrot\n(until you change channel)" : "PTT: talk to the parrot"); break;
 	case GR_DGID: gw_num_what = 1; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
 	case GR_WIRESX: open_app(A_WIRESX); return;
 	case GR_DMRUNLINK: gw_send(0, 4000, "Unlinking..."); return;
@@ -284,10 +289,9 @@ static void gw_key(int k)
 		}
 		if (gw_num_what) { saved.x[40] = (uint8_t)((gw_num > 99 ? 99 : gw_num) + 1); radio_dgid_typed(gw_num > 99 ? 99 : (int)gw_num); settings_dirty(); gw_draw(1); return; }
 		if (!gw_num || gw_num > 65535) { toast("Talk group 1-65535"); gw_draw(1); return; }
-		if (gw_mode == 3) radio_set_p25(radio_p25_nac(), (uint16_t)gw_num); else saved.nxdn_tg = (uint16_t)gw_num;
-		settings_dirty();
+		int temp = gw_tg_set((uint16_t)gw_num);
 		gw_draw(1);
-		gw_send(0, gw_num, "Linking...");
+		gw_send(0, gw_num, temp ? "Linking...\n(until you change channel)" : "Linking...");
 		return;
 	}
 	if (!gw_nrows) return;

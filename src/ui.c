@@ -1362,7 +1362,7 @@ static void p25_track(void)		// once a second: a new call (or a new talker) goes
 	p25_log[0].enc = p25.es_ok && p25.alg != 0x80; p25_log[0].h = time_known ? rv.hour : 99; p25_log[0].m = rv.minute;
 	if (p25_nlog < P25_LOG) p25_nlog++;
 }
-static uint32_t p25_tg_edit; static int p25_editing;	// 1 typing a talk group: * starts, OK sets; 2 typing a NAC: # starts
+static uint32_t p25_tg_edit; static int p25_tg_n, p25_editing;	// 1 typing a talk group: * starts, OK sets; 2 typing a NAC: # starts; p25_tg_n: a digit typed
 static uint16_t p25_nac_edit; static int p25_nac_n;	// the NAC typed so far, its digits (0: nothing yet)
 static void p25_save_tx(void)
 {
@@ -1494,6 +1494,23 @@ static void p25_nac_key(int k)
 		if (!typed) { if (radio_p25_tx_nac() != was) toast("Back to the channel's NAC"); return; }
 		toast(temp ? "NAC on this channel\n(until you change channel)" : "NAC set");
 	}
+}
+static void p25_tg_key(int k)		// typing a talk group: digits, OK (or *) sets. OK with nothing typed: back to the channel's own
+{
+	if (k >= K_0 && k <= K_9) { p25_tg_n = 1; if (p25_tg_edit <= 65535) p25_tg_edit = p25_tg_edit * 10 + (uint32_t)(k - K_0); }	// (too big already: it stays so)
+	else if (k == K_OK || k == K_STAR) {
+		uint32_t was = radio_p25_tx_tg(); int typed = p25_tg_n;
+		p25_editing = 0;
+		if (!typed && k == K_STAR) { p25_draw(0); return; }
+		if (typed && (!p25_tg_edit || p25_tg_edit > 65535)) { p25_draw(0); toast("Talk group 1-65535"); return; }
+		int temp = radio_p25_set_tg((uint16_t)p25_tg_edit);
+		if (typed && !temp) p25_save_tx();
+		p25_draw(0);
+		if (!typed) { if (radio_p25_tx_tg() != was) toast("Back to the channel's talk group"); return; }
+		toast(temp ? "Talk group on this channel\n(until you change channel)" : "Talk group set");
+		return;
+	}
+	p25_draw(0);
 }
 // ---- signals: what the FM decoders heard (Settings > Decoders) ----
 static void signals_draw(int full)
@@ -3703,16 +3720,8 @@ static void app_key(int k)
 	case A_GAME: games_key(k); return;
 	case A_P25:
 		if (p25_editing == 2) { p25_nac_key(k); return; }
-		if (p25_editing) {			// typing the talk group
-			if (k >= K_0 && k <= K_9 && p25_tg_edit < 6554) p25_tg_edit = p25_tg_edit * 10 + (uint32_t)(k - K_0);
-			else if (k == K_OK || k == K_STAR) {
-				if (p25_tg_edit >= 1 && p25_tg_edit <= 65535) { radio_set_p25(radio_p25_nac(), (uint16_t)p25_tg_edit); p25_save_tx(); }
-				p25_editing = 0;
-			}
-			p25_draw(0);
-			return;
-		}
-		if (k == K_STAR) { p25_editing = 1; p25_tg_edit = 0; p25_draw(0); return; }
+		if (p25_editing) { p25_tg_key(k); return; }
+		if (k == K_STAR) { p25_editing = 1; p25_tg_edit = 0; p25_tg_n = 0; p25_draw(0); return; }
 		if (k == K_HASH) { p25_editing = 2; p25_nac_edit = 0; p25_nac_n = 0; p25_draw(1); return; }
 		if (k == K_0 && rv.mode == 2) {	// trunking: this frequency is the control channel
 			int now = !radio_trunking();

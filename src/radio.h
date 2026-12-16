@@ -168,7 +168,8 @@ extern uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and voc
 uint16_t radio_p25_tx_nac(void);	// the NAC P25 transmit sends now: the channel's own, else the radio's
 uint16_t radio_p25_ch_nac(void);	// the channel's own NAC (0: none)
 int radio_p25_set_nac(uint16_t nac);	// a NAC to send: 1 if it is temporary (the channel has its own; 0 ends it), 0 if it is the radio's, to be saved (0 changes nothing)
-uint32_t radio_p25_tx_tg(void);	// the talk group P25 transmit sends now: the channel's own, else the radio's (above 65535: PTT refuses it)
+int radio_p25_set_tg(uint16_t tg);	// a talk group to send, the same way
+uint32_t radio_p25_tx_tg(void);	// the talk group P25 transmit sends now: the one set on this channel, the channel's own, else the radio's (above 65535: PTT refuses it)
 uint32_t radio_p25_ch_tg(void);	// the channel's own talk group (0: none)
 void radio_set_p25(uint16_t nac, uint16_t tg);	// what P25 transmit sends
 uint16_t radio_p25_nac(void);	// the radio's own NAC and talk group, to save them

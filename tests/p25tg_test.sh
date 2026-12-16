@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What a P25 transmission is sent with (needs build/sim). A channel's own talk group and NAC go out on that channel,
 # the radio's elsewhere. # in the P25 app types one: on a channel with its own it is temporary, until another channel or the VFO
-# is chosen; elsewhere it is the radio's, and saved. "p25ch" makes and selects a P25 channel (name, Hz, TG, NAC),
+# is chosen; elsewhere it is the radio's, and saved. * there, and Reflectors, do the same with
+# the talk group. "p25ch" makes and selects a P25 channel (name, Hz, TG, NAC), "dmrch" a DMR one (name, Hz, TG),
 # "p25tx" prints the TG and NAC last given to the P25 transmitter, "phystall" makes the physical layer stop in an over.
 sim=${SIM:-build/sim}; fails=0
 run() { SIM_FLASH=/nonexistent SIM_DUMP="$2" $sim "myid:3136001 $CH $1" /tmp/p25tg_test.rgb565 | tr '\n' ' ' | sed 's/ $//'; }
@@ -69,6 +70,45 @@ check "a channel with a TG only: the radio's NAC" "$(last "sel:0,2")" "300 293"
 check "  with neither: both the radio's" "$(last "p25ch:Bare,446400000,0,0 $APP * 7 7 ok")" "77 293"
 check "the VFO: the radio's, not the DMR talk group" "$(last "sel:0,0 vfo:446300000 vfomode:3") / $(last "vfo:446300000 vfomode:3 $APP * 7 7 ok")" "1 293 / 77 293"
 
+# ---- a temporary talk group: * in the P25 app ----
+tg() { last "$1" | cut -d' ' -f1; }	# the TG of the last over
+check "typed on a channel with its own: sent" "$(last "sel:0,0 $APP * 7 7 ok")" "77 054"
+check "  still sent from the home screen" "$(last "sel:0,0 $APP * 7 7 ok $HOME t:2000")" "77 054"
+check "  it says how long it lasts, and isn't saved" "$(run "sel:0,0 $APP * 7 7 ok msg" v22,v23)" "Talk group on this channel (until you change channel)|v22=0 v23=0"
+check "OK with nothing typed: the channel's again" "$(tg "sel:0,0 $APP * 7 7 ok * ok")" "100"
+check "  it says so" "$(run "sel:0,0 $APP * 7 7 ok * ok msg")" "Back to the channel's talk group|"
+check "Back, or * again with nothing typed: no change" "$(tg "sel:0,0 $APP * 7 7 ok * 8 8 back") $(tg "sel:0,0 $APP * 7 7 ok * *")" "77 77"
+G="sel:0,0 $APP * 7 7 ok $HOME"
+check "it isn't the radio's, nor the channel's" "$(tg "$G p25ch:NacOnly,446400000,0,054") $(tg "$G sel:0,0")" "1 100"
+check "the TG leaves a temporary NAC alone" "$(last "sel:0,0 $APP # 1 2 3 ok * 7 7 ok") / $(last "sel:0,0 $APP # 1 2 3 ok * 7 7 ok * ok")" "77 123 / 100 123"
+check "  and the NAC a temporary TG" "$(last "sel:0,0 $APP * 7 7 ok # 1 2 3 ok") / $(last "sel:0,0 $APP * 7 7 ok # 1 2 3 ok # ok")" "77 123 / 77 054"
+check "an over started with it keeps it after a stall" "$(run "$G PTT t:100 sel:0,1 phystall t:100 txst p25tx")" "1|77 054|"
+check "a channel with a TG P25 can't carry: a temporary one goes out" "$(last "p25ch:Big,446400000,65536,054 $APP * 7 7 ok")" "77 054"
+# it ends where a temporary NAC does: both are set here, and go or stay together
+B2="sel:0,0 $APP * 7 7 ok # 1 2 3 ok $HOME"
+check "Up, and Down again: the channel's" "$(last "$B2 up") / $(last "$B2 up down")" "200 0F1 / 100 054"
+check "another channel chosen, and back" "$(last "$B2 sel:0,1") / $(last "$B2 sel:0,1 sel:0,0")" "200 0F1 / 100 054"
+check "the VFO, and back" "$(last "$B2 vfo:446300000 vfomode:3") / $(last "$B2 vfo:446300000 sel:0,0")" "1 293 / 100 054"
+check "* to side B and back" "$(last "$B2 tap:* t:100 tap:* t:100")" "100 054"
+RING="open:4 0 xs:26,1"		# this zone and WaveX in channel mode: SK1 held goes round them
+check "SK1 held, to the next zone and back" "$(run "$RING $B2 hold:sk1 who hold:sk1 who $TX")" "2M CALL|Site|100 054|"
+check "Up past the end of the zone, and back" "$(run "$RING sel:0,2 $APP * 7 7 ok $HOME up who down who $TX")" "2M CALL|Plain|300 293|"
+check "the Call app and back: both stay" "$(last "$B2 open:226 t:300 back t:300 $HOME")" "77 123"
+check "dual watch: B heard, then PTT on side A" "$(last "$B2 $DUAL st:0,$B,-60 t:3000")" "77 123"
+check "  B heard and quiet again" "$(last "$B2 $DUAL st:0,$B,-60 t:3000 st:0,$B,-128 t:7000")" "77 123"
+# elsewhere * sets the radio's, and saves it
+check "typed on a channel without one, or the VFO: the radio's" "$(last "p25ch:NacOnly,446400000,0,054 $APP * 7 7 ok vfo:446300000 vfomode:3")" "77 293"
+check "  it says so and saves it" "$(run "p25ch:NacOnly,446400000,0,054 $APP * 2 5 8 ok msg" v22,v23)" "Talk group set|v22=1 v23=2"
+check "  OK with nothing typed changes nothing, and says nothing" "$(run "p25ch:NacOnly,446400000,0,054 $APP * 7 7 ok t:3000 * ok $TX")" "77 054|"
+
+# above 65535 it says why and changes nothing (and the number typed isn't cut to one that fits)
+for n in "6 5 5 3 6" "9 9 9 9 9" "7 0 0 0 0 0 1 2" 0; do
+	check "$n isn't taken: it says why" "$(run "sel:0,0 $APP * $n ok msg $TX")" "Talk group 1-65535|100 054|"
+done
+check "  a temporary one stays" "$(tg "sel:0,0 $APP * 7 7 ok * 6 5 5 3 6 ok")" "77"
+check "  nor as the radio's" "$(run "p25ch:NacOnly,446400000,0,054 $APP * 7 7 ok * 6 5 5 3 6 ok msg $TX" v22,v23)" "Talk group 1-65535|77 054|v22=0 v23=77"
+check "65535 is" "$(tg "sel:0,0 $APP * 6 5 5 3 5 ok")" "65535"
+
 # ---- an over that starts again after a stall keeps what it started with ----
 check "the channel changed meanwhile: still the first one's" "$(run "sel:0,0 PTT t:100 sel:0,1 phystall t:100 txst p25tx")" "1|100 054|"
 check "  the next over: the new channel's" "$(last "sel:0,0 PTT t:100 sel:0,1 phystall t:100 PTTUP t:100")" "200 0F1"
@@ -77,13 +117,34 @@ check "a gateway command's too" "$(run "sel:0,0 $GW down ok t:200 phystall t:100
 
 # ---- gateway commands: once, with their own talk group ----
 check "unlink, then the next over" "$(run "sel:0,0 $GW down ok p25tx t:2000 txst $TX")" "9999 054|0|100 054|"
-check "link to TG 555, then the next over" "$(run "sel:0,0 $GW ok 5 5 5 ok p25tx t:2000 txst $TX")" "555 054|0|100 054|"
+
+# ---- Reflectors: the talk group and the parrot (10) as * in the P25 app sets them ----
+LINK="$GW ok 5 5 5 ok"; PARROT="$GW down down ok"; W="p25ch:NacOnly,446400000,0,054"
+check "parrot on a channel with its own TG: sent, from the home screen too" "$(last "sel:0,0 $PARROT") / $(last "sel:0,0 $PARROT $HOME")" "10 054 / 10 054"
+check "  until another channel; it says so, and isn't saved" "$(tg "sel:0,0 $PARROT up up sel:0,0") $(run "sel:0,0 $PARROT msg" v22,v23)" "100 PTT: talk to the parrot (until you change channel)|v22=0 v23=0"
+check "  elsewhere: the radio's, saved" "$(run "$W $PARROT msg $TX" v22,v23)" "PTT: talk to the parrot|10 054|v22=0 v23=10"
+check "link to TG 555 there: sent at once, and by the next over from the home screen" "$(run "sel:0,0 $LINK p25tx t:2000 txst $HOME $TX")" "555 054|0|555 054|"
+check "  until another channel; it says so, and isn't saved" "$(tg "sel:0,0 $LINK t:2000 sel:0,1 sel:0,0") $(run "sel:0,0 $LINK msg" v22,v23)" "100 Linking... (until you change channel)|v22=0 v23=0"
+check "  elsewhere: the radio's, saved" "$(run "$W $LINK msg t:2000 $TX" v22,v23)" "Linking...|555 054|v22=2 v23=43"
+check "  a temporary NAC stays" "$(last "sel:0,0 $APP # 1 2 3 ok $LINK t:2000") / $(last "sel:0,0 $APP # 1 2 3 ok $PARROT")" "555 123 / 10 123"
+check "unlink: once, then the temporary one again" "$(run "sel:0,0 $APP * 7 7 ok $GW down ok p25tx t:2000 $TX")" "9999 054|77 054|"
 
 # ---- a talk group P25 can't carry ----
 BIG="p25ch:Big,446400000,65536,054"
 check "65535 goes out" "$(last "p25ch:Top,446400000,65535,054")" "65535 054"
 check "above it PTT is refused, nothing is sent" "$(run "$BIG PTT t:100 txst msg p25tx")" "0|Talk group 1-65535|0 000|"
 check "  a gateway command has its own: it goes out" "$(run "$BIG $GW down ok p25tx")" "9999 054|"
+
+# ---- DMR channels have a temporary talk group too (91 from Contacts here), and keep it longer, as before: also after
+# Up / Down and SK1. Neither kind is sent on the other's channels. The zone: D1 (TG 500), P1 (P25, TG 100), D2 (TG 600) ----
+dmr() { SIM_CODEC=1 CH="dmrch:D1,438000000,500 p25ch:P1,446000000,100,054 dmrch:D2,438100000,600" run "$1" | sed 's/||*/|/g; s/^|//'; }
+C91="open:203 down down down down down down down down down ok t:100"; DTX="PTT t:300 gwtx PTTUP t:2500"; PTX="PTT t:300 p25tx PTTUP t:2500"
+check "DMR: from Contacts, sent, until another channel is chosen or the VFO" "$(dmr "sel:0,0 $C91 $DTX sel:0,0 $DTX") $(dmr "sel:0,0 $C91 vfo:438000000 sel:0,0 $DTX")" "91|500| 500|"
+check "  past a P25 channel to the next DMR one: kept, not sent on P25" "$(dmr "sel:0,0 $C91 up $PTX up $DTX tg")" "100 054|91|91/1|"
+check "  OK with nothing typed on that P25 channel doesn't end it" "$(dmr "sel:0,0 $C91 up $APP * ok $HOME up $DTX")" "91|"
+check "  SK1 held, round the zones: kept" "$(dmr "$RING sel:0,0 $C91 hold:sk1 hold:sk1 $DTX")" "91|"
+check "  the Call app and back: kept; * to side B and back: not" "$(dmr "sel:0,0 $C91 open:226 t:300 back t:300 $HOME $DTX") $(dmr "sel:0,0 $C91 tap:* t:100 tap:* t:100 $DTX")" "91| 500|"
+check "P25: not sent on the next DMR channel, which has its own" "$(dmr "sel:0,1 $APP * 7 7 ok $HOME $PTX up $DTX tg")" "77 054|600|600/1|"
 
 # ---- always a group call ----
 check "a channel whose Call row says Private" "$(run "p25ch:Priv,446400000,100,054,0 PTT t:100 gwtx p25tx")" "|100|100 054|"
@@ -96,6 +157,9 @@ OWN="p25ch:Same,446400000,300,0"; NONE="p25ch:Same,446400000,0,0"; R300="$APP * 
 for a in "home screen|$HOME" "P25 app|$HOME $APP" "Reflectors|$HOME $GW"; do n=${a%%|*}; a=${a#*|}
 	same "$n: the channel's TG, as the radio's 300" "$OWN $APP $a" "$NONE $R300 $a"
 	differ "  another channel TG, another picture" "$OWN $APP $a" "p25ch:Same,446400000,301,0 $APP $a"
+done
+for a in "home screen|$HOME" "P25 app|$HOME $APP" "Reflectors|$HOME $GW"; do n=${a%%|*}; a=${a#*|}
+	same "$n: a temporary TG, as a channel's 300" "p25ch:Same,446400000,100,0 $R300 t:4000 $a" "$OWN $APP t:4000 $a"
 done
 same "home screen after a call: as before it" "$OWN $HOME p25call:100 p25end t:6000" "$OWN $HOME t:6300"
 same "  during the call: the call's, whatever the channel's" "$OWN $HOME p25call:100" "$NONE $HOME p25call:100"
