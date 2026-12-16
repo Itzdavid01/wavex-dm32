@@ -167,6 +167,7 @@ uint32_t radio_dmr_id(void);
 extern uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder
 uint16_t radio_p25_tx_nac(void);	// the NAC P25 transmit sends now: the channel's own, else the radio's
 uint16_t radio_p25_ch_nac(void);	// the channel's own NAC (0: none)
+int radio_p25_set_nac(uint16_t nac);	// a NAC to send: 1 if it is temporary (the channel has its own; 0 ends it), 0 if it is the radio's, to be saved (0 changes nothing)
 void radio_set_p25(uint16_t nac, uint16_t tg);	// what P25 transmit sends
 uint16_t radio_p25_nac(void);
 uint16_t radio_p25_tg(void);

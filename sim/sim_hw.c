@@ -251,7 +251,8 @@ void p25_start(void) { p25.alg = 0x80; } void p25_samples(const int16_t *x, int 
 #include "../src/phy.h"
 p25tx_stats_t p25tx_stats; phy_stats_t phy_stats;
 static int sim_tx;
-void p25tx_start(const p25tx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = c->group; } void p25tx_pcm(const int16_t *x, int n) {} void p25tx_poll(void) {}
+uint32_t sim_p25_tg; uint16_t sim_p25_nac;	// what the P25 transmitter was given last (tests: "p25tx")
+void p25tx_start(const p25tx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = c->group; sim_p25_tg = c->dst; sim_p25_nac = c->nac; } void p25tx_pcm(const int16_t *x, int n) {} void p25tx_poll(void) {}
 void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0; } int p25tx_queued(void) { return 0; }
 void phy_data_burst(void) {}
 void rf_ssb(int on) { (void)on; }
