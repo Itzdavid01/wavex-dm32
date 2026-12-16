@@ -194,7 +194,8 @@ static void gw_choose(void)
 	case GR_TG: gw_num_what = 0; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
 	case GR_TGUNLINK: gw_send(0, 9999, "Unlinking..."); return;
 	case GR_PARROT:
-		toast(gw_tg_set(10) ? "PTT: talk to the parrot\n(until you change channel)" : "PTT: talk to the parrot"); break;
+		{ int temp = gw_tg_set(10); gw_draw(1);	// (before the message, or it would cover it)
+		  toast(temp ? "PTT: talk to the parrot\n(until you change channel)" : "PTT: talk to the parrot"); return; }
 	case GR_DGID: gw_num_what = 1; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
 	case GR_WIRESX: open_app(A_WIRESX); return;
 	case GR_DMRUNLINK: gw_send(0, 4000, "Unlinking..."); return;

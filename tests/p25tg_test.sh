@@ -161,6 +161,9 @@ done
 for a in "home screen|$HOME" "P25 app|$HOME $APP" "Reflectors|$HOME $GW"; do n=${a%%|*}; a=${a#*|}
 	same "$n: a temporary TG, as a channel's 300" "p25ch:Same,446400000,100,0 $R300 t:4000 $a" "$OWN $APP t:4000 $a"
 done
+for a in "parrot|$PARROT" "link|$LINK t:500"; do	# (all else on the screen is the same)
+	differ "${a%%|*}: \"until you change channel\" can be read on the screen" "$OWN ${a#*|}" "$NONE ${a#*|}"
+done
 same "home screen after a call: as before it" "$OWN $HOME p25call:100 p25end t:6000" "$OWN $HOME t:6300"
 same "  during the call: the call's, whatever the channel's" "$OWN $HOME p25call:100" "$NONE $HOME p25call:100"
 differ "  another call, another picture" "$OWN $HOME p25call:100" "$OWN $HOME p25call:101"
