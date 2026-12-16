@@ -17,6 +17,9 @@ check "only yours: the channel's" "$(run "sel:0,0 $APP 0 1 msg $G200 $G100")" "Y
 check "  another channel: its own, not the first one's" "$(run "sel:0,0 $APP 0 1 sel:0,1 t:100 $G100 $G200")" "cc|$F200"
 check "  a channel without one: the radio's, and a new one typed there" "$(run "sel:0,0 $APP 0 1 sel:0,2 t:100 $G100 * 3 0 0 ok $G100 $G300")" "cc|cc|$F300"
 
+T3="* 3 0 0 ok"			# a temporary one, on a channel with its own
+check "  and after another channel" "$(run "sel:0,0 $APP 0 1 $T3 sel:0,1 sel:0,0 t:100 $G300 $G100")" "cc|$F100"
+
 # ---- all, yours first: it takes the receiver from another call, and only it does ----
 check "yours first: the channel's" "$(run "sel:0,0 $APP 0 1 1 msg $G300 $G200 $G100")" "All, yours first|$F300$F300$F100"
 check "  another channel: its own" "$(run "sel:0,0 $APP 0 1 1 sel:0,1 t:100 $G300 $G100 $G200")" "$F300$F300$F200"
