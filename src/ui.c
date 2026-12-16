@@ -666,8 +666,9 @@ static color_t ink_on(color_t c)
 	unsigned r = (unsigned)(c >> 11) << 3, g = (unsigned)((c >> 5) & 63) << 2, b = (unsigned)(c & 31) << 3;
 	return (77 * r + 150 * g + 29 * b) >> 8 > 140 ? RGB(0, 0, 0) : C_WHITE;
 }
-#if defined(WASM) || !defined(__csky__)
-char ui_msg[80];			// tests: the last message shown
+#if defined(WASM) || !defined(__csky__)	// (the PC simulator's tests)
+static char said[80];	// the last message shown
+const char *ui_said(void) { return said; }
 #endif
 static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode button: the mode's own)
 {
@@ -675,7 +676,7 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 	char l1[80], l2[80];
 	strncpy(l1, s, 79); l1[79] = 0; l2[0] = 0;
 #if defined(WASM) || !defined(__csky__)
-	strcpy(ui_msg, l1);
+	strcpy(said, l1);
 #endif
 	int home = screen == S_HOME, room = home ? 196 : SAFE_W - 24;
 	const font_t *f = gfx_text_w(&f_med, l1) <= room ? &f_med : &f_small;

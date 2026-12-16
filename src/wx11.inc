@@ -173,13 +173,18 @@ static void ched_commit_typing(void)
 		return;
 	}
 	if (f == EF_NAC) { uint32_t h = 0; for (int i = 0; ed_buf[i]; i++) h = h << 4 | (uint32_t)(ed_buf[i] - '0'); ed_c.nac = (uint16_t)(h > 0xFFF ? 0xFFF : h); return; }	// hex digits, 000 = the radio's
-	uint32_t v = 0; for (int i = 0; ed_buf[i]; i++) v = v * 10 + (uint32_t)(ed_buf[i] - '0');
+	uint32_t v = 0; for (int i = 0; ed_buf[i]; i++) if (v < 100000000) v = v * 10 + (uint32_t)(ed_buf[i] - '0');	// (past every limit: 11 digits don't fit 32 bits)
+	if (f == EF_TG && ed_c.digital == 3 && v > 65535) { toast("Talk group 1-65535"); return; }	// P25 carries 16 bits: not lowered, the old one stays
 	if (f == EF_TG) ed_c.tg = ed_c.digital == 6 ? (v > 99 ? 99 : v) : v > 16777215 ? 16777215 : v;	// (YSF: the DG-ID, 0 the radio's)
 	if (f == EF_CC) ed_c.cc = (uint8_t)(v > 15 ? 15 : v);
 }
 static void ched_leave(int save)
 {
 	ched_commit_typing();
+	if (save && ed_c.digital == 3 && ed_c.tg > 65535) {	// switched to P25 (or from another tool) with a DMR-sized talk group: to its row, * still cancels
+		lst_i = EF_TG; if (lst_i < lst_top || lst_i >= lst_top + LROWS) lst_top = lst_i >= LROWS ? lst_i - LROWS + 1 : 0;
+		ched_draw(); toast("Talk group 1-65535"); return;
+	}
 	int ok = 1, z = ed_mz + 3;
 	if (save) {
 		if (!ed_c.rx) { toast("No receive frequency: not saved"); save = 0; }

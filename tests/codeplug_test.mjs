@@ -28,6 +28,11 @@ if (back[0].ch[1].rec !== keep || diff.length < 1 || diff.length > 2 || diff[0] 
 if (m.nacVal("2a5") !== 0x2A5 || m.nacVal("") !== 0 || m.nacTxt(0x1F) !== "01F") fail("nac text");
 try { m.nacVal("1G"); fail("bad nac accepted"); } catch (e) { if (String(e).startsWith("FAIL")) throw e; }
 try { m.buildImage([{ name: "x", flags: 0, entry: null, ch: [m.newChannel()] }], base); fail("channel with no rx saved"); } catch (e) { if (String(e).includes("FAIL")) throw e; }
+// a P25 channel's talk group is 1-65535, 0 none: above that no image is made (so nothing to write or save), and nothing is lowered
+const one = (digital, tg) => m.parseImage(m.buildImage([{ name: "x", flags: 0, entry: null, ch: [ch("Metro", 440100000, { digital, tg })] }], base))[0].ch[0].tg;
+for (const tg of [65536, 3100000]) { let why = ""; try { one(3, tg); } catch (e) { why = String(e.message); } if (!why.includes("Talk group 1-65535") || !why.includes("Metro")) fail("P25 talk group " + tg + ": " + (why || "accepted")); }
+if (one(3, 65535) !== 65535 || one(3, 0) !== 0) fail("P25 talk groups 65535 and 0");
+if (one(1, 3100000) !== 3100000 || one(1, 16777215) !== 16777215 || one(2, 65536) !== 65536) fail("the other modes' talk groups");
 if (process.argv[3]) {	// a real data-memory backup: the zones must match what the firmware's reader makes of it
   const z = m.parseStockCodeplug(new Uint8Array(readFileSync(process.argv[3])));
   console.log("stock codeplug:", z.length, "zones,", z.reduce((a, x) => a + x.ch.length, 0), "channels:", z.map(x => x.name + "=" + x.ch.length).join(" "));

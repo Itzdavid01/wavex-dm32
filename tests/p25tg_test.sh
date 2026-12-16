@@ -23,7 +23,7 @@ check "the VFO: the radio's" "$(nac "vfo:446300000 vfomode:3")" "293"
 # ---- a temporary NAC ----
 check "typed on a channel with its own: sent" "$(nac "sel:0,0 $APP # 1 2 3 ok")" "123"
 check "  still sent from the home screen" "$(nac "sel:0,0 $APP # 1 2 3 ok $HOME t:2000")" "123"
-check "  it says how long it lasts" "$(run "sel:0,0 $APP # 1 2 3 ok msg")" "NAC on this channel/(until you change channel)|"
+check "  it says how long it lasts" "$(run "sel:0,0 $APP # 1 2 3 ok msg")" "NAC on this channel (until you change channel)|"
 check "P1 / P2 step the last digit typed, A to F too" "$(nac "sel:0,0 $APP $A54")" "A54"
 check "  P1 from 1A0: 19F" "$(nac "sel:0,0 $APP # 1 9 p2 0 p1 ok")" "19F"
 check "  nothing typed: from the NAC in use" "$(nac "sel:0,0 $APP # p2 ok")" "055"

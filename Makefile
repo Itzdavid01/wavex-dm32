@@ -137,6 +137,7 @@ test: sim
 	sh tests/autooffs_test.sh
 	sh tests/cbmod_test.sh
 	sh tests/dgid_test.sh
+	sh tests/p25limit_test.sh
 	sh tests/xlx_test.sh
 	sh tests/p25tg_test.sh
 	sh tests/dstar_refl_test.sh
