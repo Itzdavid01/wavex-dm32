@@ -108,7 +108,7 @@ static void ssdv_tick(void)
 static void ssdv_open(void)
 {
 	if (!sv_moved) { sv_moved = 1; sv_pv = radio_is_vfo(); sv_pz = radio_zone(); sv_pi = radio_index(); sv_ph = rv.hz; }
-	radio_vfo(sv_freq());
+	radio_away(sv_freq());
 	radio_ssdv(sv_baud);
 	sv_draw();
 }
@@ -118,11 +118,11 @@ static void ssdv_leave(void)
 	if (!sv_moved) return;
 	sv_moved = 0;
 	if (rf.hz != sv_freq()) return;		// tuned elsewhere meanwhile: leave it there
-	if (sv_pv) radio_vfo(sv_ph); else radio_select(sv_pz, sv_pi);
+	if (sv_pv) radio_vfo(sv_ph); else radio_back(sv_pz, sv_pi);
 }
 static void ssdv_key(int k)
 {
-	if (k == K_P1 || k == K_P2) { sv_fi = (sv_fi + (k == K_P2 ? 1 : NSV - 1)) % NSV; radio_vfo(sv_freq()); sv_info_draw(); return; }
+	if (k == K_P1 || k == K_P2) { sv_fi = (sv_fi + (k == K_P2 ? 1 : NSV - 1)) % NSV; radio_away(sv_freq()); sv_info_draw(); return; }
 	if (k == K_STAR) { sv_baud = sv_baud == 4800 ? 2400 : 4800; radio_ssdv(0); radio_ssdv(sv_baud); sv_info_draw(); return; }
 	if (k == K_0) { for (int s = 0; s < 7; s++) flash_erase(FLASH_SSDV + 4096u * (uint32_t)s); sv_on = 0; sv_draw(); return; }
 }

@@ -224,7 +224,7 @@ int radio_repeaters_web(void)		// repeaters loaded from the website (0: WaveX's 
 	}
 	return rdb_n;
 }
-void radio_repeaters_reload(void) { rdb_n = -1; radio_sort_repeaters(saved.last_lat != 0x7FFFFFFF ? saved.last_lat : 0, saved.last_lon != 0x7FFFFFFF ? saved.last_lon : 0); }
+void radio_repeaters_reload(void) { chans_rev++; rdb_n = -1; radio_sort_repeaters(saved.last_lat != 0x7FFFFFFF ? saved.last_lat : 0, saved.last_lon != 0x7FFFFFFF ? saved.last_lon : 0); }
 static int rpt_get(int i, rpt_t *o)
 {
 	if (rdb_n > 0 && rdb_size == 48) {			// EA7JRS: a channel record and the position
@@ -387,45 +387,47 @@ void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx
 uint16_t radio_p25_nac(void) { return p25_tx_nac; }		// the radio's own NAC (the one saved in Settings)
 // The NAC a P25 transmission sends: the channel's own when it has one (the editor's NAC row), else the radio's
 uint16_t radio_p25_ch_nac(void) { if (vfo) return 0; const chan_t *c = zone_chan(zone, idx); return c->digital == 3 ? c->nac : 0; }
-// A NAC typed in the P25 app on a channel with its own goes out in its place, until another channel or the VFO is chosen
-static uint16_t p25_over_nac; static int32_t p25_over_at = -1;	// (and where it was typed, as a typed DG-ID)
+// The temporary values: a NAC and a talk group typed in the P25 app (or Reflectors) on a channel with its own go out in
+// their place, until another channel or the VFO is chosen. Their own, apart from DMR's (ch_over_tg). They are sent only
+// where they were typed, and only while no channel or list has changed since (chans_rev): the place may be another
+// channel's then. While the radio is elsewhere and comes back by itself (an app, dual watch's side B) they wait
+typedef struct { uint16_t tg, nac; int32_t at; uint32_t rev; } p25_temp_t;	// tg, nac: 0 none
+static p25_temp_t p25_temp;
 static int32_t dg_here(void);
+static int32_t p25_here(void)	// (a repeater by its place in the stored list: the nearest first changes with GPS)
+{
+	return !vfo && zone == ZONE_RPT && rnear_n ? ZONE_RPT << 16 | rnear_i[idx % rnear_n] : dg_here();
+}
+static int p25_temp_on(void) { return p25_temp.at == p25_here() && p25_temp.rev == chans_rev; }
+static void p25_temp_end(void) { memset(&p25_temp, 0, sizeof p25_temp); }
+static void p25_temp_look(void) { if (!vfo && !on_b && !p25_temp_on()) p25_temp_end(); }	// on a channel: not theirs, they are over
+static void p25_temp_new(void) { if (!p25_temp_on()) p25_temp_end(); p25_temp.at = p25_here(); p25_temp.rev = chans_rev; }
 uint16_t radio_p25_tx_nac(void)
 {
 	uint16_t n = radio_p25_ch_nac();
-	return !n ? p25_tx_nac : p25_over_nac && p25_over_at == dg_here() ? p25_over_nac : n;
+	return !n ? p25_tx_nac : p25_temp.nac && p25_temp_on() ? p25_temp.nac : n;
 }
 int radio_p25_set_nac(uint16_t nac)
 {
 	changed = 1;
 	if (!radio_p25_ch_nac()) { if (nac) p25_tx_nac = nac & 0xFFF; return 0; }
-	p25_over_nac = nac & 0xFFF; p25_over_at = dg_here();
+	p25_temp_new(); p25_temp.nac = nac & 0xFFF;
 	return 1;
 }
 uint16_t radio_p25_tg(void) { return p25_tx_tg; }		// the radio's own talk group (the one saved in Settings)
 // The talk group a P25 transmission sends: the channel's own when it has one, else the radio's. Never the VFO's (vfo_tg):
 // that one is DMR's
 uint32_t radio_p25_ch_tg(void) { if (vfo) return 0; const chan_t *c = zone_chan(zone, idx); return c->digital == 3 ? c->tg : 0; }
-// The temporary talk group: one for DMR and P25 channels (radio_chan_call). On P25 it is sent only where it was typed and
-// ends with the temporary NAC; a DMR one is never sent on P25, nor a P25 one on DMR
-static uint32_t ch_over_tg;
-static int32_t ch_over_at = -1;		// a P25 one: where it was typed; -1: a DMR one
-static uint32_t p25_over_tg(void) { return ch_over_at != -1 ? ch_over_tg : 0; }
-static void p25_over_put(uint32_t tg)	// (no P25 one: a DMR one stays)
-{
-	if (tg) { ch_over_tg = tg; ch_over_at = dg_here(); }
-	else if (ch_over_at != -1) { ch_over_tg = 0; ch_over_at = -1; }
-}
 uint32_t radio_p25_tx_tg(void)
 {
 	uint32_t tg = radio_p25_ch_tg();
-	return !tg ? p25_tx_tg : p25_over_tg() && ch_over_at == dg_here() ? ch_over_tg : tg;
+	return !tg ? p25_tx_tg : p25_temp.tg && p25_temp_on() ? p25_temp.tg : tg;
 }
 int radio_p25_set_tg(uint16_t tg)
 {
 	changed = 1;
 	if (!radio_p25_ch_tg()) { if (tg) p25_tx_tg = tg; return 0; }
-	p25_over_put(tg);
+	p25_temp_new(); p25_temp.tg = tg;
 	return 1;
 }
 int radio_p25_tx(void) { return p25_tx; }
@@ -490,22 +492,22 @@ int radio_changed(void) { int c = changed; changed = 0; return c; }
 // the ones you brought (roam_keep); a channel picked by hand, or the VFO, ends it
 static uint8_t roam_keep, roam_k_ts, roam_k_grp; static uint32_t roam_k_tg;
 // A talk group picked in Contacts or typed in the Call app while on a DMR channel is called on the channel itself,
-// until another channel or the VFO is chosen (it took the radio to the VFO before: GitHub bug 29, OE1PNN): ch_over_tg
+// until another channel or the VFO is chosen (it took the radio to the VFO before: GitHub bug 29, OE1PNN)
+static uint32_t ch_over_tg;
 static uint8_t ch_over_grp = 1, vfo_grp = 1;	// 1.6: the call type with it, and the DMR VFO's (GitHub bug 44: a private call)
 // 1.6 (GitHub bug 44, OE1PNN): an ID called privately (the Call app's P2), a standard DMR private call on the channel
 // or DMR VFO in use, so another make hears it (the Call app's OK is WaveX's own ringing call on the call channel)
 void radio_chan_call(uint32_t id, int group)
 {
-	if (vfo) { vfo_tg = id; vfo_grp = (uint8_t)(group != 0); } else { ch_over_tg = id; ch_over_at = -1; ch_over_grp = (uint8_t)(group != 0); }
+	if (vfo) { vfo_tg = id; vfo_grp = (uint8_t)(group != 0); } else { ch_over_tg = id; ch_over_grp = (uint8_t)(group != 0); }
 	view();
 }
 void radio_chan_tg(uint32_t tg) { radio_chan_call(tg, 1); }
 int radio_chan_dmr(void) { return !vfo && zone_chan(zone, idx)->digital == 1; }
 int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->digital == 1; }
-static uint32_t dmr_over_tg(void) { return ch_over_at == -1 ? ch_over_tg : 0; }
-static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : dmr_over_tg() ? ch_over_tg : zone_chan(zone, idx)->tg; }
+static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
 static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
-static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : dmr_over_tg() ? ch_over_grp : zone_chan(zone, idx)->group; }
+static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
 
 // ---- Dual watch with side B's whole state (GitHub bugs 25 and 31, OE1PNN; Copyright (C) 2026 Manuel - EA7JRS,
 // GPL-3.0-or-later). Before, dual watch looked at B as FM without its tone: a DMR B was never heard, and with DMR (or
@@ -513,8 +515,8 @@ static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_g
 // receiver (sb: its channel, or the VFO on its frequency and mode with this side's VFO settings, as * gives it), so
 // B's own decoder, tone and squelch work; side A waits in sa and comes back after ----
 typedef struct {
-	uint32_t hz, tg, otg, ptg; int32_t offset;	// otg, ptg: the temporary talk group, a DMR or a P25 one
-	uint16_t idx, tone, rtone, onac;
+	uint32_t hz, tg, otg; int32_t offset;
+	uint16_t idx, tone, rtone;
 	int16_t dmr, cc, ts;
 	uint8_t vfo, zone, wide, ssb, am, rpt, power, sq;
 } side_t;
@@ -524,15 +526,13 @@ static void side_get(side_t *s)
 {
 	s->vfo = (uint8_t)vfo; s->zone = (uint8_t)zone; s->idx = (uint16_t)idx; s->hz = vfo_hz; s->wide = vfo_wide; s->tone = vfo_tone;
 	s->rtone = vfo_rtone; s->offset = vfo_offset; s->dmr = (int16_t)vfo_dmr; s->cc = (int16_t)vfo_cc; s->ts = (int16_t)vfo_ts; s->tg = vfo_tg;
-	s->ssb = (uint8_t)vfo_ssb; s->am = (uint8_t)vfo_am; s->rpt = (uint8_t)rpt_mode; s->power = (uint8_t)power; s->sq = rv.sq; s->otg = dmr_over_tg(); s->ptg = p25_over_tg(); s->onac = p25_over_nac;
+	s->ssb = (uint8_t)vfo_ssb; s->am = (uint8_t)vfo_am; s->rpt = (uint8_t)rpt_mode; s->power = (uint8_t)power; s->sq = rv.sq; s->otg = ch_over_tg;
 }
 static void side_put(const side_t *s)
 {
 	vfo = s->vfo; zone = s->zone; idx = s->idx; vfo_hz = s->hz; vfo_wide = s->wide; vfo_tone = s->tone;
 	vfo_rtone = s->rtone; vfo_offset = s->offset; vfo_dmr = s->dmr; vfo_cc = s->cc; vfo_ts = s->ts; vfo_tg = s->tg;
-	vfo_ssb = s->ssb; vfo_am = s->am; rpt_mode = s->rpt; power = s->power; rv.sq = s->sq; ch_over_tg = s->otg; ch_over_at = -1; roam_keep = 0;
-	p25_over_put(s->ptg);
-	p25_over_nac = s->onac; p25_over_at = dg_here();
+	vfo_ssb = s->ssb; vfo_am = s->am; rpt_mode = s->rpt; power = s->power; rv.sq = s->sq; ch_over_tg = s->otg; roam_keep = 0;
 }
 // the other side (ui.c, as * would bring it): a channel, or the VFO on a frequency in a mode (Settings > Mode's value)
 void radio_set_b_side(int v, int z, int i, uint32_t hz, int mode)
@@ -542,7 +542,7 @@ void radio_set_b_side(int v, int z, int i, uint32_t hz, int mode)
 static void sb_make(void)	// B's state: this side's, with B's channel (or VFO frequency and mode)
 {
 	side_get(&sb);
-	sb.vfo = b_vfo; sb.zone = b_zone; sb.idx = b_idx; sb.rpt = 0; sb.otg = 0; sb.ptg = 0; sb.onac = 0;
+	sb.vfo = b_vfo; sb.zone = b_zone; sb.idx = b_idx; sb.rpt = 0; sb.otg = 0;
 	if (!sb.vfo && (sb.zone >= zone_count() || sb.idx >= zone_len(sb.zone))) { sb.zone = 0; sb.idx = 0; }	// (a zone or channel that has gone)
 	if (b_vfo) { sb.hz = b_hz; sb.ssb = b_mode == 9; sb.am = b_mode == 10; sb.dmr = (int16_t)(b_mode >= 9 ? 0 : b_mode); }
 }
@@ -885,8 +885,7 @@ int radio_power(void) { return power; }
 static void tune(void)
 {
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
-	if (p25_over_nac && p25_over_at != dg_here()) p25_over_nac = 0;	// and the temporary P25 NAC
-	if (p25_over_tg() && ch_over_at != dg_here()) p25_over_put(0);	// and the temporary P25 talk group (a DMR one stays, as it did)
+	p25_temp_look();	// and the temporary P25 values
 	if (txing) return;
 	if (hot_on) {
 		tap_stop();
@@ -989,19 +988,22 @@ void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 void radio_select(int z, int i)
 {
 	if (z < 0 || z >= zone_count() || !zone_len(z)) return;
-	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; ch_over_at = -1; p25_over_nac = 0;
+	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; p25_temp_end();
 	tune(); remember();
 }
 void radio_vfo(uint32_t hz)
 {
 	if (hz < 16000000 || hz > rf_rx_max()) return;
-	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; ch_over_at = -1;
+	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; p25_temp_end();
 	tune(); remember();
 }
+// An app that takes the radio to its own frequency and back by itself: the temporary P25 values wait meanwhile
+void radio_away(uint32_t hz) { p25_temp_t t = p25_temp; radio_vfo(hz); p25_temp = t; }
+void radio_back(int z, int i) { p25_temp_t t = p25_temp; radio_select(z, i); p25_temp = t; p25_temp_look(); }
 void radio_toggle_vfo(void)
 {
 	if (!vfo) vfo_hz = zone_chan(zone, idx)->rx;
-	vfo = !vfo; roam_keep = 0; ch_over_tg = 0; ch_over_at = -1;
+	vfo = !vfo; roam_keep = 0; ch_over_tg = 0; p25_temp_end();
 	tune(); remember();
 }
 void radio_step(int dir)
@@ -1042,11 +1044,11 @@ void radio_set_wide(int w) { vfo_wide = (uint8_t)w; if (vfo) tune(); }
 void radio_set_tone(uint16_t t) { vfo_tone = t; if (vfo) tune(); }
 void radio_set_rtone(uint16_t t) { vfo_rtone = t; if (vfo) tune(); }
 // The Call app: what the radio was on, kept while it sits on the call channel, then put back
-static struct { int vfo, zone, idx, dmr, cc, ts, ssb, am, rpt; uint32_t hz, tg, ptg; int32_t offs; uint16_t tone, rtone, nac; } before;
+static struct { int vfo, zone, idx, dmr, cc, ts, ssb, am, rpt; uint32_t hz, tg; int32_t offs; uint16_t tone, rtone; } before;
 void radio_call_channel(uint32_t hz, int cc, int ts, uint32_t tg)
 {
 	before.vfo = vfo; before.zone = zone; before.idx = idx; before.dmr = vfo_dmr; before.cc = vfo_cc; before.ts = vfo_ts;
-	before.ssb = vfo_ssb; before.am = vfo_am; before.rpt = rpt_mode; before.hz = vfo_hz; before.tg = vfo_tg; before.offs = vfo_offset; before.tone = vfo_tone; before.rtone = vfo_rtone; before.nac = p25_over_nac; before.ptg = p25_over_tg();
+	before.ssb = vfo_ssb; before.am = vfo_am; before.rpt = rpt_mode; before.hz = vfo_hz; before.tg = vfo_tg; before.offs = vfo_offset; before.tone = vfo_tone; before.rtone = vfo_rtone;
 	if (scanning) radio_scan(0);
 	vfo = 1; vfo_hz = hz; vfo_offset = 0; vfo_tone = vfo_rtone = 0; rpt_mode = 0; vfo_ssb = 0; vfo_am = 0;
 	vfo_dmr = 1; vfo_cc = cc; vfo_ts = ts; vfo_tg = tg;
@@ -1056,7 +1058,6 @@ void radio_call_restore(void)
 {
 	vfo = before.vfo; zone = before.zone; idx = before.idx; vfo_dmr = before.dmr; vfo_cc = before.cc; vfo_ts = before.ts;
 	vfo_ssb = before.ssb; vfo_am = before.am; rpt_mode = before.rpt; vfo_hz = before.hz; vfo_tg = before.tg; vfo_offset = before.offs; vfo_tone = before.tone; vfo_rtone = before.rtone;
-	p25_over_nac = before.nac; p25_over_at = dg_here(); p25_over_put(before.ptg);
 	tune(); view();
 }
 // CAT (hamlib's rigctld, the APRS LoRa+ Rotor box's Doppler): the VFO on rx, transmitting on tx, without
@@ -1069,7 +1070,7 @@ void radio_cat_tune(uint32_t rx, uint32_t tx)
 	if (txing) { cat_prx = rx; cat_ptx = tx; cat_pend = 1; return; }
 	cat_pend = 0;
 	if (vfo && vfo_hz == rx && vfo_offset == (int32_t)tx - (int32_t)rx) return;	// (nothing new: no retune)
-	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; rpt_mode = 0; roam_keep = 0;
+	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; rpt_mode = 0; roam_keep = 0; p25_temp_end();
 	tune(); cat_keep_ms = 20000;
 }
 static void cat_tick(uint32_t ms)
@@ -1080,6 +1081,7 @@ static void cat_tick(uint32_t ms)
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone)	// VFO on rx, transmitting on tx (satellites)
 {
 	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; vfo_tone = tone; vfo_rtone = 0;	// (a satellite sends no tone down)
+	p25_temp_end();
 	tune();
 }
 
@@ -1453,6 +1455,7 @@ static void scan_next(void)
 	} else scan_step_channel();
 	if (!locked_out(rx_now()) && (vfo || !radio_chan_skip(zone, idx))) break;
 	}
+	p25_temp_look();			// (over now, not when the scan stops: it may come round to the same channel)
 	scan_peek();
 }
 void radio_scan(int on) { scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
@@ -2401,7 +2404,7 @@ void radio_codeplug_hide(int on)		// 1.1.3
 	on = !!on;
 	if (on == cp_hide) return;
 	int was_cp = zone >= ZC && zone < ZC + CPZ;
-	cp_hide = on;
+	cp_hide = on; chans_rev++;
 	if (!vfo && (was_cp || zone >= zone_count() || idx >= zone_len(zone))) { zone = 0; idx = 0; }
 	tune(); changed = 1;
 }

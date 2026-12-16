@@ -59,6 +59,8 @@ int radio_zone_ch_count(void);		// ticked zones that have channels and are shown
 int radio_zone_ch_other(void);		// on a channel, and another zone in channel mode to go to
 int radio_zone_ch_jump(void);		// to that zone's first channel; 0 if there is none
 void radio_vfo(uint32_t hz);		// VFO mode on hz
+void radio_away(uint32_t hz);		// the same for an app that goes back by itself: to the VFO with radio_vfo, to the channel with
+void radio_back(int z, int i);		// this (the temporary P25 talk group and NAC are still there then)
 int radio_is_vfo(void);
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
 void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency

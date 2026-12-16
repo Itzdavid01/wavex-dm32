@@ -708,7 +708,7 @@ static void aprs_restore(void)
 	aprs_v = AV_LIST;
 	if (!aprs_moved) return;
 	aprs_moved = 0;
-	if (rf.hz == radio_aprs_hz()) { if (aprs_pv) radio_vfo(aprs_ph); else radio_select(aprs_pz, aprs_pi); }	// (tuned elsewhere meanwhile: left there)
+	if (rf.hz == radio_aprs_hz()) { if (aprs_pv) radio_vfo(aprs_ph); else radio_back(aprs_pz, aprs_pi); }	// (tuned elsewhere meanwhile: left there)
 	if (aprs_pm >= 0) { aprs_vfo_mode(aprs_pm); aprs_pm = -1; }
 }
 static void aprs_show_card(int i)	// a station's card, from elsewhere (the Weather app)
@@ -722,7 +722,7 @@ static void aprs_open(void)
 	call_edit = 0; aprs_v = AV_LIST;
 	if (rf.hz != radio_aprs_hz()) {			// the APRS frequency (Settings > APRS frequency)
 		if (!aprs_moved) { aprs_moved = 1; aprs_pv = radio_is_vfo(); aprs_pz = radio_zone(); aprs_pi = radio_index(); aprs_ph = rv.hz; }
-		radio_vfo(radio_aprs_hz());
+		radio_away(radio_aprs_hz());
 		if (settings[SET_MODE].v != 0 && aprs_pm < 0) { aprs_pm = settings[SET_MODE].v; aprs_vfo_mode(0); }
 	}
 	radio_decoders(DEC_APRS);

@@ -244,7 +244,7 @@ static void weather_open(void)
 	wx_detail = 0; wx_edit_n = 0; wx_i = (uint8_t)best; wx_page = WXP_NOAA;
 	if (wx_dbm[best] >= -118) radio_select(0, WX_FIRST + best);	// a NOAA station is heard: on it, as before
 	else {					// none here (outside North America): back where it was, the APRS weather if any
-		radio_select(radio_zone(), radio_index());
+		radio_back(radio_zone(), radio_index());
 		int16_t ix[NSTATIONS];
 		if (wx_aprs_list(ix)) { wx_page = WXP_APRS; wx_i = 0; }
 	}

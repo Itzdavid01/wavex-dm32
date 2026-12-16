@@ -24,11 +24,12 @@ static struct { int rec; chan_t c; } cache[NC];
 static int cache_next;
 static void cache_clear(void) { for (int i = 0; i < NC; i++) cache[i].rec = -1; }
 
+uint32_t chans_rev;
 static int tgn_n = -1;			// 1.3: talk group names: how many (-1: not looked at yet)
 void chans_load(void)
 {
 	uint8_t h[16];
-	nz = 0; cache_clear();
+	nz = 0; cache_clear(); chans_rev++;
 	tgn_n = -1;
 	if (!flash_read(HDR, h, 16) || memcmp(h, "WXC1", 4)) return;
 	int n = rd16(h + 4);
@@ -120,12 +121,13 @@ int chans_total(void)
 }
 
 // ---- writing ----
+static int put(uint32_t a, const void *d, uint32_t n) { chans_rev++; return flash_save(a, d, n); }	// every write here goes through this
 static int sector_edit(uint32_t addr, const void *data, uint32_t len)	// read the sector, change len bytes at addr, write it
 {
 	uint32_t base = addr & ~4095u, off = addr - base;
 	if (off + len > 4096 || !flash_read(base, sec, 4096)) return 0;
 	memcpy(sec + off, data, len);
-	return flash_save(base, sec, 4096);
+	return put(base, sec, 4096);
 }
 static int header_write(void)		// the header from the zone list in memory
 {
@@ -141,7 +143,7 @@ static int header_write(void)		// the header from the zone list in memory
 		wr16(e + 16, zl[z].first); wr16(e + 18, zl[z].n);
 		e[20] = zl[z].flags;
 	}
-	return flash_save(HDR, sec, 4096);
+	return put(HDR, sec, 4096);
 }
 static int members_used(void) { int m = 0; for (int z = 0; z < nz; z++) if (zl[z].first + zl[z].n > m) m = zl[z].first + zl[z].n; return m; }
 static int member_get(int k) { uint8_t m[2]; return flash_read(MEMB + 2u * (uint32_t)k, m, 2) ? rd16(m) : 0xFFFF; }
@@ -161,7 +163,7 @@ static int members_insert(int p, uint16_t v)
 			uint16_t nv = k == p ? v : j > 0 ? rd16(sec + 2 * (j - 1)) : (uint16_t)member_get(k - 1);
 			wr16(sec + 2 * j, nv);
 		}
-		if (!flash_save(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+		if (!put(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
 	}
 	return 1;
 }
@@ -179,7 +181,7 @@ static int members_remove(int p)
 			uint16_t nv = k + 1 < used ? (j + 1 < 2048 ? rd16(sec + 2 * (j + 1)) : (uint16_t)member_get(k + 1)) : 0xFFFF;
 			wr16(sec + 2 * j, nv);
 		}
-		if (!flash_save(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+		if (!put(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
 	}
 	return 1;
 }
@@ -206,7 +208,7 @@ int chans_new_zone(const char *name)
 		uint8_t h[4];
 		if (!flash_read(HDR, h, 4) || memcmp(h, "WXC1", 4)) {	// the area may hold old data: clear the list and records
 			memset(sec, 0xFF, 4096);
-			for (uint32_t a = MEMB; a < FLASH_CH + CH_TGN_AT; a += 4096u) if (!flash_save(a, sec, 4096)) return -1;	// (1.3: not the talk group names after them)
+			for (uint32_t a = MEMB; a < FLASH_CH + CH_TGN_AT; a += 4096u) if (!put(a, sec, 4096)) return -1;	// (1.3: not the talk group names after them)
 		}
 	}
 	memset(zl[nz].name, 0, sizeof zl[nz].name); strncpy(zl[nz].name, name, 16);
@@ -266,7 +268,7 @@ int chans_append(int z, const chan_t *(*get)(int i), int n)
 				uint32_t lo = a > sa ? a : sa, hi = b < sa + 4096u ? b : sa + 4096u;
 				memcpy(sec + (lo - sa), r + (lo - a), hi - lo);
 			}
-			if (hit && !flash_save(sa, sec, 4096)) return done;
+			if (hit && !put(sa, sec, 4096)) return done;
 		}
 		// 3. their numbers onto the end of the member list (it has two sectors)
 		for (int s = 0; s < 2; s++) {
@@ -274,7 +276,7 @@ int chans_append(int z, const chan_t *(*get)(int i), int n)
 			if (lo >= hi) continue;
 			if (!flash_read(MEMB + 4096u * (uint32_t)s, sec, 4096)) return done;
 			for (int k = lo; k < hi; k++) wr16(sec + 2 * (k - k0), got[k - used]);
-			if (!flash_save(MEMB + 4096u * (uint32_t)s, sec, 4096)) return done;
+			if (!put(MEMB + 4096u * (uint32_t)s, sec, 4096)) return done;
 		}
 		// 4. the zone is that much longer
 		zl[z].n = (uint16_t)(zl[z].n + m); used += m;
@@ -339,7 +341,7 @@ static void free_unreferenced(void)
 			uint32_t lo = a > sa ? a : sa, hi = b < sa + 4096u ? b : sa + 4096u;
 			for (uint32_t x = lo; x < hi; x++) if (sec[x - sa] != 0xFF) { sec[x - sa] = 0xFF; dirty = 1; }
 		}
-		if (dirty && !flash_save(sa, sec, 4096)) return;
+		if (dirty && !put(sa, sec, 4096)) return;
 	}
 	cache_clear();
 }
@@ -358,7 +360,7 @@ int chans_delete_zone(int z)
 				int src = k + n;
 				wr16(sec + 2 * j, src < used ? (uint16_t)member_get(src) : 0xFFFF);
 			}
-			if (!flash_save(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+			if (!put(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
 		}
 	}
 	// the zone entry out, then every record no remaining member points at is freed (the zone's own, and any left over)
@@ -399,7 +401,7 @@ int chans_remove_where(int z, int (*drop)(const chan_t *c))
 			src++;
 			wr16(sec + 2 * j, v);
 		}
-		if (!flash_save(MEMB + 4096u * (uint32_t)s, sec, 4096)) return -1;
+		if (!put(MEMB + 4096u * (uint32_t)s, sec, 4096)) return -1;
 	}
 	zl[z].n = (uint16_t)(n - d);
 	for (int k = 0; k < nz; k++) if (k != z && zl[k].first > p0) zl[k].first = (uint16_t)(zl[k].first - d);

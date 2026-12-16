@@ -93,6 +93,7 @@ check "an over started with it keeps it after a stall" "$(run "$G PTT t:100 sel:
 check "a channel with a TG P25 can't carry: a temporary one goes out" "$(last "p25ch:Big,446400000,65536,054 $APP * 7 7 ok")" "77 054"
 # it ends where a temporary NAC does: both are set here, and go or stay together
 B2="sel:0,0 $APP * 7 7 ok # 1 2 3 ok $HOME"
+TGROW="down down down down down down down"	# in the channel editor, from Name
 check "Up, and Down again: the channel's" "$(last "$B2 up") / $(last "$B2 up down")" "200 0F1 / 100 054"
 check "another channel chosen, and back" "$(last "$B2 sel:0,1") / $(last "$B2 sel:0,1 sel:0,0")" "200 0F1 / 100 054"
 check "the VFO, and back" "$(last "$B2 vfo:446300000 vfomode:3") / $(last "$B2 vfo:446300000 sel:0,0")" "1 293 / 100 054"
@@ -103,6 +104,29 @@ check "Up past the end of the zone, and back" "$(run "$RING sel:0,2 $APP * 7 7 o
 check "the Call app and back: both stay" "$(last "$B2 open:226 t:300 back t:300 $HOME")" "77 123"
 check "dual watch: B heard, then PTT on side A" "$(last "$B2 $DUAL st:0,$B,-60 t:3000")" "77 123"
 check "  B heard and quiet again" "$(last "$B2 $DUAL st:0,$B,-60 t:3000 st:0,$B,-128 t:7000")" "77 123"
+check "the same channel chosen again in the list" "$(last "$B2 open:205 ok")" "100 054"
+# an app that takes the radio to its own frequency brings it back with both
+for a in "APRS 207" "Pager 212" "SSTV 243" "SSDV 246"; do
+	check "${a% *} and back: both stay" "$(run "$B2 open:${a#* } t:300 hz back t:300 $HOME who $TX" | sed 's/^[0-9]*|//')" "Site|77 123|"
+	check "  a channel chosen meanwhile, then this one: the channel's" "$(last "$B2 open:${a#* } t:300 sel:0,1 back t:300 sel:0,0")" "100 054"
+done
+check "Weather, no station heard: both stay" "$(last "quiet $B2 open:209 t:300 back t:300 $HOME")" "77 123"
+check "APRS opened on the VFO after it: the channel's" "$(last "$B2 vfo:446300000 open:207 t:300 back t:300 sel:0,0")" "100 054"
+# a scan that has been on another channel ends them, also when it stops where it began
+check "scan, round to the same channel" "$(run "quiet $B2 # t:80 who t:80 who t:80 # who $TX")" "Other|Plain|Site|100 054|"
+check "  stopped before it moved: both stay" "$(run "quiet $B2 # # who $TX")" "Site|77 123|"
+# the channel list changed: zone and place may be another channel's now. Any change ends them
+LIST="$B2 open:205"
+check "the channel deleted: the next one's, in its place" "$(last "$LIST * * $HOME")" "200 0F1"
+check "  another one deleted" "$(last "$LIST down down * * $HOME")" "100 054"
+check "the channel moved down: the one in its place" "$(last "$LIST 8 $HOME")" "200 0F1"
+check "a new channel in its place" "$(run "sel:0,1 $APP * 7 7 ok # 1 2 3 ok open:205 up 5 $TGROW 5 5 ok back msg $HOME $TX")" "Saved|55 0F1|"
+check "the channel's TG edited" "$(run "$LIST # $TGROW 3 3 ok back msg $HOME $TX")" "Saved|33 054|"
+check "  only looked at, left with *: both stay" "$(run "$LIST # $TGROW * msg back $HOME $TX")" "Not changed|77 123|"
+check "a zone made" "$(last "$B2 open:204 # $HOME")" "100 054"
+check "  and deleted again" "$(run "$B2 open:204 # $HOME $APP * 7 7 ok # 1 2 3 ok open:204 down * * msg $HOME $TX")" "Zone deleted|100 054|"
+check "the PC writes the channels while APRS has the radio" "$(last "$B2 open:207 t:300 chload back t:300 $HOME")" "100 054"
+check "  or the Call app" "$(last "$B2 open:226 t:300 chload back t:300 $HOME")" "100 054"
 # elsewhere * sets the radio's, and saves it
 check "typed on a channel without one, or the VFO: the radio's" "$(last "p25ch:NacOnly,446400000,0,054 $APP * 7 7 ok vfo:446300000 vfomode:3")" "77 293"
 check "  it says so and saves it" "$(run "p25ch:NacOnly,446400000,0,054 $APP * 2 5 8 ok msg" v22,v23)" "Talk group set|v22=1 v23=2"
@@ -151,7 +175,23 @@ check "  past a P25 channel to the next DMR one: kept, not sent on P25" "$(dmr "
 check "  OK with nothing typed on that P25 channel doesn't end it" "$(dmr "sel:0,0 $C91 up $APP * ok $HOME up $DTX")" "91|"
 check "  SK1 held, round the zones: kept" "$(dmr "$RING sel:0,0 $C91 hold:sk1 hold:sk1 $DTX")" "91|"
 check "  the Call app and back: kept; * to side B and back: not" "$(dmr "sel:0,0 $C91 open:226 t:300 back t:300 $HOME $DTX") $(dmr "sel:0,0 $C91 tap:* t:100 tap:* t:100 $DTX")" "91| 500|"
+check "  a temporary one typed on that P25 channel doesn't end it" "$(dmr "sel:0,0 $C91 up $APP * 7 7 ok $HOME $PTX up $DTX")" "77 054|91|"
 check "P25: not sent on the next DMR channel, which has its own" "$(dmr "sel:0,1 $APP * 7 7 ok $HOME $PTX up $DTX tg")" "77 054|600|600/1|"
+
+# ---- the repeater list (P25 ones A, TG 100, and B, TG 200): GPS puts the nearest first, so B comes to A's place ----
+python3 - /tmp/p25tg_test.rpt <<'PY'
+import struct, sys
+def rec(name, rx, tg, nac, lat, lon):
+    r = bytearray(48); r[0:len(name)] = name.encode(); struct.pack_into('<II', r, 14, rx, rx); r[26] = 2; r[27] = 3; r[28] = 1
+    struct.pack_into('<I', r, 30, tg); struct.pack_into('<H', r, 35, nac); struct.pack_into('<ii', r, 40, lat, lon); return bytes(r)
+recs = [rec('A', 446000000, 100, 0x054, 4200000, -7400000), rec('B', 446100000, 200, 0x0F1, 4071000, -7400000)]
+img = bytearray(b'\xFF' * 8192); img[0:12] = b'WXRP' + struct.pack('<II', len(recs), 48)
+for i, r in enumerate(recs): img[4096 + 48 * i:4096 + 48 * i + 48] = r
+open(sys.argv[1], 'wb').write(img)
+PY
+rpt() { SIM_RPT=/tmp/p25tg_test.rpt CH="zone:2" run "$APP * 7 7 ok # 1 2 3 ok $HOME $1 $HOME $TX"; }
+check "a repeater's: sent on it, also after a look at the list" "$(rpt "") $(rpt "open:210 t:100")" "77 123| 77 123|"
+check "  the list in another order: the one in its place has its own" "$(rpt "gpsat:40.71,-74.0 open:210 t:100")" "200 0F1|"
 
 # ---- always a group call ----
 check "a channel whose Call row says Private" "$(run "p25ch:Priv,446400000,100,054,0 PTT t:100 gwtx p25tx")" "|100|100 054|"

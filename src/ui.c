@@ -2797,7 +2797,7 @@ static void pager_restore(void)
 	if (!pg_moved) return;
 	pg_moved = 0;
 	if (rf.hz != pager_freq(pager_i)) return;	// tuned elsewhere meanwhile: leave it there
-	if (pg_pv) radio_vfo(pg_ph); else radio_select(pg_pz, pg_pi);
+	if (pg_pv) radio_vfo(pg_ph); else radio_back(pg_pz, pg_pi);
 }
 static int page_view = -1;
 static void pfx_load(void)	// the capcode filter: 1.5: x[46..48] the digits as a number (24 bits), x[49] how many (0: none)
@@ -2868,7 +2868,7 @@ static void pager_open(void)
 {
 	page_view = -1; pfx_load();
 	if (!pg_moved) { pg_moved = 1; pg_pv = radio_is_vfo(); pg_pz = radio_zone(); pg_pi = radio_index(); pg_ph = rv.hz; }
-	radio_vfo(pager_freq(pager_i));
+	radio_away(pager_freq(pager_i));
 	radio_decoders(DEC_PAGER);
 	list_set(npages, 0, pager_row); list_tall();
 }
@@ -3275,14 +3275,14 @@ static void sstv_restore(void)	// leaving SSTV: back to the channel or VFO it wa
 	if (!st_moved) return;
 	st_moved = 0;
 	if (rf.hz != sstv_hz()) return;	// tuned elsewhere meanwhile: left there
-	if (st_pv) radio_vfo(st_ph); else radio_select(st_pz, st_pi);
+	if (st_pv) radio_vfo(st_ph); else radio_back(st_pz, st_pi);
 }
 static void sstv_open(void)
 {
 	sstv_typing = 0; sstv_fresh = 1; sx_on = 0;
 	if (!st_moved) { st_moved = 1; st_pv = (uint8_t)radio_is_vfo(); st_pz = radio_zone(); st_pi = radio_index(); st_ph = rv.hz; }
 	vfo_clean();
-	radio_vfo(sstv_hz());
+	radio_away(sstv_hz());
 	radio_force_fm(1);			// (EA7JRS: FM whatever the VFO's mode, no dual watch or scan)
 	sstv_reset();
 	radio_decoders(DEC_SSTV);
@@ -3305,7 +3305,7 @@ static int sstv_key(int k)		// 1: the key was taken (the typed frequency)
 		sstv_typing = 0;
 		memcpy(&saved.x[60], &hz, 4); settings_dirty();
 		vfo_clean();
-		radio_vfo(sstv_hz());
+		radio_away(sstv_hz());
 		sstv_status();
 		toast(n ? "Frequency kept" : "Back to 145.800");
 		return 1;
@@ -3885,7 +3885,7 @@ static void app_key(int k)
 	case A_PAGER:
 		if (page_view >= 0) { if (k == K_BACK) { page_view = -1; pager_draw(); } return; }
 		if ((k >= K_0 && k <= K_9) || k == K_STAR || k == K_HASH) { pfx_key(k); pager_draw(); return; }
-		if (k == K_P1 || k == K_P2) { pager_i = (pager_i + (k == K_P2 ? 1 : NPAGER - 1)) % NPAGER; radio_vfo(pager_freq(pager_i)); pager_draw(); return; }
+		if (k == K_P1 || k == K_P2) { pager_i = (pager_i + (k == K_P2 ? 1 : NPAGER - 1)) % NPAGER; radio_away(pager_freq(pager_i)); pager_draw(); return; }
 		if (k == K_OK && lst_n) { page_view = lst_i; pager_draw(); return; }
 		list_key(k);
 		break;
