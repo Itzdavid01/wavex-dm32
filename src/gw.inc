@@ -50,7 +50,7 @@ static void gw_build(void)
 	else if (gw_mode == 1) { r = dmr; n = sizeof dmr; }
 	for (int i = 0; i < n; i++) gw_rows[gw_nrows++] = r[i];
 }
-static uint32_t gw_tg_now(void) { return gw_mode == 3 ? radio_p25_tg() : saved.nxdn_tg ? saved.nxdn_tg : 1; }
+static uint32_t gw_tg_now(void) { return gw_mode == 3 ? radio_p25_tx_tg() : saved.nxdn_tg ? saved.nxdn_tg : 1; }
 static void gw_row(int i, char *a, char *b)
 {
 	char r1[9], r2[9];

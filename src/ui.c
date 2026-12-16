@@ -1073,14 +1073,17 @@ static void home_side_b(void)
 		{ uint16_t nac = rv.rx ? p25.nac : radio_p25_tx_nac(); for (int i = 8; i >= 0; i -= 4) *p++ = hx[(nac >> i) & 15]; }	// idle: the NAC this channel sends
 		*p = 0;
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
-		if (!p25.lc_ok) put_s(t, rv.rx ? "Voice" : "Listening");
+		if (!rv.rx) { p = put_s(t, "TG "); put_tg(p, TGN_P25, radio_p25_tx_tg()); }	// idle: what PTT sends, not the last call's
+		else if (!p25.lc_ok) put_s(t, "Voice");
 		else if (p25.group) { p = put_s(t, "TG "); put_tg(p, TGN_P25, p25.tg); }
 		else { p = put_s(t, "Private "); put_u(p, p25.dst, 1, ' '); }
 		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx ? C_CYAN : C_TEXT);
-		if (p25.es_ok && p25.alg != 0x80) { p = put_s(t, "Encrypted, algorithm "); *p++ = hx[p25.alg >> 4]; *p++ = hx[p25.alg & 15]; *p = 0; }
+		int enc = rv.rx && p25.es_ok && p25.alg != 0x80;
+		if (!rv.rx) { p = put_s(t, "My ID "); if (radio_dmr_id()) put_u(p, radio_dmr_id(), 1, ' '); else put_s(p, "not set"); }
+		else if (enc) { p = put_s(t, "Encrypted, algorithm "); *p++ = hx[p25.alg >> 4]; *p++ = hx[p25.alg & 15]; *p = 0; }
 		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
 		else put_s(t, "P25 app: calls and details");
-		SB_FIT(&f_small, 14, B_Y + 46, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : rv.rx ? C_TEXT : C_DIM);
+		SB_FIT(&f_small, 14, B_Y + 46, t, enc ? C_ORANGE : rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 6) {			// YSF: callsigns from the header / DN data channel
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? (ysf.dt == 3 ? "YSF CALL  VW" : "YSF CALL  DN") : "YSF", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, ysf.src[0] ? ysf.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
@@ -1389,7 +1392,7 @@ static void p25_draw(int full)
 	else for (int i = 8; i >= 0; i -= 4) *p++ = hx[(radio_p25_tx_nac() >> i) & 15];	// the one typed here, the channel's own, else the radio's
 	p = put_s(p, "  TG ");
 	if (p25_editing == 1) { p = put_u(p, p25_tg_edit, 1, ' '); *p++ = '_'; *p = 0; }
-	else p = put_u(p, radio_p25_tg(), 1, ' ');
+	else p = put_u(p, radio_p25_tx_tg(), 1, ' ');
 	p = put_s(p, "  ID ");
 	if (saved.dmr_id) put_u(p, saved.dmr_id, 1, ' '); else put_s(p, "not set");
 	P_ADDC(&f_tiny, 262, t, radio_p25_tx() ? C_RED : p25_editing ? C_ORANGE : C_TEXT);
@@ -4202,7 +4205,12 @@ static void blocked_note(void)
 	put_s(p, "\nHold * to hear it");
 	toast(t);
 }
-static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); }
+static void home_live(void)
+{
+	home_name(); home_freq(); home_pills(); home_meter(); home_info();
+	if (rv.mode == 2 && !toast_ms) home_side_b();	// P25: the card says what this channel sends
+	blocked_note();
+}
 
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----

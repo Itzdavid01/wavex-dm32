@@ -178,10 +178,10 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
-			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,NAC (hex)" (0: none of its own) in a zone of your own, selected
-				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0; sscanf(t + 6, "%15[^,],%u,%u,%x", nm, &hz, &tg, &nac);
+			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,NAC (hex)" (0: none of its own; then ",0": its Call row says Private) in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0, grp = 1; sscanf(t + 6, "%15[^,],%u,%u,%x,%u", nm, &hz, &tg, &nac, &grp);
 				int z = chans_zones() ? 0 : chans_new_zone("P25");
-				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 3; c.tg = tg; c.nac = (uint16_t)nac; c.cc = 1; c.ts = 1; c.group = 1;
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 3; c.tg = tg; c.nac = (uint16_t)nac; c.cc = 1; c.ts = 1; c.group = (uint8_t)grp;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
@@ -280,9 +280,11 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group: p25call:100, or with its NAC (hex) p25call:100,054
 				extern p25_state_t p25; const char *c = strchr(t, ',');
 				p25.lc_ok = 1; p25.group = 1; p25.tg = (uint16_t)atoi(t + 8); p25.src = 1234567; p25.nac = (uint16_t)(c ? strtol(c + 1, 0, 16) : 0x293); p25.active = 1;
-				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
+				for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); } ui_redraw();
 				continue;
 			}
+			if (!strcmp(t, "p25end")) { extern p25_state_t p25; p25.active = 0; continue; }	// tests: the P25 call heard ends (then t: for the squelch tail)
+			if (!strcmp(t, "phystall")) { void phy_abort(void); phy_abort(); continue; }	// tests: the physical layer stops during an over, as its watchdog does
 			if (!strncmp(t, "theme:", 6)) { void ui_demo_theme(int); ui_demo_theme(atoi(t + 6)); continue; }	// pictures: a theme by its number
 			if (!strncmp(t, "ssdvair:", 8)) {	// APRS+ (EA7JRS): SSDV packets (a file of 256-byte ones) sent as the APRS LoRa+
 				// tracker sends them in FSK (preamble, 2D D4, the packet without its 0x55; 4800 Bd, ramps of about a bit),
