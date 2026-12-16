@@ -153,6 +153,7 @@ done
 
 # ---- an over that starts again after a stall keeps what it started with ----
 check "the channel changed meanwhile: still the first one's" "$(run "sel:0,0 PTT t:100 sel:0,1 phystall t:100 txst p25tx")" "1|100 054|"
+check "  on the frequency it started on" "$(run "sel:0,0 PTT t:100 phyhz sel:0,1 phystall t:100 txst phyhz PTTUP t:100 PTT t:100 phyhz")" "446000000|1|446000000|446100000|"
 check "  the next over: the new channel's" "$(last "sel:0,0 PTT t:100 sel:0,1 phystall t:100 PTTUP t:100")" "200 0F1"
 GW="open:245 t:100"		# Reflectors on P25: Talk group, Unlink (9999), Parrot
 check "a gateway command's too" "$(run "sel:0,0 $GW down ok t:200 phystall t:100 txst p25tx")" "1|9999 054|"

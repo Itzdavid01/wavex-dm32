@@ -371,7 +371,7 @@ static const char *why = "";
 // P25 transmit: the NAC and talk group the radio sends (Settings' spare bytes keep them), and the state
 static uint16_t p25_tx_nac = 0x293, p25_tx_tg = 1;
 static int p25_tx;			// 0 off, 1 talking, 2 PTT released: the last frames and the terminator still going
-static p25tx_cfg_t p25_over;		// what this over was started with: keyed up again after a stall it goes on with the same
+static p25tx_cfg_t p25_keyed; static uint32_t p25_keyed_hz;	// what this over was started with, and its frequency: keyed up again after a stall it goes on with the same
 static int p25_rekeys;			// test4: times this over was keyed up again after the physical layer stalled
 static int ptt_again;			// test4: PTT pressed again while an over was ending
 static int nx_tx;			// NXDN, the same
@@ -1201,9 +1201,9 @@ int radio_ptt(int down)
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }
 		voice_stop();
-		p25_over = (p25tx_cfg_t){ radio_p25_tx_nac(), gw_once && gw_tg ? gw_tg : radio_p25_tx_tg(), saved.dmr_id, 1, 2 };
+		p25_keyed_hz = hz; p25_keyed = (p25tx_cfg_t){ radio_p25_tx_nac(), gw_once && gw_tg ? gw_tg : radio_p25_tx_tg(), saved.dmr_id, 1, 2 };
 		gw_once = 0;
-		p25tx_start(&p25_over);
+		p25tx_start(&p25_keyed);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
 			why = rf_tx_why(radio_tx_hz(), digital_now());
 			tune();
@@ -2034,8 +2034,8 @@ void radio_tick(uint32_t ms)
 			// times in an over; only then give up with the message
 			if (p25_rekeys < 3) {
 				p25_rekeys++;
-				p25tx_start(&p25_over);
-				if (phy_tx_begin(radio_tx_hz(), power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) return;
+				p25tx_start(&p25_keyed);
+				if (phy_tx_begin(p25_keyed_hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) return;
 			}
 			p25_tx = 0; txing = 0; rv.tx = 0; changed = 1; why = "Transmit stopped (no slots)";
 			tune();
