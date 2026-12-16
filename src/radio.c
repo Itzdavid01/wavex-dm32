@@ -638,6 +638,7 @@ static uint32_t trunk_cc, trunk_hz, trunk_ms;
 static uint32_t trunk_sys[4]; static int trunk_nsys, trunk_cur;
 static uint32_t trunk_idle_ms;
 static uint16_t trunk_tg, trunk_filter;		// 0 every talk group
+static int trunk_yours;				// P25: instead of trunk_filter's, only the talk group PTT sends now
 static uint32_t trunk_home, trunk_cc_ms, trunk_cc_seen; static int trunk_cc_try;
 static uint16_t trunk_lock[8]; static int trunk_nlock;
 uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder (Radio check)
@@ -688,8 +689,8 @@ int radio_trunk(int on)
 int radio_trunking(void) { return trunk_on || t3_on || nxt_on; }
 int radio_trunk_voice(uint32_t *hz, uint16_t *tg) { *hz = trunk_hz; *tg = trunk_tg; return trunk_voice; }
 uint32_t radio_trunk_cc(void) { return trunk_cc; }
-void radio_trunk_filter(uint16_t tg) { trunk_filter = tg; }
-uint16_t radio_trunk_filter_tg(void) { return trunk_filter; }
+void radio_trunk_filter(uint16_t tg, int yours) { trunk_filter = tg; trunk_yours = yours; }
+uint32_t radio_trunk_filter_tg(void) { return trunk_yours ? radio_p25_tx_tg() : trunk_filter; }	// (P25's; not cut to 16 bits: one above matches no call)
 // Systems to scan (up to four control channels): idle on one for 5 s without a grant, then the next
 void radio_trunk_systems(const uint32_t *hz, int n) { trunk_nsys = n > 4 ? 4 : n; for (int i = 0; i < trunk_nsys; i++) trunk_sys[i] = hz[i]; }
 int radio_trunk_system(void) { return trunk_nsys > 1 ? trunk_cur + 1 : 0; }
@@ -705,8 +706,8 @@ int radio_trunk_lockout(void)		// the talk group playing now: skipped from here 
 }
 int radio_trunk_lockouts(void) { return trunk_nlock; }
 static int trunk_locked(uint16_t tg) { for (int i = 0; i < trunk_nlock; i++) if (trunk_lock[i] == tg) return 1; return 0; }
-uint16_t trunk_priority;			// a grant to this talk group takes the receiver from any other call
-void radio_trunk_priority(uint16_t tg) { trunk_priority = tg; }
+static int trunk_first;			// P25: a grant to the talk group PTT sends now takes the receiver from any other call
+void radio_trunk_yours_first(int on) { trunk_first = on; }
 static void nxt_tick(uint32_t ms)	// NXDN Type-C: as P25's below, grants from the CAC's VCALL_ASSGN
 {
 	if (!trunk_voice) {
@@ -729,11 +730,12 @@ static void nxt_tick(uint32_t ms)	// NXDN Type-C: as P25's below, grants from th
 }
 static void trunk_tick(uint32_t ms)
 {
-	if (trunk_voice && trunk_priority && trunk_tg != trunk_priority) {	// a priority call pre-empts this one
+	uint32_t first = trunk_first ? radio_p25_tx_tg() : 0;
+	if (trunk_voice && first && trunk_tg != first) {	// a priority call pre-empts this one
 		while (p25t.g_tail != p25t.g_head) {
 			uint32_t hz = p25t.g[p25t.g_tail % 8].hz; uint16_t tg = p25t.g[p25t.g_tail % 8].tg;
 			p25t.g_tail++;
-			if (tg == trunk_priority && hz) { trunk_hz = hz; trunk_tg = tg; trunk_heard = 0; trunk_ms = 0; rf_quick_tune(hz); p25_rx_reset(); changed = 1; return; }
+			if (tg == first && hz) { trunk_hz = hz; trunk_tg = tg; trunk_heard = 0; trunk_ms = 0; rf_quick_tune(hz); p25_rx_reset(); changed = 1; return; }
 		}
 	}
 	if (!trunk_voice) {				// the control channel still there?
@@ -763,10 +765,11 @@ static void trunk_tick(uint32_t ms)
 		}
 	}
 	if (!trunk_voice) {
+		uint32_t only = radio_trunk_filter_tg();
 		while (p25t.g_tail != p25t.g_head) {
 			uint32_t hz = p25t.g[p25t.g_tail % 8].hz; uint16_t tg = p25t.g[p25t.g_tail % 8].tg;
 			p25t.g_tail++;
-			if (trunk_filter && tg != trunk_filter) continue;
+			if (only && tg != only) continue;
 			if (trunk_locked(tg)) continue;
 			if (hz < 30000000u || hz > 1000000000u) continue;
 			trunk_hz = hz; trunk_tg = tg; trunk_voice = 1; trunk_heard = 0; trunk_ms = 0; trunk_idle_ms = 0;

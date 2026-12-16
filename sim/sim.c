@@ -18,6 +18,7 @@
 #include "../src/chans.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
+#include "../src/nxdn.h"
 #include "../src/dmr.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
@@ -284,6 +285,8 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "p25end")) { extern p25_state_t p25; p25.active = 0; continue; }	// tests: the P25 call heard ends (then t: for the squelch tail)
+			if (!strncmp(t, "grant:", 6)) { unsigned ch = 0, tg = 0; sscanf(t + 6, "%u,%u", &ch, &tg); if (rv.mode == 2) { int i = p25t.g_head++ % 8; p25t.g[i].hz = ch; p25t.g[i].tg = (uint16_t)tg; } else { nxdn_grant_t *g = &nxdn.gq[nxdn.gq_h++ % 4]; g->chan = (uint16_t)ch; g->dst = (uint16_t)tg; } for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); } continue; }	// tests: the control channel gives a call a voice channel: grant:<Hz (NXDN: channel number)>,<talk group>
+			if (!strcmp(t, "trunk")) { uint32_t hz; uint16_t tg; if (radio_trunk_voice(&hz, &tg)) printf("%u %u|", (unsigned)hz, tg); else printf("%s|", radio_trunking() ? "cc" : "off"); continue; }	// tests: the trunked call followed, or on the control channel
 			if (!strcmp(t, "phystall")) { void phy_abort(void); phy_abort(); continue; }	// tests: the physical layer stops during an over, as its watchdog does
 			if (!strncmp(t, "theme:", 6)) { void ui_demo_theme(int); ui_demo_theme(atoi(t + 6)); continue; }	// pictures: a theme by its number
 			if (!strncmp(t, "ssdvair:", 8)) {	// APRS+ (EA7JRS): SSDV packets (a file of 256-byte ones) sent as the APRS LoRa+

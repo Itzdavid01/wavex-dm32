@@ -185,15 +185,15 @@ int radio_trunk_lockout(void);		// P25: skip the talk group playing now (returns
 int radio_trunk_lockouts(void);
 int radio_trunk_voice(uint32_t *hz, uint16_t *tg);	// 1 on a voice channel now
 uint32_t radio_trunk_cc(void);
-void radio_trunk_filter(uint16_t tg);		// follow only this talk group (0 all)
-uint16_t radio_trunk_filter_tg(void);
+void radio_trunk_filter(uint16_t tg, int yours);	// follow only this talk group (0 all); yours: on P25 the one PTT sends, whatever it is then
+uint32_t radio_trunk_filter_tg(void);		// P25: the only one followed now (0 all)
 void radio_set_analog(int dec, int mdc, uint16_t unit, int vox, int talk_permit);
 int radio_vox_on(void);			// 1.5: VOX is on and listening (FM)
 int radio_dtmf(char key);
 void radio_tick_dtmf_off(void);		// while transmitting FM: send a DTMF digit
 void radio_trunk_systems(const uint32_t *hz, int n);	// control channels to scan (up to 4)
 int radio_trunk_system(void);		// which of them now (1..), 0 one system
-void radio_trunk_priority(uint16_t tg);	// this talk group pre-empts
+void radio_trunk_yours_first(int on);	// P25: the talk group PTT sends, whatever it is then, pre-empts
 void radio_text_listen(int on);		// the Text app open: listen for WaveX texts here
 int radio_text_send(const char *t);
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
