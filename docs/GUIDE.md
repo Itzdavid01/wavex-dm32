@@ -94,7 +94,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 12. **S-meter**: S1 to S9, then +20, +40, +60. It turns grey when the signal is muted (see below).
 13. **S reading**, or while you transmit the power and the seconds.
 14. **Detail line**: FM W or FM N (wide or narrow), + or - for a repeater offset, the tone (T100.0, D023N; "tx" before it when it is only sent). In digital modes: TS and CC for DMR, NAC for P25, and so on.
-15. **Second card**: the other side ("SIDE B (\* swaps)"), or in a digital mode the call: talk group, its name and who is talking.
+15. **Second card**: the other side ("SIDE B (\* swaps)"), or in a digital mode the call: talk group, its name and who is talking. On P25 with no call: the NAC and talk group <kbd>PTT</kbd> sends, and your ID.
 16. **Bottom card**: GPS satellites, battery volts and percent. Short messages appear over it.
 
 **A signal without the right tone or code.** When the receive tone or code keeps a signal muted, the meter turns grey and the detail line says "no tone" or "no code"; once a message says "Muted: signal without tone" and the tone it heard, and "Hold \* to hear it". Holding <kbd>&#42;</kbd> (Monitor) opens it.
@@ -184,7 +184,7 @@ Tick the zones you use with <kbd>0</kbd> in the zone list: a box at the left of 
 <tr><td align="center" valign="top" width="220"><img src="guide/ched.png" width="200" alt="Editing a channel."><br><sub>Editing a channel.</sub></td><td align="center" valign="top" width="220"><img src="guide/ched2.png" width="200" alt="Further down: mode, width, tones."><br><sub>Further down: mode, width, tones.</sub></td></tr>
 </table>
 
-Rows: Name, Receive, Transmit (<kbd>&#35;</kbd> makes it receive only), Mode (FM, AM (RX), SSB (RX), DMR, NXDN, P25, NXDN96, dPMR, YSF, M17, D-STAR), Width, RX tone, TX tone, Talk group, Color code, Timeslot, Call (Group or Private), RX list, Squelch, Power, Scan (Yes or Skip), NAC (P25 channels: three hex digits, or P1 / P2 to step; empty: the radio's own NAC).
+Rows: Name, Receive, Transmit (<kbd>&#35;</kbd> makes it receive only), Mode (FM, AM (RX), SSB (RX), DMR, NXDN, P25, NXDN96, dPMR, YSF, M17, D-STAR), Width, RX tone, TX tone, Talk group (P25: 1-65535, or 0 for the radio's own), Color code, Timeslot, Call (Group or Private; P25 always sends a group call), RX list, Squelch, Power, Scan (Yes or Skip), NAC (P25 channels: three hex digits, or P1 / P2 to step; empty: the radio's own NAC).
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: the row. <kbd>OK</kbd>, <kbd>P1</kbd>, <kbd>P2</kbd>: change it. Digits type; <kbd>&#42;</kbd> is the decimal point in a frequency.
 - <kbd>Back</kbd>: save and leave. <kbd>&#42;</kbd> (when not typing a frequency): cancel.
@@ -281,7 +281,8 @@ It shows why, as a message:
 | Channel busy | Busy lock is on and a signal is there. |
 | Listen-only install | This install was made listen only. |
 | Set your DMR ID (Contacts) | DMR needs your ID: CONTACTS \> My DMR ID. |
-| Set your radio ID (Contacts) | P25 needs your radio ID. |
+| Set your radio ID (Contacts) | P25 needs your radio ID: CONTACTS \> My DMR ID. |
+| Talk group 1-65535 | The P25 channel's talk group is above 65535, which P25 can't carry: correct it in the channel editor. |
 | Set your callsign (APRS app) | YSF, M17, D-STAR and APRS send your call sign: set it in APRS. |
 | No voice codec installed | Digital voice needs the codec from the installer. |
 | No encryption on ham or GMRS | Encrypt my TX is on: DMR privacy is clear only there. |
@@ -321,9 +322,15 @@ Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or o
 
 Conventional P25 (Phase 1) receives and transmits on the ham bands; set your radio ID in CONTACTS first. The P25 app (DIGITAL \> P25 trunking) shows calls and can follow trunked systems (receive only).
 
-- <kbd>OK</kbd>: P25 on or off. <kbd>&#42;</kbd>: the talk group you send to. <kbd>&#35;</kbd>: the NAC. A P25 channel with its own NAC (channel editor, NAC row) sends that one instead, and <kbd>&#35;</kbd> says so.
-- <kbd>0</kbd>: trunking on or off. <kbd>1</kbd>: filter (every talk group, yours first, or yours only). <kbd>2</kbd> / <kbd>3</kbd>: add this control channel to the systems / clear the list.
+- **What PTT sends**: the channel's own talk group and NAC (the channel editor's Talk group and NAC rows). Where a channel has none, and on the VFO, the radio's own goes out: TG 1 and NAC 293 until you set others. A channel can have one and take the other from the radio. It is always a group call, whatever the channel's Call row says. You hear every talk group.
+- **On the home screen** with no call: the NAC and talk group <kbd>PTT</kbd> sends, and your ID. During a call: the call's NAC and talk group, and who is talking.
+- <kbd>OK</kbd>: P25 on or off.
+- <kbd>&#42;</kbd>: the talk group to send to, 1-65535. Digits type, <kbd>OK</kbd> sets. Another number is not taken ("Talk group 1-65535").
+- <kbd>&#35;</kbd>: the NAC to send, 001 to FFF. Digits type; <kbd>P1</kbd> / <kbd>P2</kbd> step, also to A-F (<kbd>9</kbd> <kbd>P2</kbd> <kbd>5</kbd> <kbd>4</kbd> is A54); <kbd>&#35;</kbd> again takes the NAC last heard; <kbd>OK</kbd> sets.
+- **For now, or for good**: on a channel with its own talk group or NAC, what you type is temporary ("until you change channel") and works from the home screen too. It ends when you choose another channel or the VFO, swap sides with <kbd>&#42;</kbd> on the home screen, or turn the radio off. <kbd>&#42;</kbd> or <kbd>&#35;</kbd>, then <kbd>OK</kbd> with nothing typed, goes back to the channel's at once. Elsewhere it becomes the radio's own and is saved. The channel itself never changes; <kbd>Back</kbd> leaves without a change.
+- <kbd>0</kbd>: trunking on or off. <kbd>1</kbd>: filter (every talk group, yours only, or yours first; yours is the one <kbd>PTT</kbd> would send to on this channel). <kbd>2</kbd> / <kbd>3</kbd>: add this control channel to the systems / clear the list.
 - In a trunk call: <kbd>4</kbd> skips that talk group, <kbd>5</kbd> holds it.
+- **Hotspots** (P25Gateway): DIGITAL \> Reflectors while on P25. **Talk group** links to the one you type, **Parrot (TG 10)** sets the echo test; both set the talk group as <kbd>&#42;</kbd> does. **Unlink (9999)** goes out once; your talk group stays.
 - Encrypted calls are muted, and the scan passes them.
 
 ### NXDN, YSF, M17, D-STAR, dPMR
@@ -370,7 +377,7 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 
 ### DIGITAL
 
-The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflectors** (rooms through a hotspot or repeater with Pi-Star: M17, D-STAR, YSF and DMR, with XLX and Link status on DMR), **WIRES-X** and **DMR check** (<kbd>0</kbd>: the raw page; <kbd>OK</kbd> clears it). <kbd>Back</kbd> from any of them returns here.
+The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflectors** (rooms through a hotspot or repeater with Pi-Star: M17, D-STAR, YSF, P25, NXDN and DMR, with XLX and Link status on DMR), **WIRES-X** and **DMR check** (<kbd>0</kbd>: the raw page; <kbd>OK</kbd> clears it). <kbd>Back</kbd> from any of them returns here.
 
 ### SCOPE
 
