@@ -14,7 +14,11 @@ static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode
 	"My ID", "NAC", "TX NAC", "Hear", "RAN", "TX RAN", "Color code", "DG-ID TX", "DG-ID RX", "Room",
 	"CAN", "Hear", "Talk to", "Reflector", "Module", "Route", "Repeater", "To (UR)", "Reflector", "Ref number", "Ref module", "Voice" };
 // 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
+#ifndef WAVEX_NO_M17
 static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
+#else
+static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 8 };	// (a channel saved as M17 shows it and keeps it until the row is changed)
+#endif
 #define ED_NMODES ((int)sizeof ed_modes)
 static const char *ed_mode_txt(int m) { static const char *const n[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "dPMR", "YSF", "M17", "D-STAR" }; return m == 100 ? "AM (RX)" : m == 101 ? "SSB (RX)" : n[m >= 0 && m <= 8 ? m : 0]; }
 static int ed_mode_of(const chan_t *c) { return c->digital ? c->digital : c->am == 1 ? 100 : c->am == 2 ? 101 : 0; }

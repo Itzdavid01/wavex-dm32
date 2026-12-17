@@ -15,7 +15,7 @@
 //     Base unlinks, to Base+1000 says the link (a voice prompt); talk on TG 6 (TG=).
 // Included by ui.c after wx11.inc. Settings: radio.c (Gateways)
 #include "dstar_refl.h"
-#include "m17_refl.h"
+#include "m17_refl.h"	// (in a build without M17 too: the channel editor (chedit.inc) shows a saved M17 channel's reflector)
 
 enum { GR_CHAN, GR_ROUTE, GR_GWCALL, GR_MODULE, GR_TALK, GR_LINK, GR_UNLINK, GR_INFO,
        GR_M17TALK, GR_M17LINK, GR_M17UNLINK, GR_M17INFO,
@@ -76,13 +76,17 @@ static void gw_build(void)
 	if (gw_chan_target(t1)) gw_rows[gw_nrows++] = GR_CHAN;
 	static const uint8_t ds[] = { GR_ROUTE, GR_GWCALL, GR_MODULE, GR_TALK, GR_LINK, GR_UNLINK, GR_INFO };
 	static const uint8_t ds_direct[] = { GR_ROUTE, GR_TALK };
+#ifndef WAVEX_NO_M17
 	static const uint8_t m17[] = { GR_M17TALK, GR_M17LINK, GR_M17UNLINK, GR_M17INFO };
+#endif
 	static const uint8_t tg[] = { GR_TG, GR_TGUNLINK, GR_PARROT };
 	static const uint8_t ysf[] = { GR_DGID, GR_WIRESX };
 	static const uint8_t dmr[] = { GR_DMRPLINK, GR_DMRUNLINK, GR_DMRSTATUS, GR_DMRPARROT, GR_XLXLINK, GR_XLXMOD, GR_XLXSTATUS, GR_XLXUNLINK, GR_DMRPREFIX };
 	const uint8_t *r = 0; int n = 0;
 	if (gw_mode == 8) { if (radio_ds_route(t1, t2)) { r = ds; n = sizeof ds; } else { r = ds_direct; n = sizeof ds_direct; } }
+#ifndef WAVEX_NO_M17
 	else if (gw_mode == 7) { r = m17; n = sizeof m17; }
+#endif
 	else if (gw_mode == 2 || gw_mode == 3 || gw_mode == 4) { r = tg; n = sizeof tg; }
 	else if (gw_mode == 6) { r = ysf; n = sizeof ysf; }
 	else if (gw_mode == 1) { r = dmr; n = sizeof dmr; }

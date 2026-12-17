@@ -283,6 +283,7 @@ static void sleep11_tick(uint32_t ms)
 int ui_sleep_due(void) { return sleep_left_ms == 1; }
 
 // ---- the satellite pass alarm: a chime and a note this long before a pass begins ----
+#ifndef WAVEX_NO_SAT
 static double pa_said[MAXSATS];
 static void pass_alarm_tick(uint32_t ms)
 {
@@ -300,6 +301,9 @@ static void pass_alarm_tick(uint32_t ms)
 		}
 	}
 }
+#else
+static void pass_alarm_tick(uint32_t ms) {}
+#endif
 
 // ---- Tools > GPS track ----
 static uint32_t tr_clear_ms = 999999;
@@ -343,7 +347,14 @@ static void fcount_draw(int full)
 	gfx_text_box(&f_tiny, CARD_X + 6, 156, CARD_W - 12, 20, (CARD_W - 12 - gfx_text_w(&f_tiny, t)) / 2, 4, t, C_DIM, C_CARD);
 }
 
+#ifndef WAVEX_NO_VOR
 #include "vor.inc"	// Tools > VOR
+#else
+static void vor_open(void) {}
+static void vor_draw(int full) {}
+static void vor_key(int k) {}
+static int vor_back(void) { return 0; }
+#endif
 
 // ---- 1.1: typing a custom repeater offset (kHz, # for + / -) or a custom DMR talk group, from Settings ----
 // (1.3: the UTC offset; 1.5.1 (GitHub #111): kind 4, the APRS frequency, six digits, 144630 = 144.630 MHz)

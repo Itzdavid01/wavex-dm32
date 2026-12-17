@@ -2,6 +2,7 @@
 // WaveX DM-32: M17 (m17.h). Written from the M17 specification; the tables (puncture patterns, the randomizer, the
 // Golay matrix) are the specification's. Codec 2 3200 in integer arithmetic (src/c2, LGPL-2.1).
 #include "m17.h"
+#ifndef WAVEX_NO_M17		// (left out of this build: the header has stand-ins)
 #include "mcw.h"
 #include "fsk4.h"
 #include "voice.h"
@@ -402,4 +403,5 @@ int m17tx_chunk(uint8_t out[36])
 #ifdef M17_TEST
 int golay_dec_t(uint32_t w, uint16_t *d) { return golay_dec(w, d); }
 uint32_t golay_t(uint16_t d) { return golay(d); }
+#endif
 #endif

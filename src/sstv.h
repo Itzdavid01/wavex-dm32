@@ -5,6 +5,7 @@
 #include <stdint.h>
 #define SSTV_W 220			// the picture on the screen: 220 x 176 (320 x 256 scaled)
 #define SSTV_H 176
+#ifndef WAVEX_NO_SSTV
 void sstv_reset(void);
 void sstv_samples(const int16_t *x, int n);
 const char *sstv_mode(void);		// the picture's mode ("" before the first)
@@ -14,3 +15,11 @@ uint32_t sstv_count(void);		// pictures received whole
 int sstv_new(void);			// something to show changed since the last call
 // the UI draws: rows y0..y1-1 of the picture, SSTV_W pixels (RGB565)
 void sstv_row(const uint16_t *px, int y0, int y1);
+#else				// a build without SSTV: never a picture
+static inline void sstv_samples(const int16_t *x, int n) {}
+static inline const char *sstv_mode(void) { return ""; }
+static inline int sstv_busy(void) { return 0; }
+static inline int sstv_pct(void) { return 0; }
+static inline uint32_t sstv_count(void) { return 0; }
+static inline int sstv_new(void) { return 0; }
+#endif

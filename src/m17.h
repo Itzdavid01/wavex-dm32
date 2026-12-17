@@ -10,6 +10,7 @@
 // EA7JRS: gps and gps_seq: the GNSS position in the LSF's META (a new one counts gps_seq up)
 typedef struct { uint32_t frames, voice, lsf_ok, lich_ok, bad; uint8_t active, can; char src[10], dst[10]; uint16_t fn;
 	m17_gnss_t gps; uint32_t gps_seq, lsf_frames; } m17_state_t;	// (EA7JRS: lsf_frames: LSF frames read at the start)
+#ifndef WAVEX_NO_M17
 const char *m17_meta_text(void);		// EA7JRS: the META text message of the call ("" none yet)
 extern m17_state_t m17;
 // the codec layer (FEC independent)
@@ -34,3 +35,16 @@ void m17tx_poll(void);
 void m17tx_stop(void);
 int m17tx_chunk(uint8_t out[36]);
 int m17_codec_ms(void);			// the last Codec 2 frame's time (ms x 10), for Radio check
+#else				// a build without M17: nothing heard; a channel saved as M17 stays M17, and PTT refuses (radio.c)
+static const m17_state_t m17;
+static inline void m17_start(void) {}
+static inline void m17_samples(const int16_t *x, int n) {}
+static inline void m17_poll(void) {}
+static inline void m17tx_start(const char *src, const char *dst, uint8_t can) {}
+static inline void m17tx_pcm(const int16_t *x, int n) {}
+static inline void m17tx_poll(void) {}
+static inline void m17tx_stop(void) {}
+static inline int m17tx_chunk(uint8_t out[36]) { return 0; }
+static inline void m17tx_meta_gnss(const uint8_t meta[14]) {}
+static inline const char *m17_meta_text(void) { return ""; }
+#endif
