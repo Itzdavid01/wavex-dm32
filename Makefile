@@ -169,6 +169,7 @@ test: sim
 	sh tests/dgid_test.sh
 	sh tests/xlx_test.sh
 	sh tests/dmrplus_test.sh
+	sh tests/zonekey_test.sh
 	sh tests/leftout_test.sh
 	sh tests/dstar_refl_test.sh
 	sh tests/sat_test.sh
