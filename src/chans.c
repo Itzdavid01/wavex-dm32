@@ -83,6 +83,7 @@ static void decode(const uint8_t *r, chan_t *c)
 	c->sq = r[29] <= 10 ? r[29] : 0;
 	c->rxg = r[34] <= CH_RXG ? r[34] : 0;
 	c->nac = rd16(r + 35); if (c->nac > 0xFFF) c->nac = 0;	// P25 NAC (0 / FFFF: the radio's own)
+	c->clist = r[37] >= 1 && r[37] <= 32 ? r[37] : 0;	// its contact list (0 / FF: none)
 	if (!c->name[0]) strcpy(c->name, "Channel");
 }
 void chans_decode(const uint8_t *r, chan_t *c) { decode(r, c); }	// EA7JRS: the repeater list's 48-byte records start with one
@@ -99,9 +100,10 @@ static void encode(const chan_t *c, uint8_t *r)
 	wr32(r + 30, c->tg);
 	r[34] = c->rxg <= CH_RXG ? c->rxg : 0;
 	wr16(r + 35, c->nac <= 0xFFF ? c->nac : 0);
+	r[37] = c->clist <= 32 ? c->clist : 0;
 }
 void chans_encode(const chan_t *c, uint8_t *r) { encode(c, r); }	// 1.4.1: any zone's channel as a record (pcread.c)
-static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 };
+static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 };
 const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);
@@ -208,7 +210,7 @@ int chans_new_zone(const char *name)
 		uint8_t h[4];
 		if (!flash_read(HDR, h, 4) || memcmp(h, "WXC1", 4)) {	// the area may hold old data: clear the list and records
 			memset(sec, 0xFF, 4096);
-			for (uint32_t a = MEMB; a < FLASH_CH + CH_TGN_AT; a += 4096u) if (!put(a, sec, 4096)) return -1;	// (1.3: not the talk group names after them)
+			for (uint32_t a = MEMB; a < FLASH_CH + CH_LISTS_AT; a += 4096u) if (!put(a, sec, 4096)) return -1;	// (not the contact lists and names after them)
 		}
 	}
 	memset(zl[nz].name, 0, sizeof zl[nz].name); strncpy(zl[nz].name, name, 16);

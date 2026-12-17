@@ -100,5 +100,42 @@ int main(void) {
 		memcpy(fl, keep, sizeof fl); chans_load(); contacts_reset();
 	}
 	printf("ok   a power cut mid-change leaves a sorted list that reads\n");
+	// contact lists
+	memset(fl, 0xFF, sizeof fl); chans_load(); contacts_reset();
+	{
+		clist_t L; contact_t a = { 1, 91, "World" }, b = { 4, 3341234, "Ana" }, c2 = { 2, 100, "County" };
+		contacts_add(&a); contacts_add(&b); contacts_add(&c2);
+		if (clist_get(1, &L)) fail("a list before any");
+		int l1 = clist_new("Local"), l2 = clist_new("Net");
+		if (l1 != 1 || l2 != 2 || !clist_get(2, &L) || strcmp(L.name, "Net") || L.n) fail("new lists");
+		if (clist_add(1, contact_key(4, 3341234)) != 1 || clist_add(1, contact_key(1, 91)) != 1 || clist_add(1, contact_key(2, 100)) != 1) fail("add members");
+		if (clist_add(1, contact_key(1, 91)) != -2) fail("a member twice");
+		if (clist_key(1, 0) != contact_key(4, 3341234) || clist_key(1, 2) != contact_key(2, 100) || clist_key(1, 3)) fail("members in order");
+		clist_add(2, contact_key(1, 91));
+		contact_t w = { 1, 92, "World2" };
+		if (contacts_set(1, 91, &w) != 1 || clist_key(1, 1) != contact_key(1, 92) || clist_key(2, 0) != contact_key(1, 92)) fail("renumbered: kept in its lists");
+		if (contacts_del(1, 92) != 1 || clist_has(1, contact_key(1, 92)) >= 0 || clist_has(2, contact_key(1, 92)) >= 0) fail("deleted: out of its lists");
+		if (!clist_get(1, &L) || L.n != 2 || clist_key(1, 1) != contact_key(2, 100) || !clist_get(2, &L) || L.n) fail("counts after a delete");
+		if (clist_remove(1, contact_key(4, 3341234)) != 1 || clist_key(1, 0) != contact_key(2, 100)) fail("remove");
+		if (clist_rename(1, "Home") != 1 || clist_set_flags(1, CL_HEAR) != 1 || !clist_get(1, &L) || strcmp(L.name, "Home") || L.flags != CL_HEAR || L.n != 1) fail("rename, flags");
+		for (int i = 0; i < 70; i++) { contact_t t = { 1, 1000u + (unsigned)i, "M" }; contacts_add(&t); int r = clist_add(2, contact_key(1, t.num)); if (r != (i < 64 ? 1 : -1)) fail("64 members at most"); }
+		for (int i = 3; i <= 32; i++) if (clist_new("X") != i) fail("32 lists");
+		if (clist_new("Y") != -1) fail("a 33rd list");
+		if (clist_delete(5) != 1 || clist_get(5, &L) || clist_new("Z") != 5) fail("a deleted list's slot is used again");
+		// list 16 and 17 sit in the two member sectors: a contact in both follows in both
+		clist_add(16, contact_key(1, 1001)); clist_add(17, contact_key(1, 1001));
+		contact_t r = { 3, 7, "Nx" };
+		if (contacts_set(1, 1001, &r) != 1 || clist_key(16, 0) != contact_key(3, 7) || clist_key(17, 0) != contact_key(3, 7)) fail("both member sectors");
+		// a power cut in an add (member written, count not) and in a remove: the list reads as before or after
+		saves = 0; cut_after = 1; clist_add(3, contact_key(1, 1002)); cut_after = -1;
+		if (!clist_get(3, &L) || L.n != 0) fail("cut add");
+		clist_add(3, contact_key(1, 1002)); clist_add(3, contact_key(1, 1003));
+		saves = 0; cut_after = 1; clist_remove(3, contact_key(1, 1002)); cut_after = -1;
+		if (!clist_get(3, &L) || L.n != 2 || clist_key(3, 0) != contact_key(1, 1003) || clist_key(3, 1) != 0xFFFFFFFFu) fail("cut remove");
+		// the channel area's zone clear (a fresh area) keeps the lists and the contacts
+		chans_new_zone("A");
+		if (!clist_get(1, &L) || strcmp(L.name, "Home") || contacts_find(2, 100) < 0) fail("a fresh zone list cleared them");
+	}
+	printf("ok   contact lists: 32 of 64, members in order, a contact deleted or renumbered follows in every list\n");
 	return 0;
 }

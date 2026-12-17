@@ -175,7 +175,7 @@ static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel",
-	"Prev zone" };
+	"Prev zone", "Next contact", "Prev contact", "Pick contact" };
 static const uint32_t callch_hz[] = { 441000000, 446075000, 446500000, 433450000 };
 static const char *const v_apo[] = { "Off", "30 min", "1 h", "2 h", "4 h" };
 // Time zones by name, with daylight saving worked out from the date (US and European rules)
@@ -326,11 +326,11 @@ static setting_t settings[NSET] = {
 	[SET_TRACK] = { "GPS track", IC_GPS, C_BLUE, 5, v_track, 0 },
 	[SET_SATALARM] = { "Pass alarm", IC_SAT, C_ORANGE, 3, v_satalarm, 0 },
 	[SET_TALIAS] = { "Send alias", IC_CONTACTS, C_GREEN, 2, v_onoff, 0 },
-	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 17, v_keyact, 0 },
-	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 17, v_keyact, 0 },
-	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 17, v_keyact, 0 },
-	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 17, v_keyact, 0 },
-	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 17, v_keyact, 0 },
+	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 20, v_keyact, 0 },
+	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 20, v_keyact, 0 },
+	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 20, v_keyact, 0 },
+	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 20, v_keyact, 0 },
+	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 20, v_keyact, 0 },
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
@@ -1027,6 +1027,14 @@ static const char *tg_name(uint32_t id)		// 1.3: your own name for it first (cha
 	for (int i = 0; i < NTGS; i++) if (tgs[i].id == id) return tgs[i].name;
 	return 0;
 }
+static int cy_on(void);
+static int cy_get(int i, contact_t *c);
+static char *put_cycle(char *p)		// "  2/5": the contact chosen with Next contact, of how many (contacts_ui.inc)
+{
+	int at = cy_on();
+	if (!at) return p;
+	p = put_s(p, "  "); p = put_u(p, (uint32_t)at, 1, ' '); *p++ = '/'; return put_u(p, (uint32_t)cy_get(0, 0), 1, ' ');
+}
 static char *put_tg(char *p, int kind, uint32_t tg)	// "1234  Name" (the name if it has one)
 {
 	p = put_u(p, tg, 1, ' ');
@@ -1076,7 +1084,7 @@ static void home_side_b(void)
 		{ uint16_t nac = rv.rx ? p25.nac : radio_p25_tx_nac(); for (int i = 8; i >= 0; i -= 4) *p++ = hx[(nac >> i) & 15]; }	// idle: the NAC this channel sends
 		*p = 0;
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
-		if (!rv.rx) { p = put_s(t, "TG "); put_tg(p, TGN_P25, radio_p25_tx_tg()); }	// idle: what PTT sends, not the last call's
+		if (!rv.rx) { p = put_s(t, "TG "); p = put_tg(p, TGN_P25, radio_p25_tx_tg()); put_cycle(p); }	// idle: what PTT sends, not the last call's
 		else if (!p25.lc_ok) put_s(t, "Voice");
 		else if (p25.group) { p = put_s(t, "TG "); put_tg(p, TGN_P25, p25.tg); }
 		else { p = put_s(t, "Private "); put_u(p, p25.dst, 1, ' '); }
@@ -1129,7 +1137,8 @@ static void home_side_b(void)
 	} else if (sm == 3 || sm == 4) {	// NXDN: the caller from the VCALL
 		p = put_s(t, rv.rx ? "NXDN CALL   RAN " : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' ');
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
-		if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
+		if (!rv.rx && cy_on()) { p = put_s(t, "TG "); p = put_tg(p, TGN_NXDN, radio_nxdn_tx_tg()); put_cycle(p); }	// a contact chosen: what PTT sends
+		else if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
 		else put_s(t, rv.rx ? "Voice" : "Listening");
 		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx ? C_CYAN : C_TEXT);
 		if (nxdn.ids) { p = put_s(t, "From "); put_u(p, nxdn.src, 1, ' '); }
@@ -1145,9 +1154,11 @@ static void home_side_b(void)
 		{ int cs = rv.rx ? crypt_rx_state() : 0;
 		  SB_FIT(&f_small, 14, B_Y + 6, cs == 2 ? "ENCRYPTED  (no key)" : cs == 1 ? "IN CALL  (decrypting)" : rv.rx ? "IN CALL" : crypt_tx_on() ? "TALKGROUP  (TX encrypted)" : radio_roam_kept() ? "TALKGROUP  (roaming)" : "TALKGROUP",
 			   cs == 2 ? C_RED : rv.rx ? C_GREEN : C_DIM); }
-		p = put_s(t, rv.group || !rv.rx ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' ');
-		const char *nm = tg_name(rv.tg);
-		if (nm) { p = put_s(p, "  "); put_s(p, nm); }
+		int grp = rv.rx ? rv.group : radio_dmr_group();	// idle: what PTT calls (a private contact too)
+		p = put_s(t, grp ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' ');
+		const char *nm = grp ? tg_name(rv.tg) : chans_tg_name(CT_PRIV, rv.tg);
+		if (nm) { p = put_s(p, "  "); p = put_s(p, nm); }
+		if (!rv.rx) put_cycle(p);
 		SB_FIT(&f_med, 14, B_Y + 24, t, C_CYAN);
 		if (rv.rx && dmr_call.emergency) { p = put_s(t, "EMERGENCY  "); put_u(p, rv.src, 1, ' '); }
 		else if (rv.rx && dmr_call.alias[0] && !iddb_has(rv.src)) { p = put_s(t, dmr_call.alias); const dmr_pos_t *ps = dmr_pos_of(rv.src); if (ps) { char w[80]; char *q = put_caller(w, rv.src, 1); (void)q; char *d = w; while (*d && !(d[0] == ' ' && d[1] == ' ' && d[2] >= '0' && d[2] <= '9')) d++; if (*d) put_s(p, d); } }
@@ -2973,6 +2984,9 @@ static int id_edit;
 static int ct_ids;			// 1: Contacts shows the My IDs and privacy rows (contacts_ui.inc)
 static int ce_step;			// a contact being added or changed: 1 what to add, 2 its mode, 3 its number, 4 its name
 static void ce_draw(void);
+static int cy_pick;			// Contacts shows the cycle to pick from (Pick contact)
+static void cy_step(int dir);
+static void cy_pick_open(void);
 static const char *ct_hint(void);
 static uint32_t id_val;
 // Contacts: your IDs first (DMR / P25 ID, NXDN ID, NXDN talk group, NXDN RAN), then the talk groups
@@ -3030,6 +3044,7 @@ static void contacts_draw(void)
 		return;
 	}
 	if (ce_step) { ce_draw(); return; }
+	if (cy_pick) { list_draw("Pick a contact", "OK: use it"); return; }
 	list_draw(ct_ids ? "My IDs and privacy" : "Contacts", ct_hint());
 }
 

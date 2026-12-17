@@ -204,6 +204,12 @@ int main(int argc, char **argv)
 				for (int i = 0; (r = ui_list(i, a, b)) >= 0; i++) printf("%s%s%s%s;", r ? ">" : "", a, b[0] ? "/" : "", b);
 				printf("|"); continue;
 			}
+			if (!strncmp(t, "clist:", 6)) { char nm[13] = ""; sscanf(t + 6, "%12s", nm); printf("%s", clist_new(nm) > 0 ? "" : "list not made|"); continue; }	// tests: a new contact list
+			if (!strncmp(t, "clmem:", 6)) { unsigned l = 0, k = 0, n = 0; sscanf(t + 6, "%u,%u,%u", &l, &k, &n); printf("%s", clist_add((int)l, contact_key((int)k, n)) == 1 ? "" : "not added to the list|"); continue; }	// tests: list,kind,number
+			if (!strncmp(t, "chclist:", 8)) {	// tests: the channel in use (one of yours) gets contact list n
+				int z = radio_zone() - 3, i = radio_index(); chan_t c = *chans_get(z, i); c.clist = (uint8_t)atoi(t + 8);
+				chans_set(z, i, &c); radio_select(3 + z, i); continue;
+			}
 			if (!strncmp(t, "contact:", 8)) {	// tests: a contact "kind,number,name" (kind 1 DMR, 2 P25, 3 NXDN, 4 DMR private; _ for a space)
 				contact_t c; unsigned k = 0, n = 0; memset(&c, 0, sizeof c); sscanf(t + 8, "%u,%u,%12[^,]", &k, &n, c.name);
 				for (char *q = c.name; *q; q++) if (*q == '_') *q = ' ';

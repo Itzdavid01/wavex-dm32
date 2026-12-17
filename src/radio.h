@@ -19,6 +19,7 @@ typedef struct {
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
 	uint8_t skip;		// 1.3: left out of scans
 	uint16_t nac;		// P25: the NAC this channel transmits (0x001-0xFFF; 0 the radio's own)
+	uint8_t clist;		// its contact list (contacts.h), 1-32; 0 none
 } chan_t;
 
 #define MAX_ZONES 12
@@ -134,6 +135,10 @@ void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in us
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
 void radio_nxdn_temp(uint16_t tg);	// a NXDN group sent in place of the radio's until another channel or the VFO is chosen (0: none)
 uint16_t radio_nxdn_tx_tg(void);	// the NXDN group transmit sends now
+int radio_p25_temp_tg(uint16_t tg);	// a P25 talk group sent until another channel or the VFO is chosen, even on one without its own (0: back to its own)
+uint32_t radio_sel_count(void);		// goes up whenever another channel or the VFO is chosen
+int radio_chan_clist(void);
+int radio_dmr_group(void);		// DMR: what PTT calls now is a group (1) or a person (0)		// the channel's contact list (0: none, or the VFO)
 int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR
 int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
 

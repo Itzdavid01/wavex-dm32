@@ -48,7 +48,7 @@ static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too
 // ---- WaveX's own channels (zone 0) ----
 #define W 1
 #define NW 0
-#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 }
+#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 }
 static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
@@ -185,7 +185,7 @@ static void mem_build(void)
 		mem_slot[mem_n++] = (uint8_t)i;
 	}
 }
-static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };
+static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 };
 // Zone 2: the repeaters, nearest first once GPS has a fix. From the website's list in the data flash (FLASH_RPT: "WXRP",
 // count, record size 32; records: rx, tx (u32 Hz), tone (u16, CTCSS 0.1 Hz or DCS 0x8000|octal), lat, lon (i32, 1e-5 deg),
 // name 13, wide) when there is one, else the built-in list (empty in the public build). The NRPT nearest are kept here.
@@ -418,11 +418,12 @@ uint16_t radio_p25_tg(void) { return p25_tx_tg; }		// the radio's own talk group
 // The talk group a P25 transmission sends: the channel's own when it has one, else the radio's. Never the VFO's (vfo_tg):
 // that one is DMR's
 uint32_t radio_p25_ch_tg(void) { if (vfo) return 0; const chan_t *c = zone_chan(zone, idx); return c->digital == 3 ? c->tg : 0; }
-uint32_t radio_p25_tx_tg(void)
+uint32_t radio_p25_tx_tg(void)		// (a temporary one from Contacts wins on a channel without its own too)
 {
 	uint32_t tg = radio_p25_ch_tg();
-	return !tg ? p25_tx_tg : p25_temp.tg && p25_temp_on() ? p25_temp.tg : tg;
+	return p25_temp.tg && p25_temp_on() ? p25_temp.tg : !tg ? p25_tx_tg : tg;
 }
+int radio_p25_temp_tg(uint16_t tg) { changed = 1; p25_temp_new(); p25_temp.tg = tg; return 1; }
 int radio_p25_set_tg(uint16_t tg)
 {
 	changed = 1;
@@ -494,6 +495,7 @@ static uint8_t roam_keep, roam_k_ts, roam_k_grp; static uint32_t roam_k_tg;
 // A talk group picked in Contacts or typed in the Call app while on a DMR channel is called on the channel itself,
 // until another channel or the VFO is chosen (it took the radio to the VFO before: GitHub bug 29, OE1PNN)
 static uint32_t ch_over_tg;
+static uint32_t sel_count;	// radio_sel_count()
 static uint16_t nx_over_tg;	// a NXDN group chosen in Contacts, sent in place of the radio's until another channel or the VFO is chosen
 static uint8_t ch_over_grp = 1, vfo_grp = 1;	// 1.6: the call type with it, and the DMR VFO's (GitHub bug 44: a private call)
 // 1.6 (GitHub bug 44, OE1PNN): an ID called privately (the Call app's P2), a standard DMR private call on the channel
@@ -506,11 +508,14 @@ void radio_chan_call(uint32_t id, int group)
 void radio_chan_tg(uint32_t tg) { radio_chan_call(tg, 1); }
 void radio_nxdn_temp(uint16_t tg) { nx_over_tg = tg; changed = 1; }
 uint16_t radio_nxdn_tx_tg(void) { return nx_over_tg ? nx_over_tg : saved.nxdn_tg ? saved.nxdn_tg : 1; }
+uint32_t radio_sel_count(void) { return sel_count; }
+int radio_chan_clist(void) { return vfo ? 0 : zone_chan(zone, idx)->clist; }
 int radio_chan_dmr(void) { return !vfo && zone_chan(zone, idx)->digital == 1; }
 int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->digital == 1; }
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
 static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
 static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
+int radio_dmr_group(void) { return ch_group(); }
 
 // ---- Dual watch with side B's whole state (GitHub bugs 25 and 31, OE1PNN; Copyright (C) 2026 Manuel - EA7JRS,
 // GPL-3.0-or-later). Before, dual watch looked at B as FM without its tone: a DMR B was never heard, and with DMR (or
@@ -991,13 +996,13 @@ void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 void radio_select(int z, int i)
 {
 	if (z < 0 || z >= zone_count() || !zone_len(z)) return;
-	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end();
+	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end(); sel_count++;
 	tune(); remember();
 }
 void radio_vfo(uint32_t hz)
 {
 	if (hz < 16000000 || hz > rf_rx_max()) return;
-	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end();
+	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end(); sel_count++;
 	tune(); remember();
 }
 // An app that takes the radio to its own frequency and back by itself: the temporary P25 values wait meanwhile
@@ -1006,7 +1011,7 @@ void radio_back(int z, int i) { p25_temp_t t = p25_temp; radio_select(z, i); p25
 void radio_toggle_vfo(void)
 {
 	if (!vfo) vfo_hz = zone_chan(zone, idx)->rx;
-	vfo = !vfo; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end();
+	vfo = !vfo; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end(); sel_count++;
 	tune(); remember();
 }
 void radio_step(int dir)
