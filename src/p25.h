@@ -10,6 +10,7 @@ typedef struct {
 	uint8_t active, duid, group, alg;	// in a call, the last frame type, a group call, algorithm (0x80 clear)
 } p25_state_t;
 extern p25_state_t p25;
+extern uint8_t p25_hush;		// set by radio.c: this group call isn't in the channel's Hear only list: not played
 void p25_start(void);
 void p25_samples(const int16_t *x, int n);
 void p25_poll(void);

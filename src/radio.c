@@ -28,6 +28,7 @@
 #include "wxtext.h"
 #include "repeaters.h"
 #include "crypt.h"
+#include "contacts.h"	// a channel's contact list with Hear only
 #include "aprs.h"
 #include "afsk.h"		// 1.5: afsk_busy (a packet coming in)
 #include "pocsag.h"
@@ -510,6 +511,24 @@ void radio_nxdn_temp(uint16_t tg) { nx_over_tg = tg; changed = 1; }
 uint16_t radio_nxdn_tx_tg(void) { return nx_over_tg ? nx_over_tg : saved.nxdn_tg ? saved.nxdn_tg : 1; }
 uint32_t radio_sel_count(void) { return sel_count; }
 int radio_chan_clist(void) { return vfo ? 0 : zone_chan(zone, idx)->clist; }
+// The channel's contact list with Hear only: its groups of the channel's mode are the only ones played (DMR: in place
+// of its receive list). Read again at every tune. A private call is always heard.
+static uint32_t hear_tg[64]; static uint8_t hear_n, hear_kind;
+static void hear_load(void)
+{
+	static const uint8_t kind[5] = { 0, CT_DMR, CT_NXDN, CT_P25, CT_NXDN };
+	int l = radio_chan_clist(), d = radio_digital(); clist_t c;
+	hear_kind = 0; hear_n = 0;
+	if (!l || d < 1 || d > 4 || !clist_get(l, &c) || !(c.flags & CL_HEAR)) return;
+	hear_kind = kind[d];
+	for (int i = 0; i < c.n && hear_n < 64; i++) { uint32_t k = clist_key(l, i); if (k >> 24 == hear_kind) hear_tg[hear_n++] = k & 0xFFFFFF; }
+}
+static int hear_ok(int kind, uint32_t tg)
+{
+	if (hear_kind != kind) return 1;
+	for (int i = 0; i < hear_n; i++) if (hear_tg[i] == tg) return 1;
+	return 0;
+}
 int radio_chan_dmr(void) { return !vfo && zone_chan(zone, idx)->digital == 1; }
 int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->digital == 1; }
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
@@ -892,6 +911,7 @@ void radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the re
 int radio_power(void) { return power; }
 static void tune(void)
 {
+	hear_load();
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
 	p25_temp_look();	// and the temporary P25 values
 	if (txing) return;
@@ -969,7 +989,8 @@ static void tune(void)
 		int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc, ts = ch_ts();
 		if (dmr_active()) dmr_stop();
 		dmr_start(hz, cc, ts);
-		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); }	// 1.1.3
+		if (hear_kind == CT_DMR) { static const uint32_t none = 0xFFFFFFFFu; dmr_rx_groups(hear_n ? hear_tg : &none, hear_n ? hear_n : 1); }	// (none of its groups: none heard)
+		else { uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); }	// 1.1.3
 		dmr_set_repeater(radio_tx_hz() != hz);	// a split channel is a repeater's
 		rf.hz = hz;
 		view();
@@ -2067,7 +2088,7 @@ void radio_tick(uint32_t ms)
 			n = c7_audio_half(buf);
 		}
 		uint8_t on;
-		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); p25_hear(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
+		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_hush = (uint8_t)(p25.group && !hear_ok(CT_P25, p25.tg)); p25_poll(); p25_hear(); on = p25.active && !p25_hush; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
 		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }
 		else if (tap_mode == 6) {
 			if (n) ysf_samples(buf, n);
@@ -2099,7 +2120,7 @@ void radio_tick(uint32_t ms)
 		}
 		else {
 			if (n) nxdn_samples(buf, n);
-			nxdn_poll(); on = nxdn.active;
+			nxdn_hush = (uint8_t)(nxdn.group && !hear_ok(CT_NXDN, nxdn.dst)); nxdn_poll(); on = nxdn.active && !nxdn_hush;
 			if (nxt_on) nxt_tick(ms);
 		}
 		busy += board_ticks() - t0;		// 84 MHz ticks spent demodulating and decoding

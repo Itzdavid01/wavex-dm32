@@ -70,4 +70,14 @@ check "  after OK in the app, Next goes on from there" "$(run "$K dmrch:D,446000
 check "Pick contact: the channel's own first, the one in use picked" "$(run "$K dmrch:D,446000000,91 $N set:54,19 sk1 list")" "The channel's own;>Ana/Priv 3341234;PR/DMR 330;USA/DMR 3100;|"
 check "  OK uses one" "$(run "$K dmrch:D,446000000,91 set:54,19 sk1 down down ok app $TX")" "home||330|"
 check "  OK on the channel's own: back to it" "$(run "$K dmrch:D,446000000,91 $N set:54,19 sk1 up ok $TX")" "|91|"
+# ---- Hear only: a channel whose contact list has it plays only that list's groups of its mode ----
+L="clist:Home clmem:1,1,3100 clmem:1,2,100 clmem:1,3,20"
+check "Hear only, DMR: a group not in the list isn't played; without Hear only it is" "$(heard "$L dmrch:D,446000000,91 chclist:1 t:300 heard clhear:1 dmrch:E,446000000,91 chclist:1 t:300 heard")" "heard|-|"
+check "  DMR: one in the list is" "$(heard "$L clmem:1,1,91 clhear:1 dmrch:D,446000000,91 chclist:1 t:300 heard")" "heard|"
+check "  DMR: a private call to you always is" "$(SIM_DMRPRIV=3136001 SIM_FLASH=/nonexistent $sim "myid:3136001 quiet $C $L clhear:1 dmrch:D,446000000,91 chclist:1 t:300 heard" /tmp/contacts_test.rgb565 | tr -d '\n')" "heard|"
+check "  DMR: an old receive list still works; a Hear only list wins over it" "$(heard "$L clhear:1 dmrch:D,446000000,91 chrxg:91 t:300 heard chrxg:92 t:300 heard chclist:1 chrxg:91 t:300 heard")" "heard|-|-|"
+check "  DMR: the VFO has no list: every group" "$(heard "$L clhear:1 dmrch:D,446000000,91 chclist:1 t:300 heard vfo:446000000 vfomode:1 t:300 heard")" "-|heard|"
+check "  P25: 200 isn't, 100 is" "$(heard "$L clhear:1 p25ch:P,446100000,0,054 chclist:1 sel:0,0 p25call:200 heard p25end t:2000 p25call:100 heard")" "-|heard|"
+check "  P25 without Hear only: every group" "$(heard "$L p25ch:P,446100000,0,054 chclist:1 sel:0,0 p25call:200 heard")" "heard|"
+check "  NXDN: 30 isn't, 20 is" "$(heard "$L clhear:1 modech:N,446200000,2 chclist:1 sel:0,0 nxcall:30 heard nxcall:20 heard")" "-|heard|"
 [ $fails = 0 ] && echo "contacts: all passed" || { echo "contacts: $fails failed"; exit 1; }

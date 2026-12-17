@@ -16,6 +16,7 @@
 #include "golay23_tab.h"
 
 p25_state_t p25;
+uint8_t p25_hush;
 static const int8_t fs[24] = { 3,3,3,3,3,-3,3,3,-3,-3,3,3,-3,-3,-3,-3,3,-3,3,-3,-3,-3,-3,-3 };	// 5575F5FF77FF
 
 #define NVF 27			// three LDUs
@@ -407,6 +408,7 @@ void p25_poll(void)
 {
 	for (int k = 0; k < 2 && vf_head != vf_tail && voice_room(); k++) {	// at most two 20 ms frames a call
 		static int16_t pcm[160];
+		if (p25_hush) { WX_SYNC(); vf_tail++; continue; }	// a group the channel's Hear only list leaves out: dropped
 		uint32_t t0 = board_ticks();
 		// 1.4: a damaged frame is not decoded (it squawks): the last good one plays again, up to three in a row, then
 		// the voice mutes until good frames come (TIA-102.BABA's frame repeat and mute, conceal.c). Until 1.3.1 this

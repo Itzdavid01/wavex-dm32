@@ -242,12 +242,12 @@ void dmr_set_my_id(uint32_t id) { dmr_my_id = id; } void dmr_text_format(int f) 
 int dmr_reply_poll(uint32_t tx_hz, int power, int allowed) { (void)tx_hz; (void)power; (void)allowed; return 0; }
 int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert) { (void)tx_hz; (void)power; (void)dst; (void)alert; sim_checks++; return 1; }
 #include "../src/nxdn.h"
-nxdn_state_t nxdn;
+nxdn_state_t nxdn; uint8_t nxdn_hush;
 void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}
 void c7_tap(int on) {} void voice_init(void) {} void voice_stop(void) {}
 void rf_dmr(int on, uint32_t hz) {}
 #include "../src/p25.h"
-p25_state_t p25;
+p25_state_t p25; uint8_t p25_hush;
 void p25_start(void) { memset(&p25, 0, sizeof p25); p25.alg = 0x80; } void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {} uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 #include "../src/p25tx.h"
 #include "../src/phy.h"
@@ -268,7 +268,11 @@ int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while tran
 #endif
 	return -1; }
 int rf_quiet_dbm(void) { return 0; }
-void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
+void dmr_rx_groups(const uint32_t *tg, int n)	// as dmr.c: a group call the list leaves out is marked (the made-up call too)
+{
+	int ok = !n; for (int i = 0; i < n; i++) if (tg[i] == dmr_call.dst) ok = 1;
+	dmr_call.filtered = (uint8_t)(dmr_call.group && !ok);
+}
 
 uint32_t sim_phy_hz;	// the frequency of the last digital transmission (tests: "phyhz")
 int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_phy_hz = hz; sim_tx = 1; return 1; }

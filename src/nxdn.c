@@ -14,6 +14,7 @@ static conceal_t nxdn_conceal;	// 1.4: frame repeat and mute (conceal.c)
 #include "nxdnfec.h"
 
 nxdn_state_t nxdn;
+uint8_t nxdn_hush;
 static const int8_t fsw[10] = { -3, 1, -3, 3, -3, -3, 3, 3, -1, 3 };	// CDF59
 static uint8_t pn[182];
 
@@ -157,6 +158,7 @@ void nxdn_poll(void)
 	while (vf_head != vf_tail && voice_room()) {
 		static uint8_t b[49];
 		static int16_t pcm[CODEC_FRAME];
+		if (nxdn_hush) { WX_SYNC(); vf_tail++; continue; }	// a group the channel's Hear only list leaves out: dropped
 		int e0 = 0, r = ambe_decode_e0(vf[vf_tail % NVF], b, &e0);
 		if (r < 0) nxdn.bad_frames++;
 		if (conceal_ambe(&nxdn_conceal, b, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else codec_decode(b, pcm);	// 1.4
