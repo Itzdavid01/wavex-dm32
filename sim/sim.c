@@ -337,6 +337,8 @@ int main(int argc, char **argv)
 				ui_redraw(); continue;
 			}
 			if (!strcmp(t, "offs")) { int ui_demo_offs(void); printf("%d|", ui_demo_offs()); continue; }	// tests: the Offset row, as its index
+			if (!strcmp(t, "apps")) { const char *ui_app_shown(int), *s; for (int i = 0; (s = ui_app_shown(i)); i++) printf("%s ", s); printf("|"); continue; }	// tests: the app screen's names, in order
+			if (!strcmp(t, "app")) { int ui_app_open(void); int a = ui_app_open(); if (a == -1) printf("home|"); else printf("%d|", a); continue; }	// tests: the app open, by its number
 			if (!strcmp(t, "msg")) { const char *ui_said(void); printf("%s|", ui_said()); continue; }	// tests: the last message shown
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
