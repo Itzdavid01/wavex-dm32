@@ -2836,7 +2836,7 @@ static void recent_row(int i, char *a, char *b)
 	p = put_freq(b, r->hz, 3); p = put_s(p, " ");
 	p = put_u(p, r->secs, 1, ' '); put_s(p, "s");
 }
-static const char *recent_hint(void) { return recent_n ? (recent[lst_i].src ? "OK: go there   #: call this ID" : "OK: go to that frequency") : ""; }
+static const char *recent_hint(void) { return recent_n ? (recent[lst_i].src ? "OK go  # call  0 contact" : "OK: go to that frequency") : ""; }
 static void recent_draw(void) { list_draw("Recent", recent_hint()); if (!recent_n) empty_card(IC_RECENT, C_ORANGE, "Nothing heard yet", "Signals the radio hears show here"); }
 
 // ---- distance on the ground, flat-earth (fine for radio range): 0.1 miles ----
@@ -2971,6 +2971,9 @@ static void sat_work(void) {}
 // ---- contacts: your DMR ID, then the talkgroups (OK calls one on the VFO in DMR) ----
 static int id_edit;
 static int ct_ids;			// 1: Contacts shows the My IDs and privacy rows (contacts_ui.inc)
+static int ce_step;			// a contact being added or changed: 1 what to add, 2 its mode, 3 its number, 4 its name
+static void ce_draw(void);
+static const char *ct_hint(void);
 static uint32_t id_val;
 // Contacts: your IDs first (DMR / P25 ID, NXDN ID, NXDN talk group, NXDN RAN), then the talk groups
 #define C_IDS 9
@@ -3026,9 +3029,9 @@ static void contacts_draw(void)
 		gfx_text_c(&f_small, SAFE_W / 2, 184, "Back: delete    OK: save", C_DIM, C_BG);
 		return;
 	}
-	list_draw(ct_ids ? "My IDs and privacy" : "Contacts", ct_ids ? "OK: change it" : "OK: call it");
+	if (ce_step) { ce_draw(); return; }
+	list_draw(ct_ids ? "My IDs and privacy" : "Contacts", ct_hint());
 }
-#include "contacts_ui.inc"
 
 // 1.2.1: the standard DCS code in a 23-bit word the chip read off the air (0x69 / 0x6A), which can sit at any
 // rotation and either way up, as the stock firmware's code search takes it. An inverted code is also some other
@@ -3287,6 +3290,7 @@ static void dmrchk_key(int k)
 }
 
 #include "wx11.inc"
+#include "contacts_ui.inc"
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 #include "ssdv.h"
 #ifndef WAVEX_NO_SSTV
@@ -3573,6 +3577,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
+	if (k == K_BACK && app_id == A_CONTACTS && ce_step) { ce_back(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && ct_ids) { ct_back(); return; }
 #ifndef WAVEX_NO_SAT
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }
@@ -3933,6 +3938,7 @@ static void app_key(int k)
 			if (i < n) { if (i != radio_index()) radio_select(z, i); screen = S_HOME; home_draw(); return; }
 			int was = vfo_clean(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); return;
 		}
+		if (k == K_0 && lst_n && recent[lst_i].src) { ct_add_from(CT_PRIV, recent[lst_i].src); return; }	// add the caller as a contact
 		if (k == K_HASH && lst_n && recent[lst_i].src) { uint32_t id = recent[lst_i].src; open_app(A_CALL); cl_num = id; cl_dial(id); return; }
 		if (list_key(k)) list_hint(recent_hint());
 		break;
@@ -4720,6 +4726,7 @@ void ui_demo_banner(void) { text_banner("HI FROM THE UV-32, HOW ARE YOU DOING TO
 void ui_tick(uint32_t ms)
 {
 	pc_tick();
+	ct_heard();
 	if (settings[SET_THEME].v == 10) { static int was_up = -1; static uint16_t t; if (++t >= 3000 || was_up < 0) { t = 0; int d = sun_up(); if (d != was_up) { was_up = d; gfx_theme(d ? 9 : 10); ui_redraw(); } } }	// APRS+ auto: every 30 s
 	if (settings[SET_THEME].v == 8) { static int was_day = -1; int d = rv.hour >= 7 && rv.hour < 19; if (d != was_day) { was_day = d; gfx_theme(d ? 3 : 0); ui_redraw(); } }	// Auto theme
 	{ static uint32_t up_ms; if (up_ms < 2000 && (up_ms += ms) >= 2000 && settings[SET_SCANBOOT].v && !radio_scanning() && screen == S_HOME) { radio_scan(1); home_live(); } }	// Scan at start

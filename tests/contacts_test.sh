@@ -5,6 +5,7 @@
 # adds one (kind 1 DMR, 2 P25, 3 NXDN, 4 DMR private), "list" prints the rows shown, "gwtx" the TG last sent ("p": private).
 sim=${SIM:-build/sim}; fails=0
 run() { SIM_FLASH=/nonexistent $sim "myid:3136001 codec quiet $C $1" /tmp/contacts_test.rgb565 | tr -d '\n'; }
+heard() { SIM_FLASH=/nonexistent $sim "myid:3136001 quiet $C $1" /tmp/contacts_test.rgb565 | tr -d '\n'; }	# (no codec: tuning DMR fakes a call from 3106789 on 91)
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 C="contact:1,3100,USA contact:4,3341234,Ana contact:2,100,County contact:3,20,Fire"
 TX="PTT t:100 gwtx PTTUP t:100"
@@ -31,4 +32,25 @@ check "P25 elsewhere: refused, stays in Contacts" "$(run "dmrch:D,446000000,91 $
 check "NXDN on a NXDN channel: sent until another channel" "$(run "modech:N,446200000,2 $TX $APP $D3 ok msg $TX modech:N2,446300000,2 $TX")" "|1|Talk group on this channel(until you change channel)||20||1|"
 check "  on NXDN 9600 too" "$(run "modech:N,446200000,4 $APP $D3 ok $TX")" "|20|"
 check "NXDN elsewhere: refused" "$(run "dmrch:D,446000000,91 $APP $D3 ok msg")" "Go to a NXDN channel first|"
+# ---- adding, changing and deleting on the radio ----
+L3() { cut -d';' -f1-3; }
+E="My IDs and privacy"
+check "# with nothing heard: straight to its mode" "$(C= run "$APP # list")" ">DMR talk group;DMR private (a person);P25 talk group;NXDN talk group;|"
+check "  mode, number, name: saved, picked in the list" "$(C= run "$APP # down ok 3 1 0 0 ok 2 6 6 ok msg list" | L3)" "Saved|$E;>AN/Priv 3100;Worldwide/DMR 91"
+check "  a built-in group's number brings its name" "$(C= run "$APP # ok 9 1 ok ok list" | L3)" "$E;>Worldwide/DMR 91;N. America/DMR 93"
+check "  no name: refused" "$(C= run "$APP # ok 5 ok ok msg")" "Type a name|"
+check "  no number: refused" "$(C= run "$APP # ok ok msg")" "Type its number|"
+check "  P25 takes 1-65535: a digit more is not taken" "$(C= run "$APP # down down ok 6 5 5 3 5 9 ok 2 ok list" | L3)" "$E;>A/P25 65535;Worldwide/DMR 91"
+check "  Back deletes, then goes a step back, then out" "$(C= run "$APP # ok 1 2 back back back back app list" | cut -d'|' -f1-2 | L3)" "3|>$E;Worldwide/DMR 91;N. America/DMR 93"
+check "  a number already there: refused" "$(run "$APP # ok 3 1 0 0 ok 2 ok msg")" "Already a contact|"
+check "# after a call: the group and the caller heard" "$(C= heard "dmrch:D,446000000,91 t:1000 $APP # list")" ">New contact;Group heard/DMR 91;Caller heard/Priv 3106789;|"
+check "  the caller, its name made up, saved with OK" "$(C= heard "dmrch:D,446000000,91 t:1000 $APP # down down ok ok list" | L3)" "$E;>ID 3106789/Priv 3106789;Worldwide/DMR 91"
+check "Recent: 0 adds the caller" "$(C= heard "dmrch:D,446000000,91 t:3000 callend t:3000 open:6 0 ok app list" | L3)" "3|$E;>ID 3106789/Priv 3106789;Worldwide/DMR 91"
+check "7 changes one: its name kept, a new number" "$(run "$APP $D4 7 ok 9 9 ok ok list" | cut -d';' -f2-6)" "Ana/Priv 3341234;County/P25 100;Fire/NXDN 20;>USA/DMR 99;Worldwide/DMR 91"
+check "  its mode and name" "$(run "$APP $D4 7 down down ok ok # # # 2 ok list" | cut -d';' -f2-6)" ">A/P25 3100;Ana/Priv 3341234;County/P25 100;Fire/NXDN 20;Worldwide/DMR 91"
+check "  Back at its mode: nothing changed" "$(run "$APP $D4 7 back list" | cut -d';' -f5)" ">USA/DMR 3100"
+check "* once: it asks; * again: deleted" "$(run "$APP $D4 * msg list" | cut -d';' -f1,5) $(run "$APP $D4 * * msg list" | cut -d';' -f1,5)" "* again: delete it|$E;>USA/DMR 3100 Deleted|$E;>Worldwide/DMR 91"
+check "  the second * after 3 s only asks again" "$(run "$APP $D4 * t:3500 * msg")" "* again: delete it|"
+check "  another key between: only asks again" "$(run "$APP $D4 * up down * msg")" "* again: delete it|"
+check "  a built-in group: not deleted" "$(run "$APP $D4 down * * msg")" "Built in: it can't be deleted|"
 [ $fails = 0 ] && echo "contacts: all passed" || { echo "contacts: $fails failed"; exit 1; }
