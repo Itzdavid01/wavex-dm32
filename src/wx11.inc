@@ -89,9 +89,9 @@ static void multitap(char *s, int max, int k)
 }
 
 // ---- the channel editor (your zones): Up/Down field, P1 P2 / OK change, digits type, Back saves, * cancels ----
-enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN, EF_NAC, EF_N };
+enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN, EF_NAC, EF_CL, EF_N };
 static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code", "Timeslot", "Call",
-	"RX list", "Squelch", "Power", "Scan", "NAC" };	// 1.3: Scan (in the scans, or left out)
+	"RX list", "Squelch", "Power", "Scan", "NAC", "Contact list" };	// 1.3: Scan (in the scans, or left out)
 // 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
 #ifndef WAVEX_NO_M17
 static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
@@ -153,6 +153,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_POW: put_s(b, ed_c.power == 1 ? "Low" : ed_c.power == 2 ? "Mid" : ed_c.power == 3 ? "High" : "Radio's"); break;
 	case EF_SCAN: put_s(b, ed_c.skip ? "Skip" : "Yes"); break;
 	case EF_NAC: if (!ed_c.nac) put_s(b, "Radio's"); else { static const char hx[] = "0123456789ABCDEF"; b[0] = hx[ed_c.nac >> 8 & 15]; b[1] = hx[ed_c.nac >> 4 & 15]; b[2] = hx[ed_c.nac & 15]; b[3] = 0; } break;
+	case EF_CL: { clist_t l; if (!ed_c.clist || !clist_get(ed_c.clist, &l)) put_s(b, "None"); else put_s(b, l.name); } break;	// (Contacts > Contact lists)
 	}
 }
 static void ched_draw(void) { list_draw(ed_i < 0 ? "New channel" : "Edit channel", ed_typing ? "OK: done   Back: delete" : "OK: change  Back: save  *: cancel"); }
@@ -233,6 +234,7 @@ static void ched_key(int k)
 		case EF_SQ: ed_c.sq = (uint8_t)((ed_c.sq + dir + 11) % 11); break;
 		case EF_POW: ed_c.power = (uint8_t)((ed_c.power + dir + 4) % 4); break;
 		case EF_SCAN: ed_c.skip = !ed_c.skip; break;
+		case EF_CL: { clist_t l; int c = ed_c.clist <= 32 ? ed_c.clist : 0; for (int n = 0; n < 33; n++) { c = (c + dir + 33) % 33; if (!c || clist_get(c, &l)) break; } ed_c.clist = (uint8_t)c; } break;	// none, then the lists there are
 		case EF_NAC: ched_commit_typing(); ed_c.nac = (uint16_t)((ed_c.nac + dir + 0x1000) & 0xFFF); break;	// 0 (the radio's), 001 ... FFF: P1 / P2 reach A-F
 		case EF_WIDE: ed_c.wide = !ed_c.wide; break;
 		case EF_RXT: ed_c.rx_tone = tone_step(ed_c.rx_tone, dir); break;

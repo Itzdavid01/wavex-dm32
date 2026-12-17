@@ -2985,6 +2985,9 @@ static int ct_ids;			// 1: Contacts shows the My IDs and privacy rows (contacts_
 static int ce_step;			// a contact being added or changed: 1 what to add, 2 its mode, 3 its number, 4 its name
 static void ce_draw(void);
 static int cy_pick;			// Contacts shows the cycle to pick from (Pick contact)
+static uint8_t cl_lv;			// Contacts > Contact lists: 1 the lists, 2 one's contacts, 3 a contact to add to it, 4 a list to add one to, 5 a list's name
+static void cl_draw(void);
+static void cl_back(void);
 static void cy_step(int dir);
 static void cy_pick_open(void);
 static const char *ct_hint(void);
@@ -3044,6 +3047,7 @@ static void contacts_draw(void)
 		return;
 	}
 	if (ce_step) { ce_draw(); return; }
+	if (cl_lv) { cl_draw(); return; }
 	if (cy_pick) { list_draw("Pick a contact", "OK: use it"); return; }
 	list_draw(ct_ids ? "My IDs and privacy" : "Contacts", ct_hint());
 }
@@ -3593,6 +3597,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && ce_step) { ce_back(); return; }
+	if (k == K_BACK && app_id == A_CONTACTS && cl_lv && !ce_step) { cl_back(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && ct_ids) { ct_back(); return; }
 #ifndef WAVEX_NO_SAT
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }

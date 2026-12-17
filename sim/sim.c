@@ -220,6 +220,7 @@ int main(int argc, char **argv)
 				int z = radio_zone() - 3, i = radio_index(); chan_t c = *chans_get(z, i); c.rxg = 1;
 				chans_set(z, i, &c); radio_select(3 + z, i); continue;
 			}
+			if (!strcmp(t, "chcl")) { printf("cl%d|", radio_chan_clist()); continue; }	// tests: the channel in use's contact list
 			if (!strncmp(t, "chclist:", 8)) {	// tests: the channel in use (one of yours) gets contact list n
 				int z = radio_zone() - 3, i = radio_index(); chan_t c = *chans_get(z, i); c.clist = (uint8_t)atoi(t + 8);
 				chans_set(z, i, &c); radio_select(3 + z, i); continue;
