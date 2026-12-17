@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32: the start-up picture and jingle (the WaveX ones, as the UV-32 has them: the antenna, three waves going
-// out with four rising notes, the name), and the little message chime. Sound through the modem's prompt FIFO (the
+// out with the notes, the name; the tune is this build's own), and the little message chime. Sound through the modem's prompt FIFO (the
 // path digital voice takes), sine notes made here at 8 kHz.
 #include "boot.h"
 #include "gfx.h"
@@ -20,6 +20,7 @@ static const int8_t sn[64] = { 0,12,25,37,49,60,71,81,90,98,106,112,117,122,125,
 static uint8_t beep_lvl;
 void beep_level(int v) { beep_lvl = (uint8_t)(v % 3); }
 int beep_scale(int a) { return beep_lvl == 2 ? a : a >> (beep_lvl ? 2 : 1); }
+static uint8_t chip;			// the start-up tune: a game console's buzzier tone (odd harmonics), not the beeps' plain one
 static void note(uint32_t hz, uint32_t ms, int vol)	// one note (0 Hz: a rest), soft at both ends
 {
 	vol = beep_scale(vol);
@@ -29,7 +30,9 @@ static void note(uint32_t hz, uint32_t ms, int vol)	// one note (0 Hz: a rest), 
 		for (int k = 0; k < 160; k++, i++) {
 			int env = i < 160 ? (int)i : (n - i < 320 ? (int)((n - i) / 2) : 160);
 			if (i >= n) env = 0;
-			buf[k] = hz ? (int16_t)(sn[(ph >> 18) & 63] * env * vol / 160) : 0;
+			int v = sn[(ph >> 18) & 63];
+			if (chip) v += sn[(3 * ph >> 18) & 63] / 3 + sn[(5 * ph >> 18) & 63] / 5;
+			buf[k] = hz ? (int16_t)(v * env * vol / 160) : 0;
 			ph += step;
 		}
 		uint32_t t0 = board_ticks();
@@ -74,16 +77,18 @@ void boot_logo(void)
 
 void boot_jingle(int sound, int waves)
 {
-	static const uint16_t nt[7][2] = { { 523, 160 }, { 0, 40 }, { 659, 170 }, { 0, 40 }, { 784, 190 }, { 0, 40 }, { 1047, 480 } };
+	static const uint16_t nt[6][2] = { { 330, 70 }, { 0, 15 }, { 330, 70 }, { 0, 15 }, { 392, 90 }, { 523, 360 } };	// two taps and a jump up
 	voice_init();
-	for (int i = 0; i < 7; i++) {
+	chip = 1;
+	for (int i = 0; i < 6; i++) {
 		if (sound) note(nt[i][0], nt[i][1], 100);
 		else delay_ms(nt[i][1]);
 		if (!waves) continue;
 		if (i == 1) wave(34, C_GREEN);			// the waves go out with the notes
 		if (i == 3) wave(52, C_BLUE);
-		if (i == 5) { wave(70, C_CYAN); wave(52, C_BLUE); wave(34, C_GREEN); }
+		if (i == 4) { wave(70, C_CYAN); wave(52, C_BLUE); wave(34, C_GREEN); }
 	}
+	chip = 0;
 	if (sound) finish();
 	delay_ms(300);
 }
