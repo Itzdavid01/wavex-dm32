@@ -204,8 +204,22 @@ int main(int argc, char **argv)
 				for (int i = 0; (r = ui_list(i, a, b)) >= 0; i++) printf("%s%s%s%s;", r ? ">" : "", a, b[0] ? "/" : "", b);
 				printf("|"); continue;
 			}
+			if (!strncmp(t, "clhear:", 7)) { clist_set_flags(atoi(t + 7), CL_HEAR); continue; }	// tests: list n: Hear only
+			if (!strcmp(t, "heard")) { printf("%s|", rv.rx ? "heard" : "-"); continue; }	// tests: a call is played and shown
+			if (!strncmp(t, "nxcall:", 7)) {	// tests: a NXDN group call heard on this talk group
+				nxdn.group = 1; nxdn.dst = (uint16_t)atoi(t + 7); nxdn.src = 1234; nxdn.active = 1;
+				for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); } ui_redraw();
+				continue;
+			}
 			if (!strncmp(t, "clist:", 6)) { char nm[13] = ""; sscanf(t + 6, "%12s", nm); printf("%s", clist_new(nm) > 0 ? "" : "list not made|"); continue; }	// tests: a new contact list
 			if (!strncmp(t, "clmem:", 6)) { unsigned l = 0, k = 0, n = 0; sscanf(t + 6, "%u,%u,%u", &l, &k, &n); printf("%s", clist_add((int)l, contact_key((int)k, n)) == 1 ? "" : "not added to the list|"); continue; }	// tests: list,kind,number
+			if (!strncmp(t, "chrxg:", 6)) {	// tests: receive list 1 holds this one group, and the channel in use (one of yours) has it
+				extern unsigned char *sim_ch_mem(void); int sim_ch_hit(uint32_t, uint32_t); sim_ch_hit(0xF80000u, 1);
+				unsigned char *b = sim_ch_mem() + 0xC20; uint32_t g = (uint32_t)atol(t + 6);
+				memset(b, 0xFF, 56); memcpy(b, "OLD", 4); memcpy(b + 8, &g, 4);
+				int z = radio_zone() - 3, i = radio_index(); chan_t c = *chans_get(z, i); c.rxg = 1;
+				chans_set(z, i, &c); radio_select(3 + z, i); continue;
+			}
 			if (!strncmp(t, "chclist:", 8)) {	// tests: the channel in use (one of yours) gets contact list n
 				int z = radio_zone() - 3, i = radio_index(); chan_t c = *chans_get(z, i); c.clist = (uint8_t)atoi(t + 8);
 				chans_set(z, i, &c); radio_select(3 + z, i); continue;

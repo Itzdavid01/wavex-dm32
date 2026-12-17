@@ -6,6 +6,7 @@ typedef struct { uint8_t group; uint16_t src, dst, chan, ofn; } nxdn_grant_t;	//
 typedef struct { uint32_t frames, voice, bad_lich, bad_frames, ids, cac_ok, cac_bad; uint8_t ran, active, group; uint16_t src, dst;
 		 nxdn_grant_t gq[4]; volatile uint32_t gq_h, gq_t; } nxdn_state_t;
 extern nxdn_state_t nxdn;
+extern uint8_t nxdn_hush;		// set by radio.c: this group call isn't in the channel's Hear only list: not played
 void nxdn_start(void);
 void nxdn_start_rate(int r9600);		// 4800 (0) or 9600 bit/s			// the demodulator on the NXDN48 profile
 void nxdn_samples(const int16_t *x, int n);

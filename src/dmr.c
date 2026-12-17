@@ -124,8 +124,8 @@ put:	dmr_pos[k].id = id; dmr_pos[k].lat_e5 = lat_e5; dmr_pos[k].lon_e5 = lon_e5;
 }
 const dmr_pos_t *dmr_pos_of(uint32_t id) { for (int i = 0; i < DMR_NPOS; i++) if (dmr_pos[i].id == id && id) return &dmr_pos[i]; return 0; }
 // 1.1.3: the channel's receive talk group list (none: every group plays)
-static uint32_t rxg_tg[12]; static int rxg_n;
-void dmr_rx_groups(const uint32_t *tg, int n) { if (n > 12) n = 12; for (int i = 0; i < n; i++) rxg_tg[i] = tg[i]; rxg_n = n; }
+static uint32_t rxg_tg[64]; static int rxg_n;	// (64: a contact list's, with Hear only)
+void dmr_rx_groups(const uint32_t *tg, int n) { if (n > 64) n = 64; for (int i = 0; i < n; i++) rxg_tg[i] = tg[i]; rxg_n = n; }
 static int rxg_ok(uint32_t dst) { if (!rxg_n) return 1; for (int i = 0; i < rxg_n; i++) if (rxg_tg[i] == dst) return 1; return 0; }
 static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 private; dst bytes 3-5, src 6-8
 {
