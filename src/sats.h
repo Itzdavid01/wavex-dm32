@@ -4,6 +4,7 @@
 #include "sgp4.h"
 #define MAXSATS 10
 typedef struct { const char *name, *l1, *l2; uint32_t down, up; uint16_t tone; const char *note; } satdef_t;
+#ifndef WAVEX_NO_SAT
 extern int nsats;
 #define NSATS nsats
 typedef struct { int state; double rise_jd, max_jd, set_jd; double max_el; int16_t rise_az, max_az, set_az; } pass_t;
@@ -20,3 +21,8 @@ void sats_init(void);
 void sats_step(double jd_now, double lat, double lon, int budget);	// pass search, budget look() calls
 void sats_reset(void);
 uint32_t doppler(uint32_t hz, double rate_kms, int uplink);
+#else				// a build without satellites: none
+enum { nsats = 0 };
+static inline int sats_from_web(void) { return 0; }
+static inline void sats_init(void) {}
+#endif

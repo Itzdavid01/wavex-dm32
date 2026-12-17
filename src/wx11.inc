@@ -91,7 +91,11 @@ enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF
 static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code", "Timeslot", "Call",
 	"RX list", "Squelch", "Power", "Scan", "NAC" };	// 1.3: Scan (in the scans, or left out)
 // 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
+#ifndef WAVEX_NO_M17
 static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
+#else
+static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 8 };	// (a channel saved as M17 shows it and keeps it until the row is changed)
+#endif
 #define ED_NMODES ((int)sizeof ed_modes)
 static const char *ed_mode_txt(int m) { static const char *const n[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "dPMR", "YSF", "M17", "D-STAR" }; return m == 100 ? "AM (RX)" : m == 101 ? "SSB (RX)" : n[m >= 0 && m <= 8 ? m : 0]; }
 static int ed_mode_of(const chan_t *c) { return c->digital ? c->digital : c->am == 1 ? 100 : c->am == 2 ? 101 : 0; }
@@ -418,6 +422,7 @@ static void sleep11_tick(uint32_t ms)
 int ui_sleep_due(void) { return sleep_left_ms == 1; }
 
 // ---- the satellite pass alarm: a chime and a note this long before a pass begins ----
+#ifndef WAVEX_NO_SAT
 static double pa_said[MAXSATS];
 static void pass_alarm_tick(uint32_t ms)
 {
@@ -435,6 +440,9 @@ static void pass_alarm_tick(uint32_t ms)
 		}
 	}
 }
+#else
+static void pass_alarm_tick(uint32_t ms) {}
+#endif
 
 // ---- Tools > GPS track ----
 static uint32_t tr_clear_ms = 999999;
@@ -478,7 +486,14 @@ static void fcount_draw(int full)
 	gfx_text_box(&f_tiny, CARD_X + 6, 156, CARD_W - 12, 20, (CARD_W - 12 - gfx_text_w(&f_tiny, t)) / 2, 4, t, C_DIM, C_CARD);
 }
 
+#ifndef WAVEX_NO_VOR
 #include "vor.inc"	// Tools > VOR
+#else
+static void vor_open(void) {}
+static void vor_draw(int full) {}
+static void vor_key(int k) {}
+static int vor_back(void) { return 0; }
+#endif
 
 // ---- 1.1: typing a custom repeater offset (kHz, # for + / -) or a custom DMR talk group, from Settings ----
 // (1.3: the UTC offset; 1.5.1 (GitHub #111): kind 4, the APRS frequency, six digits, 144630 = 144.630 MHz)

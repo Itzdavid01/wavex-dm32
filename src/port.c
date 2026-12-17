@@ -305,7 +305,12 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(sect + 1024 * p[0], p + 1, 1024);
 		a[0] = 1;
 		if (p[0] == 3) { a[0] = (uint8_t)flash_save(FLASH_TLE, sect, 4096); sats_init(); }
-		if (p[0] == 3) ui_pc_note("Satellites written", 0, 0, 1); else ui_pc_note("writing satellites", p[0] + 1u, 4, 0);	// 1.3.1
+#ifdef WAVEX_NO_SAT
+		if (p[0] == 3) ui_pc_note("Kept. No SAT app here", 0, 0, 1); else	// (there again in a build with it)
+#else
+		if (p[0] == 3) ui_pc_note("Satellites written", 0, 0, 1); else
+#endif
+		ui_pc_note("writing satellites", p[0] + 1u, 4, 0);	// 1.3.1
 		reply(cmd, a, 1);
 		return;
 	}

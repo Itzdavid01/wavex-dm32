@@ -18,8 +18,13 @@ typedef struct {
 } ssdv_info_t;
 
 // Receiving: the flat audio tap (8 kHz) of an FM channel
+#ifndef WAVEX_NO_SSTV
 void ssdvrx_start(int baud);		// 4800 or 2400
 void ssdvrx_samples(const int16_t *x, int n);
+#else				// a build without SSTV and SSDV
+static inline void ssdvrx_start(int baud) {}
+static inline void ssdvrx_samples(const int16_t *x, int n) {}
+#endif
 int ssdvrx_take(uint8_t pkt[SSDV_PKT]);	// 1: a packet came (checked, corrected, 0x55 back in place)
 extern uint32_t ssdvrx_frames, ssdvrx_good, ssdvrx_fixed, ssdvrx_bad;
 

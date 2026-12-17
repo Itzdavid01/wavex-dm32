@@ -15,7 +15,9 @@
 //     Base unlinks, to Base+1000 says the link (a voice prompt); talk on TG 6 (TG=).
 // Included by ui.c after wx11.inc. Settings: radio.c (Gateways)
 #include "dstar_refl.h"
+#ifndef WAVEX_NO_M17
 #include "m17_refl.h"
+#endif
 
 enum { GR_ROUTE, GR_GWCALL, GR_MODULE, GR_TALK, GR_LINK, GR_UNLINK, GR_INFO,
        GR_M17TALK, GR_M17LINK, GR_M17UNLINK, GR_M17INFO,
@@ -38,13 +40,17 @@ static void gw_build(void)
 	gw_mode = radio_digital(); gw_nrows = 0;
 	static const uint8_t ds[] = { GR_ROUTE, GR_GWCALL, GR_MODULE, GR_TALK, GR_LINK, GR_UNLINK, GR_INFO };
 	static const uint8_t ds_direct[] = { GR_ROUTE, GR_TALK };
+#ifndef WAVEX_NO_M17
 	static const uint8_t m17[] = { GR_M17TALK, GR_M17LINK, GR_M17UNLINK, GR_M17INFO };
+#endif
 	static const uint8_t tg[] = { GR_TG, GR_TGUNLINK, GR_PARROT };
 	static const uint8_t ysf[] = { GR_DGID, GR_WIRESX };
 	static const uint8_t dmr[] = { GR_DMRUNLINK, GR_DMRSTATUS, GR_DMRPARROT, GR_XLXLINK, GR_XLXMOD, GR_XLXSTATUS, GR_XLXUNLINK };
 	const uint8_t *r = 0; int n = 0;
 	if (gw_mode == 8) { if (saved.x[28]) { r = ds; n = sizeof ds; } else { r = ds_direct; n = sizeof ds_direct; } }
+#ifndef WAVEX_NO_M17
 	else if (gw_mode == 7) { r = m17; n = sizeof m17; }
+#endif
 	else if (gw_mode == 2 || gw_mode == 3 || gw_mode == 4) { r = tg; n = sizeof tg; }
 	else if (gw_mode == 6) { r = ysf; n = sizeof ysf; }
 	else if (gw_mode == 1) { r = dmr; n = sizeof dmr; }
@@ -91,6 +97,10 @@ static void dref_name(int k, int i, char *o)	// "REF030"
 	const char *n = dstar_refl[dref_first(k) + i];
 	put_s(o, dref_kind[k]); o[3] = n[0]; o[4] = n[1]; o[5] = n[2]; o[6] = 0;
 }
+#ifdef WAVEX_NO_M17
+#define M17REF_N 0
+static const char m17_refl[1][8];	// (none: gw_list is never 1)
+#endif
 static int refl_count(void) { return gw_list ? M17REF_N : dref_count(gw_kind); }
 static void refl_name(int i, char *o) { if (gw_list) { memcpy(o, m17_refl[i], 8); o[7] = 0; } else dref_name(gw_kind, i, o); }
 static const char *refl_desig(int i)	// what digits jump to: after REF / XRF / DCS, M17- or URF / VEX

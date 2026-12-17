@@ -1097,12 +1097,19 @@ static void home_side_b(void)
 				break;
 			}
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
+#ifdef WAVEX_NO_M17
+	} else if (sm == 7) {			// a channel (or the saved VFO) in M17, from another build: it stays so, nothing is heard or sent
+		SB_FIT(&f_small, 14, B_Y + 6, "M17", C_DIM);
+		SB_FIT(&f_med, 14, B_Y + 24, "Not in this", C_TEXT);
+		SB_FIT(&f_small, 14, B_Y + 46, "firmware: no receive, no PTT", C_DIM);
+#else
 	} else if (sm == 7) {			// M17: callsigns from the LSF (by the LICH)
 		p = put_s(t, rv.rx ? "M17 CALL   CAN " : "M17   CAN "); put_u(p, m17.can, 1, ' ');
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, m17.src[0] ? m17.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
 		if (m17.dst[0]) { p = put_s(t, "To "); put_s(p, m17.dst); } else { p = put_s(t, "Codec 2, my call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
+#endif
 	} else if (sm == 8) {			// D-STAR: MY / UR from the slow data, the text message
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? "D-STAR CALL" : "D-STAR", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, dstar.my[0] ? dstar.my : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
@@ -1211,13 +1218,23 @@ static const app_t dock[] = {
 	{ "SETUP", IC_SETTINGS, C_GRAY, A_NONE },
 };
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
-// Features left out of a build, to make room (make EXTRA=-DWAVEX_NO_GAMES, after a make clean). Their code is not in the
+// Features left out of a build, to make room (make EXTRA="-DWAVEX_NO_GAMES -DWAVEX_NO_VOR -DWAVEX_NO_SAT
+// -DWAVEX_NO_SSTV -DWAVEX_NO_M17", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
 // image. Their apps keep their place in apps[] and their A_ number, so the hide mask below means the same in every build;
 // they are not on the app screen, and open_app says so when something else opens one
 static int app_out(int id)
 {
 #ifdef WAVEX_NO_GAMES
 	if (id == A_GAME) return 1;
+#endif
+#ifdef WAVEX_NO_VOR
+	if (id == A_VOR) return 1;
+#endif
+#ifdef WAVEX_NO_SAT
+	if (id == A_SAT) return 1;
+#endif
+#ifdef WAVEX_NO_SSTV
+	if (id == A_SSTV || id == A_SSDV) return 1;
 #endif
 	return 0;
 }
@@ -1304,7 +1321,8 @@ void ui_demo_open(int i)
 	}
 	if (i < 0 || i == NAPPS + 2) { screen = S_HOME; home_draw(); return; }
 	if (i >= NAPPS + 4) return;
-	app_i = i;
+	if (i >= NAPPS) app_i = NV + i - NAPPS;	// its place on the screen: apps may be hidden or left out
+	else { app_i = 0; for (int k = 0; k < NV; k++) if (vis[k] == i) app_i = k; }
 	if (i == NAPPS + 3) { screen = S_SETTINGS; set_grp = set_par = -1; set_i = set_top = 0; settings_draw(); }
 	else open_app(i < NAPPS ? apps[i].id : dock[i - NAPPS].id);
 }
@@ -2609,7 +2627,11 @@ static void mode_button(void)
 	} else {
 		// 1.1.3: every mode again, as in 1.1.1 (1.1.2's short cycle hid YSF, M17, D-STAR, dPMR and SSB: GitHub #12):
 		// FM, AM (1.3), SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR, dPMR, then back to the channels
+#ifndef WAVEX_NO_M17
 		static const int8_t next[11] = { 10, 2, 4, 1, 6, -1, 7, 8, 5, 3, 9 };	// by Settings' Mode value
+#else
+		static const int8_t next[11] = { 10, 2, 4, 1, 6, -1, 8, 8, 5, 3, 9 };	// (no M17)
+#endif
 		int m = settings[SET_MODE].v;
 		int nx = m >= 0 && m < 11 ? next[m] : 0;
 		if (rf_is_air(rv.hz)) nx = -1;		// 1.3.1: the air band is AM only (the radio hears it as AM in any mode): back to the channels
@@ -2908,6 +2930,7 @@ static void pager_open(void)
 }
 
 // ---- satellites: next passes, live look angles, Doppler-corrected tuning ----
+#ifndef WAVEX_NO_SAT
 static double jd_now(void)
 {
 	return jd_of(2000 + gps.year, gps.month, gps.day, gps.hour, gps.minute, gps.second);
@@ -2926,6 +2949,12 @@ static char *put_local(char *p, double jd)	// a time as local h:mm
 	return put_u(p, (uint32_t)(m % 60), 2, '0');
 }
 #include "sat_ui.inc"
+#else
+static void sats_draw(void) {}
+static void sats_key(int k) {}
+static void sats_refresh(void) {}
+static void sat_work(void) {}
+#endif
 
 // ---- contacts: your DMR ID, then the talkgroups (OK calls one on the VFO in DMR) ----
 static int id_edit;
@@ -3246,12 +3275,20 @@ static void dmrchk_key(int k)
 #include "wx11.inc"
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 #include "ssdv.h"
+#ifndef WAVEX_NO_SSTV
 #include "ssdv.inc"		// APRS+: SSDV pictures in FSK (Copyright (C) 2026 Manuel - EA7JRS)
+#else
+static void ssdv_open(void) {}
+static void ssdv_leave(void) {}
+static void ssdv_key(int k) {}
+static void ssdv_tick(void) {}
+#endif
 
 // ---- SSTV. The picture (sstv.c) is drawn line by line as it comes, 220 x 176 below the title; it isn't kept
 // in RAM (there is no room), so it stays only while this app is open. Its frequency is kept in saved.x[60..63]
 // (u32 Hz, 0: the default 145.800, the ISS). Digits type another one ("4340" or "434*0" = 434.000), OK keeps it.
 // 1.5: # opens the send page (sstvtx.inc): a picture sent on this frequency
+#ifndef WAVEX_NO_SSTV
 #define SSTV_Y 52
 static char sstv_buf[12]; static int sstv_typing, sstv_fresh;
 static uint8_t sx_on;			// 1.5: the send page is up (sstvtx.inc)
@@ -3349,6 +3386,13 @@ static int sstv_key(int k)		// 1: the key was taken (the typed frequency)
 	return 1;
 }
 #include "sstvtx.inc"		// 1.5: the send page
+#else
+static void sstv_open(void) {}
+static void sstv_draw(void) {}
+static void sstv_status(void) {}
+static void sstv_restore(void) {}
+static int sstv_key(int k) { return 0; }
+#endif
 
 static void app_draw(void)
 {
@@ -3433,7 +3477,9 @@ static void open_app(int id)
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
 	if (id == A_CONTACTS) { id_edit = 0; list_set(NTGS + C_IDS, 0, contact_row); }
+#ifndef WAVEX_NO_SAT
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
+#endif
 	if (id == A_RECENT) { list_set(recent_n, 0, recent_row); lst_small = 1; }
 	if (id == A_FIND) find_open();
 	if (id == A_VOR) vor_open();
@@ -3513,7 +3559,9 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
+#ifndef WAVEX_NO_SAT
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }
+#endif
 	if (k == K_BACK && app_id == A_PAGER && page_view >= 0) { page_view = -1; pager_draw(); return; }
 	if (app_id == A_SSTV && sstv_key(k)) return;	// typing its frequency
 	if (k == K_BACK && app_id == A_APRS && aprs_back_key()) return;	// APRS+: inside the APRS app (aprs_ui.inc)
@@ -3583,11 +3631,15 @@ static void app_key(int k)
 		case T_SMETER: open_app(A_SMETER); return;
 		case T_WAYPT: open_app(A_WAYPT); return;
 		case T_DTMF: open_app(A_DTMF); return;
+#ifndef WAVEX_NO_SSTV
 		case T_SSDV: open_app(A_SSDV); return;
+#endif
 		case T_NET: open_app(A_NET); return;
 		case T_TRACK: open_app(A_TRACKAPP); return;
 		case T_FCOUNT: open_app(A_FCOUNT); return;
+#ifndef WAVEX_NO_VOR
 		case T_VOR: open_app(A_VOR); return;
+#endif
 		case T_FIND: open_app(A_FIND); return;
 		case T_ABOUT: screen = S_ABOUT; ui_redraw(); return;
 		case T_REV: case T_TALK: {
@@ -3953,7 +4005,11 @@ static const int8_t grp_rows[][18] = {
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, -1 },
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
-	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
+	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK,
+#ifndef WAVEX_NO_SAT
+	  SET_SATALARM,
+#endif
+	  SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
 	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, SET_CBREG, -1 },	// 1.1.3, 1.2 the APRS path
 	{ -1 },
@@ -4123,6 +4179,9 @@ static void settings_key(int k)
 		else if (id == SET_TRIM) trim_set(k == K_HASH ? 0 : trim_tenths() + (k == K_P1 ? -1 : 1));	// 1.5 (#67): 0.1 ppm a press
 		else if (k == K_HASH) s->v = 0;			// #: off / the first value
 		else s->v = (uint8_t)((s->v + (k == K_P1 ? s->n - 1 : 1)) % s->n);
+#ifdef WAVEX_NO_M17
+		if (id == SET_MODE && s->v == 7) s->v = k == K_P1 ? 6 : 8;	// (M17: stepped over)
+#endif
 		settings_apply(id);
 		if (screen != S_SETTINGS) return;		// (a new PIN: its own screen)
 		if (id == SET_TONE && s->v) { settings[SET_DCS].v = 0; settings_apply(SET_DCS); }	// one tone kind at a time
@@ -4205,7 +4264,15 @@ void ui_init(void)
 
 void ui_refresh(void) { if (screen == S_HOME) home_draw(); else ui_redraw(); }
 // CAT (MD): the VFO's mode as Settings > Mode sets it (0 FM, 9 SSB, 10 AM); 0 if not on the VFO
-int ui_cat_mode(int v) { if (!radio_is_vfo() || v < 0 || v > 10) return 0; if (settings[SET_MODE].v != v) { settings[SET_MODE].v = (uint8_t)v; settings_apply(SET_MODE); } return 1; }
+int ui_cat_mode(int v)
+{
+#ifdef WAVEX_NO_M17
+	if (v == 7) return 0;
+#endif
+	if (!radio_is_vfo() || v < 0 || v > 10) return 0;
+	if (settings[SET_MODE].v != v) { settings[SET_MODE].v = (uint8_t)v; settings_apply(SET_MODE); }
+	return 1;
+}
 void ui_redraw(void)
 {
 	switch (screen) {
@@ -4260,7 +4327,11 @@ static void home_live(void)
 
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----
+#ifdef WAVEX_NO_M17
+static const uint8_t det_modes[] = { 1, 3, 2, 6, 8, 4 };
+#else
 static const uint8_t det_modes[] = { 1, 3, 2, 6, 7, 8, 4 };	// Settings' Mode values: DMR, P25, NXDN, YSF, M17, D-STAR, NXDN96
+#endif
 static int det_i = -1; static uint32_t det_ms, det_proof0, det_bursts;
 // 1.4 (GitHub uv32 #115): frames that passed their own check (an NID, a CRC, the FEC), not syncs: two syncs in 0.8 s
 // were the test, and noise finds NXDN's short one that often, so Hunt landed on NXDN on an empty frequency

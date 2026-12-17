@@ -1191,6 +1191,9 @@ int radio_ptt(int down)
 	if (vfo && vfo_am) { why = "AM is receive only"; return 0; }
 	if (!vfo && zone_chan(zone, idx)->am) { why = zone_chan(zone, idx)->am == 2 ? "SSB is receive only" : "AM is receive only"; return 0; }	// 1.1.3
 	if (!vfo && !zone_chan(zone, idx)->tx) { why = "Receive-only channel\n(no TX frequency set)"; return 0; }
+#ifdef WAVEX_NO_M17
+	if (digital_now() == 7) { why = "M17 is not in this firmware"; return 0; }
+#endif
 	uint32_t hz = radio_tx_hz();
 	uint16_t t = radio_tx_tone();
 	int type = t & 0x8000 ? (t & 0x4000 ? 3 : 2) : t ? 1 : 0;

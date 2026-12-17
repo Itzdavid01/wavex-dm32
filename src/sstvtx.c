@@ -8,6 +8,7 @@
 // is made when it is needed, from the start-up picture in the data flash (read a line at a time) or the test card;
 // the line buffer is all the RAM it takes (and a line of red for Scottie, whose red follows the sync).
 #include "sstvtx.h"
+#ifndef WAVEX_NO_SSTV		// (left out of this build: the header has stand-ins)
 #include "flash.h"
 #include "port.h"
 #include "mini.h"
@@ -258,3 +259,4 @@ int sstvtx_next(sstvtx_tone_t *t)
 		return 1;
 	}
 }
+#endif

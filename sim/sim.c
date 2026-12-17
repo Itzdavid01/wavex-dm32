@@ -191,6 +191,13 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
+			if (!strncmp(t, "modech:", 7)) {	// tests: a channel of your own in a mode (the record's number) "name,Hz,mode", selected
+				char nm[16] = ""; unsigned hz = 0, m = 0; sscanf(t + 7, "%15[^,],%u,%u", nm, &hz, &m);
+				int z = chans_zones() ? 0 : chans_new_zone("Modes");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = (uint8_t)m; c.wide = 1; c.cc = 1; c.ts = 1; c.group = 1;
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strcmp(t, "mode")) { printf("%d/%d|", rv.mode, chans_zones() ? chans_get(0, 0)->digital : -1); continue; }	// tests: the mode in use, and the first channel's as saved
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
 			if (!strcmp(t, "chload")) { radio_channels_reload(); continue; }	// tests: the PC has written the channels

@@ -6,7 +6,11 @@
 // that a host test of one module links alone. DMR, YSF and NXDN keep their own (DMR can run beside another mode).
 #pragma once
 #include <stdint.h>
+#ifndef WAVEX_NO_M17
 #define DVMEM_N 11648
+#else
+#define DVMEM_N 4256			// (D-STAR's: only M17's decoder needs the rest; each module checks that it fits)
+#endif
 enum { DV_NONE, DV_M17, DV_DSTAR, DV_P25 };
 __attribute__((weak, aligned(8))) uint8_t dvmem[DVMEM_N];
 __attribute__((weak)) uint8_t dvmem_owner;
