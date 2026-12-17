@@ -139,6 +139,7 @@
 
 ## Apps
 - [b] APRS (decode, distances, beacons, callsign), Pager (POCSAG), Satellites (own SGP4, passes, Doppler tuning), Recent, Contacts, Tools (key test, radio check, save VFO)
+- [b] Contacts: up to 511 DMR, DMR private, P25 and NXDN contacts, added, changed and deleted on the radio or the PC; 32 contact lists of 64, one per channel; Next / Prev / Pick contact on a key; Hear only (a list's groups are the only ones a channel plays)
 
 ## Compared with stock DM32_NRF_049 (FD6818)
 - Receive set-up on section A matches stock, including the 0x09 table

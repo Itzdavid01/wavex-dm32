@@ -70,7 +70,7 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 
 While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and on FM <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&#42;</kbd> and <kbd>&#35;</kbd> send DTMF tones.
 
-**Settings \> Keys** can change what a press of SK1 and SK2 does, and give SK1, SK2, P1 and P2 a job when held (0.7 s): FM radio, Flashlight, Monitor, Scan, Call app, S-meter, VFO / channel, Next zone, Prev zone, TX power, Key lock, Dual watch, Text app, GPS, Weather or Find channel. P1 and P2 holds work on the home screen only.
+**Settings \> Keys** can change what a press of SK1 and SK2 does, and give SK1, SK2, P1 and P2 a job when held (0.7 s): FM radio, Flashlight, Monitor, Scan, Call app, S-meter, VFO / channel, Next zone, Prev zone, TX power, Key lock, Dual watch, Text app, GPS, Weather, Find channel, Next contact, Prev contact or Pick contact ([Contacts](#contacts)). P1 and P2 holds work on the home screen only.
 
 <a id="home"></a>
 
@@ -184,7 +184,7 @@ Tick the zones you use with <kbd>0</kbd> in the zone list: a box at the left of 
 <tr><td align="center" valign="top" width="220"><img src="guide/ched.png" width="200" alt="Editing a channel."><br><sub>Editing a channel.</sub></td><td align="center" valign="top" width="220"><img src="guide/ched2.png" width="200" alt="Further down: mode, width, tones."><br><sub>Further down: mode, width, tones.</sub></td></tr>
 </table>
 
-Rows: Name, Receive, Transmit (<kbd>&#35;</kbd> makes it receive only), Mode (FM, AM (RX), SSB (RX), DMR, NXDN, P25, NXDN96, dPMR, YSF, M17, D-STAR), Width, RX tone, TX tone, Talk group (P25: 1-65535, or 0 for the radio's own), Color code, Timeslot, Call (Group or Private; P25 always sends a group call), RX list, Squelch, Power, Scan (Yes or Skip), NAC (P25 channels: three hex digits, or P1 / P2 to step; empty: the radio's own NAC).
+Rows: Name, Receive, Transmit (<kbd>&#35;</kbd> makes it receive only), Mode (FM, AM (RX), SSB (RX), DMR, NXDN, P25, NXDN96, dPMR, YSF, M17, D-STAR), Width, RX tone, TX tone, Talk group (P25: 1-65535, or 0 for the radio's own), Color code, Timeslot, Call (Group or Private; P25 always sends a group call), RX list, Squelch, Power, Scan (Yes or Skip), NAC (P25 channels: three hex digits, or P1 / P2 to step; empty: the radio's own NAC), Contact list (None, or one of your [contact lists](#contacts)).
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: the row. <kbd>OK</kbd>, <kbd>P1</kbd>, <kbd>P2</kbd>: change it. Digits type; <kbd>&#42;</kbd> is the decimal point in a frequency.
 - <kbd>Back</kbd>: save and leave. <kbd>&#42;</kbd> (when not typing a frequency): cancel.
@@ -295,7 +295,7 @@ It shows why, as a message:
 ## DMR and the digital modes
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/home_dmr.png" width="200" alt="DMR: TS2 CC1, a call on TG 91."><br><sub>DMR: TS2 CC1, a call on TG 91.</sub></td><td align="center" valign="top" width="220"><img src="guide/contacts.png" width="200" alt="CONTACTS: your IDs, then the talk groups."><br><sub>CONTACTS: your IDs, then the talk groups.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/home_dmr.png" width="200" alt="DMR: TS2 CC1, a call on TG 91."><br><sub>DMR: TS2 CC1, a call on TG 91.</sub></td><td align="center" valign="top" width="220"><img src="guide/contacts.png" width="200" alt="CONTACTS: your IDs, your lists, then your contacts."><br><sub>CONTACTS: your IDs, your lists, then your contacts.</sub></td></tr>
 </table>
 
 Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or on a channel in the zone editor. The digital voice codec is not part of WaveX: the [web installer](https://wavexradio.com/dm32/install) loads Baofeng's own free DM-32 firmware from Baofeng straight into the page and takes only the codec from it. Without it, FM and everything else still work.
@@ -304,8 +304,8 @@ Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or o
 
 - **Your DMR ID**: CONTACTS \> My DMR ID (type it, <kbd>OK</kbd>), or the [WaveX CPS](https://wavexradio.com/dm32/cps). Your call sign goes in APRS.
 - **Color code, timeslot, talk group**: Settings \> DMR & digital (Talkgroup: 91, 93, 3100 ... or Custom), or the channel.
-- Every DMR call on the channel's color code and timeslot plays, whatever the talk group; a channel's RX list narrows that down.
-- **Talk groups**: CONTACTS lists them; <kbd>OK</kbd> on one calls it on the DMR channel you're on (until you pick another channel), or on the VFO in DMR from anywhere else. After a group call on the VFO, <kbd>SK2</kbd> talks back to that talk group.
+- Every DMR call on the channel's color code and timeslot plays, whatever the talk group; a channel's RX list narrows that down, and so does a contact list with Hear only ([Contacts](#contacts)).
+- **Talk groups and private contacts**: CONTACTS lists them; <kbd>OK</kbd> on one calls it on the DMR channel you're on (until you pick another channel), or on the VFO in DMR from anywhere else. After a group call on the VFO, <kbd>SK2</kbd> talks back to that talk group.
 - **Talk group names** show on the home screen: your own names first (from the zone editor), then the built-in ones. Caller names need the DMR ID database from the [WaveX CPS](https://wavexradio.com/dm32/cps) (or the classic [My radio](https://wavexradio.com/dm32/radio) page).
 - **Private calls**: the CALL app, like a phone.
 - **Texts**: the TEXT app sends DMR texts while the radio is in DMR.
@@ -400,9 +400,24 @@ The band around the frequency, as bars and a waterfall, with a scale, the level 
 
 SCAN: <kbd>OK</kbd> starts or stops, <kbd>Up</kbd> / <kbd>Down</kbd> the next. ZONES and CHANNELS: see [Zones, channels and the VFO](#channels).
 
+<a id="contacts"></a>
+
 ### CONTACTS
 
-Rows: My DMR ID, My NXDN ID, NXDN talk group, NXDN RAN, My MDC ID, Emergency calls, DMR privacy, Privacy key, Encrypt my TX, then the talk groups. <kbd>OK</kbd> on an ID row types it; <kbd>OK</kbd> on a talk group calls it on the DMR channel you're on, or on the VFO in DMR.
+Your talk groups and the people you call, kept with your channels (up to 511), in lists of your own (up to 32 of 64).
+
+Rows: **My IDs and privacy** (My DMR ID, My NXDN ID, NXDN talk group, NXDN RAN, My MDC ID, Emergency calls, DMR privacy, Privacy key, Encrypt my TX; <kbd>OK</kbd> types one), **Contact lists**, then your contacts A-Z (each with its mode: DMR, Priv for a DMR private contact, P25 or NXDN), then the built-in DMR talk groups you don't have as contacts.
+
+- <kbd>OK</kbd> on a contact calls it, in its own mode, until you pick another channel: a DMR group or private contact on the DMR channel you're on (or the VFO in DMR from anywhere else), a P25 group on a P25 channel, a NXDN group on a NXDN channel. The home screen shows its name.
+- <kbd>&#35;</kbd> adds one: a new contact (its mode, its number, its name), or the group or caller just heard. Names are typed on the keys like texts; <kbd>&#35;</kbd> deletes a letter.
+- <kbd>7</kbd> changes one (mode, number, name). <kbd>&#42;</kbd> once asks, <kbd>&#42;</kbd> again within 3 s deletes it. The built-in groups can't be deleted.
+- <kbd>0</kbd> adds it to one of your contact lists. In RECENT, <kbd>0</kbd> makes the caller a contact.
+
+**Contact lists**: New list (a name), <kbd>7</kbd> renames, <kbd>&#42;</kbd> twice deletes (its channels then have none). <kbd>OK</kbd> opens one: its first row is **Hear only**, then its contacts in order; <kbd>&#35;</kbd> adds a contact, <kbd>&#42;</kbd> twice takes one out. Give a channel a list in the channel editor (Contact list).
+
+- **Hear only** On: a channel with that list plays only the list's groups of its mode (DMR, P25 or NXDN), in place of its RX list. Private calls to you are always heard.
+- **Next contact / Prev contact** (Settings \> Keys): on a channel with a list, its contacts of the channel's mode in the list's order (a DMR channel takes groups and private contacts), then back to the channel's own; with no list, and on the VFO, every contact of that mode A-Z. The home screen shows the name and its place ("PR 2/3"). **Pick contact** shows them to choose from. Whichever you choose lasts until you pick another channel.
+- From the PC: the CPS's Contacts page edits contacts and lists, saves and opens them as CSV, opens AnyTone's TalkGroups.CSV, and makes a contact list from an RX list.
 
 ### RECENT
 
