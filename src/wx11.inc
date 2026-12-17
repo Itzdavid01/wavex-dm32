@@ -16,8 +16,8 @@ static void key_action(int a)
 	case 5: open_app(A_CALL); return;
 	case 6: open_app(A_SMETER); return;
 	case 7: { int was = radio_is_vfo() ? 0 : vfo_clean(); radio_toggle_vfo(); if (screen == S_HOME) home_draw(); vfo_clean_note(was); return; }	// (1.3: the VFO comes up clean)
-	case 8: { int z = radio_zone(), zc = zone_count();
-		for (int k = 0; k < zc; k++) { z = (z + 1) % zc; if (zone_len(z)) break; }
+	case 8: case 16: { int z = radio_zone(), zc = zone_count();	// next zone, prev zone: the next one with channels
+		for (int k = 0; k < zc; k++) { z = (z + (a == 8 ? 1 : zc - 1)) % zc; if (zone_len(z)) break; }
 		radio_select(z, 0); { char t[80], *p = put_s(t, "Zone "); strncpy(p, zone_name(z), 16); p[16] = 0; toast(t); }
 		if (screen == S_HOME) home_draw();
 		return; }
