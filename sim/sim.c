@@ -16,6 +16,7 @@
 #include "../src/radio.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
+#include "../src/contacts.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
 #include "../src/nxdn.h"
@@ -196,6 +197,17 @@ int main(int argc, char **argv)
 				int z = chans_zones() ? 0 : chans_new_zone("Modes");
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = (uint8_t)m; c.wide = 1; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strcmp(t, "codec")) { extern int sim_codec; sim_codec = 1; continue; }	// tests: the voice codec installed (NXDN and DMR transmit)
+			if (!strcmp(t, "list")) {	// tests: the rows of the list shown, "a/b" (">" before the one picked), ";" between
+				int ui_list(int, char *, char *); char a[80], b[80]; int r;
+				for (int i = 0; (r = ui_list(i, a, b)) >= 0; i++) printf("%s%s%s%s;", r ? ">" : "", a, b[0] ? "/" : "", b);
+				printf("|"); continue;
+			}
+			if (!strncmp(t, "contact:", 8)) {	// tests: a contact "kind,number,name" (kind 1 DMR, 2 P25, 3 NXDN, 4 DMR private; _ for a space)
+				contact_t c; unsigned k = 0, n = 0; memset(&c, 0, sizeof c); sscanf(t + 8, "%u,%u,%12[^,]", &k, &n, c.name);
+				for (char *q = c.name; *q; q++) if (*q == '_') *q = ' ';
+				c.kind = (uint8_t)k; c.num = n; printf("%s", contacts_add(&c) == 1 ? "" : "contact not added|"); continue;
 			}
 			if (!strncmp(t, "zonech:", 7)) {	// tests: an FM channel "zone,name,Hz" in a zone of your own by that name (made if new), selected
 				char zn[17] = "", nm[16] = ""; unsigned hz = 0; sscanf(t + 7, "%16[^,],%15[^,],%u", zn, nm, &hz);

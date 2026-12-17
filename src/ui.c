@@ -6,6 +6,7 @@
 #include "track.h"
 #include "fmpre.h"
 #include "chans.h"
+#include "contacts.h"
 #include "gfx.h"
 #include "gps.h"
 #include "geo.h"
@@ -2361,6 +2362,14 @@ static void list_set(int n, int sel, row_fn f)
 	lst_top = lst_i >= LROWS ? lst_i - LROWS + 1 : 0;
 }
 
+#if defined(WASM) || !defined(__csky__)
+int ui_list(int i, char *a, char *b)	// tests: row i of the list shown (a, b), 1 if it is the one picked, -1 past the end
+{
+	if (i < 0 || i >= lst_n || !lst_row) return -1;
+	a[0] = b[0] = 0; lst_row(i, a, b);
+	return i == lst_i;
+}
+#endif
 static void app_leave(void);
 #include "extras.inc"
 #include "cwb.inc"
@@ -2961,6 +2970,7 @@ static void sat_work(void) {}
 
 // ---- contacts: your DMR ID, then the talkgroups (OK calls one on the VFO in DMR) ----
 static int id_edit;
+static int ct_ids;			// 1: Contacts shows the My IDs and privacy rows (contacts_ui.inc)
 static uint32_t id_val;
 // Contacts: your IDs first (DMR / P25 ID, NXDN ID, NXDN talk group, NXDN RAN), then the talk groups
 #define C_IDS 9
@@ -3016,8 +3026,9 @@ static void contacts_draw(void)
 		gfx_text_c(&f_small, SAFE_W / 2, 184, "Back: delete    OK: save", C_DIM, C_BG);
 		return;
 	}
-	list_draw("Contacts", "OK: call it on the VFO (DMR)");
+	list_draw(ct_ids ? "My IDs and privacy" : "Contacts", ct_ids ? "OK: change it" : "OK: call it");
 }
+#include "contacts_ui.inc"
 
 // 1.2.1: the standard DCS code in a 23-bit word the chip read off the air (0x69 / 0x6A), which can sit at any
 // rotation and either way up, as the stock firmware's code search takes it. An inverted code is also some other
@@ -3479,7 +3490,7 @@ static void open_app(int id)
 	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; }
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
-	if (id == A_CONTACTS) { id_edit = 0; list_set(NTGS + C_IDS, 0, contact_row); }
+	if (id == A_CONTACTS) ct_open();
 #ifndef WAVEX_NO_SAT
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
 #endif
@@ -3562,6 +3573,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
+	if (k == K_BACK && app_id == A_CONTACTS && ct_ids) { ct_back(); return; }
 #ifndef WAVEX_NO_SAT
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }
 #endif
@@ -3927,6 +3939,7 @@ static void app_key(int k)
 	case A_APRS: aprs_key(k); break;
 	case A_GPS: gps_key(k); break;
 	case A_CONTACTS:
+		if (!ct_ids) { ct_key(k); break; }
 		if (id_edit) {
 			uint32_t mx = id_max[id_edit - 1];
 			if (k >= K_0 && k <= K_9 && id_val * 10 + (uint32_t)(k - K_0) <= mx) id_val = id_val * 10 + (uint32_t)(k - K_0);
@@ -3943,34 +3956,21 @@ static void app_key(int k)
 					else saved.x[67] = (uint8_t)(id_val > 255 ? 255 : id_val);
 					ui_crypt_apply();
 				}
-				settings_dirty(); id_edit = 0; list_set(NTGS + C_IDS, w, contact_row);
+				settings_dirty(); id_edit = 0; list_set(C_IDS, w, contact_row);
 			}
 			contacts_draw();
 			return;
 		}
-		if (k == K_OK && lst_i == 5) { dmr_emergency = !dmr_emergency; toast(dmr_emergency ? "DMR calls go out as emergency" : "Emergency off"); list_set(NTGS + C_IDS, 5, contact_row); contacts_draw(); return; }
-		if (k == K_OK && lst_i == 6) { saved.x[64] = (uint8_t)((saved.x[64] + 1) % PRIV_N); ui_crypt_apply(); settings_dirty(); list_set(NTGS + C_IDS, 6, contact_row); contacts_draw(); return; }
+		if (k == K_OK && lst_i == 5) { dmr_emergency = !dmr_emergency; toast(dmr_emergency ? "DMR calls go out as emergency" : "Emergency off"); list_set(C_IDS, 5, contact_row); contacts_draw(); return; }
+		if (k == K_OK && lst_i == 6) { saved.x[64] = (uint8_t)((saved.x[64] + 1) % PRIV_N); ui_crypt_apply(); settings_dirty(); list_set(C_IDS, 6, contact_row); contacts_draw(); return; }
 		if (k == K_OK && lst_i == 8) {
 			if (!crypt_type()) { toast("Choose a privacy type first"); return; }
 			saved.x[100] = !saved.x[100]; ui_crypt_apply(); settings_dirty();
 			toast(crypt_tx_on() ? "Your DMR calls go out encrypted" : "Your DMR calls go out clear");
-			list_set(NTGS + C_IDS, 8, contact_row); contacts_draw(); return;
+			list_set(C_IDS, 8, contact_row); contacts_draw(); return;
 		}
 		if (k == K_OK && lst_i == 7 && !crypt_type()) { toast("Choose a privacy type first"); return; }
 		if (k == K_OK && lst_i < C_IDS) { id_edit = lst_i + 1; id_val = 0; contacts_draw(); return; }	// typed fresh
-		if (k == K_OK) {
-			uint32_t id = tgs[lst_i - C_IDS].id;
-			if (radio_chan_dmr()) { radio_chan_tg(id); screen = S_HOME; home_draw(); toast("Talk group on this channel\n(until you change channel)"); return; }	// (bug 29: the channel stays)
-			settings[SET_TG].v = TG_CUSTOM; memcpy(&saved.x[130], &id, 4);	// a talk group not in the short list: kept as Custom
-			for (int t = 0; t < 12; t++) if (tg_ids[t] == id) settings[SET_TG].v = (uint8_t)t;
-			settings[SET_MODE].v = 1;
-			saved.v[SET_TG] = settings[SET_TG].v; saved.v[SET_MODE] = 1; settings_dirty();
-			int was = 0;
-			if (!radio_is_vfo()) { was = vfo_clean(); radio_toggle_vfo(); }
-			radio_set_dmr(1, settings[SET_CC].v, settings[SET_TS].v + 1, id);
-			screen = S_HOME; home_draw(); vfo_clean_note(was);
-			return;
-		}
 		list_key(k);
 		break;
 	case A_SAT: sats_key(k); break;
