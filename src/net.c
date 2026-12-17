@@ -272,6 +272,7 @@ static void udp_out(const uint8_t *d, int k)	// to the computer, port 8074 (no U
 	uint8_t u[8]; put16(u, 8074); put16(u + 2, 8074); put16(u + 4, (uint32_t)(8 + k)); put16(u + 6, 0);
 	ip_send(17, u, 8, d, k);
 }
+#ifndef WAVEX_NO_SSTV
 #define SV_CH 24
 static uint16_t sv_px[2][SSTV_W]; static uint8_t sv_y0[2], sv_y1[2], sv_n, sv_x; static uint16_t sv_wait;
 void net_sstv_row(const uint16_t *px, int y0, int y1)
@@ -291,6 +292,7 @@ static void sv_send(void)
 	sv_x = (uint8_t)(sv_x + n);
 	if (sv_x >= SSTV_W) { sv_x = 0; if (--sv_n) { memcpy(sv_px[0], sv_px[1], sizeof sv_px[0]); sv_y0[0] = sv_y0[1]; sv_y1[0] = sv_y1[1]; } }
 }
+#endif
 
 // Listening on the computer: while /audio?on=1 is fresh (45 s; the computer asks again every 30 s) each 32 ms half
 // of FM receive audio with the squelch open goes out as IMA ADPCM, 4 bits a sample (256 samples: 128 bytes, 16 ms on
@@ -560,10 +562,12 @@ void net_byte(int c)
 void net_poll(uint32_t ms)
 {
 	clock_ms += ms;
+#ifndef WAVEX_NO_SSTV
 	if (sv_n) {						// an SSTV row going out
 		if (!ip_open) sv_n = sv_x = 0;
 		else if ((sv_wait = (uint16_t)(sv_wait + ms)) >= 20 && !port_line_busy()) { sv_wait = 0; sv_send(); }
 	}
+#endif
 	if (au_left) {						// listening on the computer: its status every second
 		au_left = au_left > ms ? (uint16_t)(au_left - ms) : 0;
 		if (ip_open && (au_tms = (uint16_t)(au_tms + ms)) >= 1000 && !port_line_busy()) { au_tms = 0; audio_status(); }

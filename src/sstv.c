@@ -23,6 +23,7 @@
 // COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 // OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "sstv.h"
+#ifndef WAVEX_NO_SSTV		// (left out of this build: the header has stand-ins)
 #include "mini.h"
 
 #define FS 8000
@@ -364,3 +365,4 @@ void sstv_samples(const int16_t *x, int n)
 {
 	for (int k = 0; k < n; k++) decode(freq_of(x[k]));
 }
+#endif

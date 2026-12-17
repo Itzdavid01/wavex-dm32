@@ -2,6 +2,7 @@
 // WaveX DM-32: FM satellites. Orbit data: AMSAT's current elements, 5 December 2026 (nasabare.txt). Elements age:
 // passes stay good to a minute or so for a few weeks; new ones come with each WaveX build (later: from the website).
 #include "sats.h"
+#ifndef WAVEX_NO_SAT		// (left out of this build: the header has stand-ins)
 #include "fmath.h"
 #include "flash.h"
 #include "mini.h"
@@ -140,3 +141,4 @@ uint32_t doppler(uint32_t hz, double rate_kms, int uplink)	// what to tune: down
 	double k = rate_kms / 299792.458;
 	return (uint32_t)((double)hz * (uplink ? 1 + k : 1 - k) + 0.5);
 }
+#endif
