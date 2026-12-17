@@ -494,6 +494,7 @@ static uint8_t roam_keep, roam_k_ts, roam_k_grp; static uint32_t roam_k_tg;
 // A talk group picked in Contacts or typed in the Call app while on a DMR channel is called on the channel itself,
 // until another channel or the VFO is chosen (it took the radio to the VFO before: GitHub bug 29, OE1PNN)
 static uint32_t ch_over_tg;
+static uint16_t nx_over_tg;	// a NXDN group chosen in Contacts, sent in place of the radio's until another channel or the VFO is chosen
 static uint8_t ch_over_grp = 1, vfo_grp = 1;	// 1.6: the call type with it, and the DMR VFO's (GitHub bug 44: a private call)
 // 1.6 (GitHub bug 44, OE1PNN): an ID called privately (the Call app's P2), a standard DMR private call on the channel
 // or DMR VFO in use, so another make hears it (the Call app's OK is WaveX's own ringing call on the call channel)
@@ -503,6 +504,8 @@ void radio_chan_call(uint32_t id, int group)
 	view();
 }
 void radio_chan_tg(uint32_t tg) { radio_chan_call(tg, 1); }
+void radio_nxdn_temp(uint16_t tg) { nx_over_tg = tg; changed = 1; }
+uint16_t radio_nxdn_tx_tg(void) { return nx_over_tg ? nx_over_tg : saved.nxdn_tg ? saved.nxdn_tg : 1; }
 int radio_chan_dmr(void) { return !vfo && zone_chan(zone, idx)->digital == 1; }
 int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->digital == 1; }
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
@@ -515,7 +518,7 @@ static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_g
 // receiver (sb: its channel, or the VFO on its frequency and mode with this side's VFO settings, as * gives it), so
 // B's own decoder, tone and squelch work; side A waits in sa and comes back after ----
 typedef struct {
-	uint32_t hz, tg, otg; int32_t offset;
+	uint32_t hz, tg, otg; int32_t offset; uint16_t onx;
 	uint16_t idx, tone, rtone;
 	int16_t dmr, cc, ts;
 	uint8_t vfo, zone, wide, ssb, am, rpt, power, sq;
@@ -526,13 +529,13 @@ static void side_get(side_t *s)
 {
 	s->vfo = (uint8_t)vfo; s->zone = (uint8_t)zone; s->idx = (uint16_t)idx; s->hz = vfo_hz; s->wide = vfo_wide; s->tone = vfo_tone;
 	s->rtone = vfo_rtone; s->offset = vfo_offset; s->dmr = (int16_t)vfo_dmr; s->cc = (int16_t)vfo_cc; s->ts = (int16_t)vfo_ts; s->tg = vfo_tg;
-	s->ssb = (uint8_t)vfo_ssb; s->am = (uint8_t)vfo_am; s->rpt = (uint8_t)rpt_mode; s->power = (uint8_t)power; s->sq = rv.sq; s->otg = ch_over_tg;
+	s->ssb = (uint8_t)vfo_ssb; s->am = (uint8_t)vfo_am; s->rpt = (uint8_t)rpt_mode; s->power = (uint8_t)power; s->sq = rv.sq; s->otg = ch_over_tg; s->onx = nx_over_tg;
 }
 static void side_put(const side_t *s)
 {
 	vfo = s->vfo; zone = s->zone; idx = s->idx; vfo_hz = s->hz; vfo_wide = s->wide; vfo_tone = s->tone;
 	vfo_rtone = s->rtone; vfo_offset = s->offset; vfo_dmr = s->dmr; vfo_cc = s->cc; vfo_ts = s->ts; vfo_tg = s->tg;
-	vfo_ssb = s->ssb; vfo_am = s->am; rpt_mode = s->rpt; power = s->power; rv.sq = s->sq; ch_over_tg = s->otg; roam_keep = 0;
+	vfo_ssb = s->ssb; vfo_am = s->am; rpt_mode = s->rpt; power = s->power; rv.sq = s->sq; ch_over_tg = s->otg; nx_over_tg = s->onx; roam_keep = 0;
 }
 // the other side (ui.c, as * would bring it): a channel, or the VFO on a frequency in a mode (Settings > Mode's value)
 void radio_set_b_side(int v, int z, int i, uint32_t hz, int mode)
@@ -542,7 +545,7 @@ void radio_set_b_side(int v, int z, int i, uint32_t hz, int mode)
 static void sb_make(void)	// B's state: this side's, with B's channel (or VFO frequency and mode)
 {
 	side_get(&sb);
-	sb.vfo = b_vfo; sb.zone = b_zone; sb.idx = b_idx; sb.rpt = 0; sb.otg = 0;
+	sb.vfo = b_vfo; sb.zone = b_zone; sb.idx = b_idx; sb.rpt = 0; sb.otg = 0; sb.onx = 0;
 	if (!sb.vfo && (sb.zone >= zone_count() || sb.idx >= zone_len(sb.zone))) { sb.zone = 0; sb.idx = 0; }	// (a zone or channel that has gone)
 	if (b_vfo) { sb.hz = b_hz; sb.ssb = b_mode == 9; sb.am = b_mode == 10; sb.dmr = (int16_t)(b_mode >= 9 ? 0 : b_mode); }
 }
@@ -988,13 +991,13 @@ void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 void radio_select(int z, int i)
 {
 	if (z < 0 || z >= zone_count() || !zone_len(z)) return;
-	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; p25_temp_end();
+	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end();
 	tune(); remember();
 }
 void radio_vfo(uint32_t hz)
 {
 	if (hz < 16000000 || hz > rf_rx_max()) return;
-	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; p25_temp_end();
+	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end();
 	tune(); remember();
 }
 // An app that takes the radio to its own frequency and back by itself: the temporary P25 values wait meanwhile
@@ -1003,7 +1006,7 @@ void radio_back(int z, int i) { p25_temp_t t = p25_temp; radio_select(z, i); p25
 void radio_toggle_vfo(void)
 {
 	if (!vfo) vfo_hz = zone_chan(zone, idx)->rx;
-	vfo = !vfo; roam_keep = 0; ch_over_tg = 0; p25_temp_end();
+	vfo = !vfo; roam_keep = 0; ch_over_tg = 0; nx_over_tg = 0; p25_temp_end();
 	tune(); remember();
 }
 void radio_step(int dir)
@@ -1255,7 +1258,7 @@ int radio_ptt(int down)
 	if (digital_now() == 2 || digital_now() == 4) {	// NXDN: AMBE+2 voice, the physical layer
 		if (!codec_ready()) { why = "No voice codec installed"; return 0; }
 		voice_stop();
-		nxdntx_cfg_t c = { saved.nxdn_id ? saved.nxdn_id : 1, gw_once && gw_tg ? (uint16_t)gw_tg : saved.nxdn_tg ? saved.nxdn_tg : 1, 1,
+		nxdntx_cfg_t c = { saved.nxdn_id ? saved.nxdn_id : 1, gw_once && gw_tg ? (uint16_t)gw_tg : radio_nxdn_tx_tg(), 1,
 				   saved.nxdn_ran ? saved.nxdn_ran : 1, (uint8_t)(digital_now() == 4) };
 		gw_once = 0;
 		nxdntx_start(&c);

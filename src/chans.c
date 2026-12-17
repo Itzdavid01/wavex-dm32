@@ -453,6 +453,7 @@ static void tgn_open(void)
 	tgn_n = rd16(h + 4) <= CH_TGN_MAX ? rd16(h + 4) : 0;
 }
 int chans_tg_names(void) { if (tgn_n < 0) tgn_open(); return tgn_n; }
+void chans_tg_forget(void) { tgn_n = -1; }		// contacts.c changed the list
 const char *chans_tg_name(int kind, uint32_t number)
 {
 	if (tgn_n < 0) tgn_open();

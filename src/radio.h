@@ -132,6 +132,8 @@ int radio_on_b(void);			// dual watch has side B on the receiver now
 void radio_b_back(void);		// a key pressed: side A on the receiver again
 void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in use (0: the channel's own)
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
+void radio_nxdn_temp(uint16_t tg);	// a NXDN group sent in place of the radio's until another channel or the VFO is chosen (0: none)
+uint16_t radio_nxdn_tx_tg(void);	// the NXDN group transmit sends now
 int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR
 int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
 
