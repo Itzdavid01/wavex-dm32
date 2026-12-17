@@ -70,7 +70,7 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 
 While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and on FM <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&#42;</kbd> and <kbd>&#35;</kbd> send DTMF tones.
 
-**Settings \> Keys** can change what a press of SK1 and SK2 does, and give SK1, SK2, P1 and P2 a job when held (0.7 s): FM radio, Flashlight, Monitor, Scan, Call app, S-meter, VFO / channel, Next zone, TX power, Key lock, Dual watch, Text app, GPS, Weather or Find channel. P1 and P2 holds work on the home screen only.
+**Settings \> Keys** can change what a press of SK1 and SK2 does, and give SK1, SK2, P1 and P2 a job when held (0.7 s): FM radio, Flashlight, Monitor, Scan, Call app, S-meter, VFO / channel, Next zone, Prev zone, TX power, Key lock, Dual watch, Text app, GPS, Weather or Find channel. P1 and P2 holds work on the home screen only.
 
 <a id="home"></a>
 
