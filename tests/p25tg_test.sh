@@ -181,7 +181,7 @@ check "  a gateway command has its own: it goes out" "$(run "$BIG $GW down ok p2
 # ---- DMR channels have a temporary talk group too (91 from Contacts here), and keep it longer, as before: also after
 # Up / Down and SK1. Neither kind is sent on the other's channels. The zone: D1 (TG 500), P1 (P25, TG 100), D2 (TG 600) ----
 dmr() { SIM_CODEC=1 CH="dmrch:D1,438000000,500 p25ch:P1,446000000,100,054 dmrch:D2,438100000,600" run "$1" | sed 's/||*/|/g; s/^|//'; }
-C91="open:203 down ok t:100"; DTX="PTT t:300 gwtx PTTUP t:2500"; PTX="PTT t:300 p25tx PTTUP t:2500"	# (C91: Contacts, below My IDs and privacy: 91, the first built-in group)
+C91="open:203 down down ok t:100"; DTX="PTT t:300 gwtx PTTUP t:2500"; PTX="PTT t:300 p25tx PTTUP t:2500"	# (C91: Contacts, below My IDs and privacy and Contact lists: 91, the first built-in group)
 check "DMR: from Contacts, sent, until another channel is chosen or the VFO" "$(dmr "sel:0,0 $C91 $DTX sel:0,0 $DTX") $(dmr "sel:0,0 $C91 vfo:438000000 sel:0,0 $DTX")" "91|500| 500|"
 check "  past a P25 channel to the next DMR one: kept, not sent on P25" "$(dmr "sel:0,0 $C91 up $PTX up $DTX tg")" "100 054|91|91/1|"
 check "  OK with nothing typed on that P25 channel doesn't end it" "$(dmr "sel:0,0 $C91 up $APP * ok $HOME up $DTX")" "91|"
