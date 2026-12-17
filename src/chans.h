@@ -15,7 +15,7 @@
 //   1.1.3: flags bits 2-3 receive AM (1) / SSB (2) on an FM channel; byte 29 squelch (0 the radio's setting, 1-10 = SQ 0-9);
 //   1.3: flags bit 6: left out of scans.
 //   P25 channels: bytes 35-36 the NAC to transmit (u16, 0x001-0xFFF; 0 or FFFF = the radio's own NAC, as an old record has).
-//             byte 34 receive talk group list (0 none: every group plays; 1-16). Sector 0 from 0xC20: the 16 lists, 56 bytes
+//             byte 34 receive talk group list (0 none: every group plays; 1-16). Byte 37: the contact list (contacts.h, 1-32). Sector 0 from 0xC20: the 16 lists, 56 bytes
 //             each: name (8, zero padded), 12 talk groups (u32; 0 or FFFFFFFF unused)
 #pragma once
 #include <stdint.h>
@@ -54,6 +54,7 @@ int chans_zone_set_flags(int z, int flags);
 int chans_rxg(int n, char name[9], uint32_t *tg);	// 1.1.3: receive talk group list n (1..CH_RXG): its groups (tg may be 0), name
 // 1.3: your own talk group names, in the unused end of the channel area (sectors 46-47): "WXTN", count (u16),
 // record size (u16, 16), 8 spare; then records sorted by key: key (u32) = kind << 24 | number, name (12, zero padded)
+#define CH_LISTS_AT (43u * 4096u)	// contact lists (contacts.h): sectors 43-45, after the last record's sector (42)
 #define CH_TGN_AT (46u * 4096u)
 #define CH_TGN_MAX 511
 enum { TGN_DMR = 1, TGN_P25 = 2, TGN_NXDN = 3 };

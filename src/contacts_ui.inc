@@ -19,7 +19,7 @@ static void ct_row(int i, char *a, char *b)
 	if (t >= 0) { put_s(a, tgs[t].name); ct_kind_num(b, CT_DMR, tgs[t].id); }
 }
 static int ct_del_row = -1;		// * once on this row: * again within 3 s deletes it
-static void ct_open(void) { ct_ids = 0; id_edit = 0; ce_step = 0; ct_del_row = -1; list_set(ct_rows(), 0, ct_row); }
+static void ct_open(void) { ct_ids = 0; id_edit = 0; ce_step = 0; cy_pick = 0; ct_del_row = -1; list_set(ct_rows(), 0, ct_row); }
 static void ct_to_ids(void) { ct_ids = 1; id_edit = 0; list_set(C_IDS, 0, contact_row); contacts_draw(); }
 static void ct_back(void) { ct_ids = 0; list_set(ct_rows(), 0, ct_row); contacts_draw(); }
 static void ct_dmr(uint32_t id, int group)	// a DMR group or a private call to id, on the DMR channel in use, else on the DMR VFO
@@ -42,20 +42,20 @@ static void ct_dmr(uint32_t id, int group)	// a DMR group or a private call to i
 	screen = S_HOME; home_draw(); vfo_clean_note(was);
 	if (!group) toast("Private call on the DMR VFO\nPTT to talk");
 }
+static void cy_note(const contact_t *c);
 static void ct_call(const contact_t *c)
 {
 	int d = radio_digital();
-	if (c->kind == CT_DMR || c->kind == CT_PRIV) { ct_dmr(c->num, c->kind == CT_DMR); return; }
+	if (c->kind == CT_DMR || c->kind == CT_PRIV) { ct_dmr(c->num, c->kind == CT_DMR); cy_note(c); return; }
 	if (c->kind == CT_P25) {
 		if (d != 3) { toast("Go to a P25 channel first"); return; }
-		int temp = radio_p25_set_tg((uint16_t)c->num);
-		if (!temp) p25_save_tx();
-		screen = S_HOME; home_draw(); toast(temp ? "Talk group on this channel\n(until you change channel)" : "Talk group set");
+		radio_p25_temp_tg((uint16_t)c->num); cy_note(c);
+		screen = S_HOME; home_draw(); toast("Talk group on this channel\n(until you change channel)");
 		return;
 	}
 	if (c->kind == CT_NXDN) {
 		if (d != 2 && d != 4) { toast("Go to a NXDN channel first"); return; }
-		radio_nxdn_temp((uint16_t)c->num);
+		radio_nxdn_temp((uint16_t)c->num); cy_note(c);
 		screen = S_HOME; home_draw(); toast("Talk group on this channel\n(until you change channel)");
 	}
 }
@@ -207,9 +207,11 @@ static void ct_add_from(int kind, uint32_t num)	// "Add as contact" from elsewhe
 	memset(&ce, 0, sizeof ce); ce.kind = (uint8_t)kind; ce.num = num; ce_was_kind = 0; ce_was_num = 0;
 	ce_name_for(1); ce_go(4);
 }
+static void cy_pick_key(int k);
 static void ct_key(int k)
 {
 	if (ce_step) { ce_key(k); return; }
+	if (cy_pick) { cy_pick_key(k); return; }
 	contact_t c;
 	if (k != K_STAR) ct_del_row = -1;
 	if (k == K_STAR) { ct_delete(); return; }
@@ -223,4 +225,82 @@ static void ct_key(int k)
 		return;
 	}
 	if (list_key(k)) list_hint(ct_hint());
+}
+
+// ---- 1: the cycle: Next contact / Previous contact / Pick contact (Settings > Keys). On a channel with a contact list,
+// its contacts of the channel's mode in the list's order, then the channel's own group; without one (and on the VFO)
+// every contact of that mode A-Z. A DMR channel takes DMR groups and private contacts. The one chosen lasts until
+// another channel is chosen, as one chosen in the app does ----
+static int cy_pos;			// its place in the cycle (0: the channel's own)
+static uint32_t cy_sel, cy_key;		// radio_sel_count() and the contact's key when it was chosen
+static int cy_kind_ok(int kind, int d) { return d == 1 ? kind == CT_DMR || kind == CT_PRIV : d == 3 ? kind == CT_P25 : (d == 2 || d == 4) && kind == CT_NXDN; }
+static int cy_get(int i, contact_t *c)	// the i-th contact of the cycle (from 1); the count if i is 0 (c may be 0 then)
+{
+	int d = radio_digital(), l = radio_chan_clist(), n = 0; clist_t L; contact_t t;
+	if (l && clist_get(l, &L)) {
+		for (int m = 0; m < L.n; m++) {
+			uint32_t k = clist_key(l, m); int at = contacts_find((int)(k >> 24), k & 0xFFFFFF);
+			if (at < 0 || !contacts_at(at, &t) || !cy_kind_ok(t.kind, d)) continue;
+			if (++n == i) { *c = t; return n; }
+		}
+		return i ? 0 : n;
+	}
+	for (int a = 0; contacts_at(a, &t); a++) if (cy_kind_ok(t.kind, d) && ++n == i) { *c = t; return n; }
+	return i ? 0 : n;
+}
+static uint32_t cy_now(int d)		// the group or ID transmit sends now in mode d
+{
+	return d == 1 ? rv.tg : d == 3 ? radio_p25_tx_tg() : radio_nxdn_tx_tg();
+}
+static int cy_on(void)			// a contact from the cycle (or the app) is still the one in use: its place
+{
+	int d = radio_digital();
+	return cy_pos && cy_sel == radio_sel_count() && cy_kind_ok((int)(cy_key >> 24), d) && cy_now(d) == (cy_key & 0xFFFFFF) ? cy_pos : 0;
+}
+static void cy_use(const contact_t *c)	// c in place of the channel's own (0: back to it), in the mode in use
+{
+	int d = radio_digital();
+	if (d == 1) {
+		if (radio_is_vfo()) radio_chan_call(c ? c->num : TG_OF(settings[SET_TG].v), c ? c->kind == CT_DMR : 1);
+		else radio_chan_call(c ? c->num : 0, c ? c->kind == CT_DMR : 1);
+	} else if (d == 3) radio_p25_temp_tg(c ? (uint16_t)c->num : 0);
+	else radio_nxdn_temp(c ? (uint16_t)c->num : 0);
+}
+static void cy_note(const contact_t *c)	// c chosen (in the app too): its place in this channel's cycle, if it has one
+{
+	contact_t t; int n = cy_get(0, 0);
+	cy_pos = 0;
+	for (int i = 1; i <= n; i++) if (cy_get(i, &t) && t.kind == c->kind && t.num == c->num) { cy_pos = i; cy_key = contact_key(c->kind, c->num); cy_sel = radio_sel_count(); }
+}
+static void cy_step(int dir)		// Next contact (1) / Previous contact (-1)
+{
+	int d = radio_digital(), n;
+	if (d != 1 && d != 2 && d != 3 && d != 4) { toast("Contacts: on DMR, P25 or NXDN"); return; }
+	if (!(n = cy_get(0, 0))) { toast(radio_chan_clist() ? "No contacts of this mode\nin the channel's list" : "No contacts of this mode"); return; }
+	int p = (cy_on() + (dir > 0 ? 1 : n)) % (n + 1);
+	contact_t c;
+	if (p && cy_get(p, &c)) { cy_use(&c); cy_pos = p; cy_key = contact_key(c.kind, c.num); cy_sel = radio_sel_count(); }
+	else { cy_use(0); cy_pos = 0; }
+	if (screen == S_HOME) home_draw();
+}
+static void cy_pick_row(int i, char *a, char *b)
+{
+	contact_t c;
+	if (i == 0) { put_s(a, "The channel's own"); return; }
+	if (cy_get(i, &c)) { put_s(a, c.name); ct_kind_num(b, c.kind, c.num); }
+}
+static void cy_pick_open(void)		// Pick contact
+{
+	int d = radio_digital();
+	if (d != 1 && d != 2 && d != 3 && d != 4) { toast("Contacts: on DMR, P25 or NXDN"); return; }
+	open_app(A_CONTACTS); cy_pick = 1;
+	list_set(1 + cy_get(0, 0), cy_on(), cy_pick_row); contacts_draw();
+}
+static void cy_pick_key(int k)
+{
+	contact_t c;
+	if (k != K_OK) { list_key(k); return; }
+	if (lst_i && cy_get(lst_i, &c)) { cy_use(&c); cy_pos = lst_i; cy_key = contact_key(c.kind, c.num); cy_sel = radio_sel_count(); }
+	else { cy_use(0); cy_pos = 0; }
+	cy_pick = 0; screen = S_HOME; home_draw();
 }
