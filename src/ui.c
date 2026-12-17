@@ -1212,11 +1212,21 @@ static const app_t dock[] = {
 	{ "SETUP", IC_SETTINGS, C_GRAY, A_NONE },
 };
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
+// Features left out of a build, to make room (make EXTRA=-DWAVEX_NO_GAMES, after a make clean). Their code is not in the
+// image. Their apps keep their place in apps[] and their A_ number, so the hide mask below means the same in every build;
+// they are not on the app screen, and open_app says so when something else opens one
+static int app_out(int id)
+{
+#ifdef WAVEX_NO_GAMES
+	if (id == A_GAME) return 1;
+#endif
+	return 0;
+}
 // The website's builder can leave apps off the app screen: it finds "WXAPPS" in the image and sets the mask after it
 // (bit i hides apps[i]). Hidden apps still work from their keys; they are only left off the grid.
 static const volatile struct { char magic[8]; uint32_t hide; } appmask = { "WXAPPS", 0 };
 static uint8_t vis[NAPPS]; static int nvis = -1;
-static void vis_init(void) { nvis = 0; for (int i = 0; i < NAPPS; i++) if (!(appmask.hide >> i & 1)) vis[nvis++] = (uint8_t)i; if (!nvis) { for (int i = 0; i < NAPPS; i++) vis[i] = (uint8_t)i; nvis = NAPPS; } }
+static void vis_init(void) { nvis = 0; for (int i = 0; i < NAPPS; i++) if (!(appmask.hide >> i & 1) && !app_out(apps[i].id)) vis[nvis++] = (uint8_t)i; if (!nvis) { for (int i = 0; i < NAPPS; i++) if (!app_out(apps[i].id)) vis[nvis++] = (uint8_t)i; } }
 #define NV (nvis < 0 ? (vis_init(), nvis) : nvis)
 #define APP(i) apps[vis[i]]
 #define PAGE 9
@@ -1270,6 +1280,8 @@ static void call_open(void);
 
 // The web demo's "try this" buttons: open an app by its place in the list (dock: NAPPS + 0..3), -1 home
 #if defined(WASM) || !defined(__csky__)	// (the website, and the PC simulator's tests)
+const char *ui_app_shown(int i) { return i < NV ? APP(i).name : 0; }	// tests: the app screen's names, in order
+int ui_app_open(void) { return screen == S_HOME ? -1 : screen == S_APP ? app_id : -2; }	// tests: the app open, by its number
 void ui_notes(int *t, int *c) { *t = unread_txt; *c = missed_calls; }	// 1.6: tests: the TXT and CALL counts on the top bar
 void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings row, applied as on the radio
 {
@@ -1685,7 +1697,16 @@ static void hunt_tick(void)		// a sweep finished: the next window, then the fine
 }
 
 #include "boot.h"
+#ifndef WAVEX_NO_GAMES
 #include "games.inc"
+#else
+enum { GM_MENU = -1, gm_cur = GM_MENU };
+static void games_open(void) {}
+static void games_draw(void) {}
+static void games_key(int k) {}
+static int games_back(void) { return 0; }
+static void games_tick(uint32_t ms) {}
+#endif
 
 // ---- Text: DMR texts in DMR, WaveX texts (UV-32 / AR-5RM) otherwise; multi-tap typing ----
 static char tx_comp[51]; static int tx_clen, tx_tapkey = -1, tx_tapi; static uint32_t tx_tap_ms;
@@ -3389,6 +3410,7 @@ static void app_draw(void)
 
 static void open_app(int id)
 {
+	if (app_out(id)) { toast("Not in this firmware"); return; }
 	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
 	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
