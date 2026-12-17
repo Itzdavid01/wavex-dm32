@@ -7,6 +7,7 @@
 // image in memory: every MCU is decoded (Huffman, dequantisation, integer IDCT, YCbCr to RGB565) and handed to the
 // caller, which draws it; the packets themselves are kept in flash by the app (ssdv.inc)
 #include "ssdv.h"
+#ifndef WAVEX_NO_SSTV		// (left out of this build: the header has stand-ins)
 #include "rs8.h"
 #include "mini.h"
 
@@ -338,3 +339,4 @@ int ssdv_dec_packet(const uint8_t pkt[SSDV_PKT], ssdv_px_fn out)
 	drawn = d.mcu_id - before;
 	return drawn;
 }
+#endif

@@ -7,6 +7,7 @@
 #pragma once
 #include <stdint.h>
 typedef struct { uint32_t frames, voice, lsf_ok, lich_ok, bad; uint8_t active, can; char src[10], dst[10]; uint16_t fn; } m17_state_t;
+#ifndef WAVEX_NO_M17
 extern m17_state_t m17;
 // the codec layer (FEC independent)
 int m17_call_encode(const char *call, uint8_t out[6]);	// base-40; "@ALL" or "" = broadcast
@@ -29,3 +30,14 @@ void m17tx_poll(void);
 void m17tx_stop(void);
 int m17tx_chunk(uint8_t out[36]);
 int m17_codec_ms(void);			// the last Codec 2 frame's time (ms x 10), for Radio check
+#else				// a build without M17: nothing heard; a channel saved as M17 stays M17, and PTT refuses (radio.c)
+static const m17_state_t m17;
+static inline void m17_start(void) {}
+static inline void m17_samples(const int16_t *x, int n) {}
+static inline void m17_poll(void) {}
+static inline void m17tx_start(const char *src, const char *dst, uint8_t can) {}
+static inline void m17tx_pcm(const int16_t *x, int n) {}
+static inline void m17tx_poll(void) {}
+static inline void m17tx_stop(void) {}
+static inline int m17tx_chunk(uint8_t out[36]) { return 0; }
+#endif
