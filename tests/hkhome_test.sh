@@ -43,4 +43,16 @@ same   "  then the screen is as it was" tb "$MSG" t3
 HINT="12 232 294 310"
 blank() { if [ "$(crop $out.$2 $3 | python3 -I -c 'import sys; d=sys.stdin.buffer.read(); print(len(set(d[i:i+2] for i in range(0,len(d),2))))')" = 1 ]; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails+1)); fi; }
 blank  "no standing hint line at the bottom" fm "$HINT"
+# typing on the tile screen shows what is typed (it used to stay on the old frequency, with no hint), and BACK to nothing puts it back
+run "t:100 vfo:145500000 t:300 1 4 6 t:100" typing
+run "t:100 vfo:145500000 t:300 1 4 6 back back back t:100" erased
+differ "typing a frequency shows the digits" typing "$PANEL" fm
+differ "  and how to finish it" typing "$HINT" fm
+same   "  BACK to nothing: the frequency again" erased "$PANEL" fm
+same   "  and no hint line" erased "$HINT" fm
+Z12=$(i=1; while [ $i -le 12 ]; do printf 'zonech:Twelve,C%d,%d ' $i $((146500000 + i * 10000)); i=$((i+1)); done)
+run "t:100 $Z12 sel:3,0 t:300" ch
+run "t:100 $Z12 sel:3,0 t:300 1 t:100" chtyping
+differ "typing a channel number shows it" chtyping "$PANEL" ch
+differ "  and how to finish it" chtyping "$HINT" ch
 [ $fails = 0 ] && echo "hkhome_test: all ok" || { echo "hkhome_test: $fails failed"; exit 1; }
