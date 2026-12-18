@@ -39,4 +39,8 @@ MSG="30 200 276 306"
 differ "a message shows on the tile screen" tb "$MSG" t1
 same   "  and stays (1 s)" t1 "$MSG" t2
 same   "  then the screen is as it was" tb "$MSG" t3
+# no standing hint line ("OK menu  0-9 frequency  P1 P2 zone"): what P1 and P2 do is the radio's own setting
+HINT="12 232 294 310"
+blank() { if [ "$(crop $out.$2 $3 | python3 -I -c 'import sys; d=sys.stdin.buffer.read(); print(len(set(d[i:i+2] for i in range(0,len(d),2))))')" = 1 ]; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails+1)); fi; }
+blank  "no standing hint line at the bottom" fm "$HINT"
 [ $fails = 0 ] && echo "hkhome_test: all ok" || { echo "hkhome_test: $fails failed"; exit 1; }
