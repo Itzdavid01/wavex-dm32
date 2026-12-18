@@ -1,6 +1,6 @@
 // THROWAWAY MOCK (simulator only): a home screen in the style of HK6B's RadioFoundry-DM32 screen set: band row (zone, position,
 // mode chip), a panel (channel badge, name, seven-segment frequency, talk line), a state pill with a signal meter, per-mode tiles
-// (FM, DMR, NXDN, P25, AM) and, during a call, a call card in their place, and a hint line. Drawn whole each time (no
+// (FM, DMR, NXDN, P25, AM) and, during a call, a call card in their place, and a hint line while a frequency is typed. Drawn whole each time (no
 // in-place painting: a mock). Switched on with the sim's "hk:1". Not part of any build: included by ui.c only under WAVEX_HK_MOCK.
 #define HK_PANEL RGB(16, 26, 38)
 #define HK_LINE  RGB(44, 80, 110)
@@ -176,5 +176,5 @@ static void hk_draw(void)
 		hk_fit(t, &f_small, SAFE_W - 4 - 12);
 		hk_tile(2, 270, SAFE_W - 4, th, oth_b ? "SIDE B" : "SIDE A", t, rv.dual == 2 ? C_ORANGE : HK_CYAN);
 	} else
-	gfx_text_c(&f_tiny, SAFE_W / 2, 292, entry[0] ? "OK: tune   *: channel   BACK: erase" : "OK menu   0-9 frequency   P1 P2 zone", C_DIM, C_BG);
+	if (entry[0]) gfx_text_c(&f_tiny, SAFE_W / 2, 292, "OK: tune   *: channel   BACK: erase", C_DIM, C_BG);	// only while a frequency is typed: no standing hint line, since what P1 and P2 do is the radio's own setting
 }
