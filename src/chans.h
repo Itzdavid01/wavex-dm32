@@ -47,6 +47,7 @@
 #define CH_RXG_AT 0xC20u
 
 void chans_load(void);
+void chans_refresh(void);		// the zone table read again if it is not what the flash holds (a read that failed once)
 void chans_decode(const uint8_t *r, chan_t *c);	// a 40-byte record (as above) into a channel (the repeater list uses it too)				// read the zone list again (after the website wrote it)
 int chans_zones(void);
 const char *chans_zone_name(int z);

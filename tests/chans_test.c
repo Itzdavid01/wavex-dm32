@@ -6,7 +6,8 @@
 #include "../src/flash.h"
 static unsigned char fl[0x30000];
 uint8_t port_sect[4096];
-int flash_read(uint32_t a, void *b, uint32_t n) { if (a < FLASH_CH || a + n > FLASH_CH_END) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
+int fail_reads;		// tests: this many reads fail (return 0) before they work again
+int flash_read(uint32_t a, void *b, uint32_t n) { if (fail_reads > 0) { fail_reads--; return 0; } if (a < FLASH_CH || a + n > FLASH_CH_END) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
 int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || a + n > FLASH_CH_END || (a & 4095)) { printf("bad save %x\n", a); exit(1); } memcpy(fl + a - FLASH_CH, b, n); return 1; }
 #define MZ 6
 static int model[MZ][3000], mn[MZ], nwhere; static unsigned id;
@@ -194,6 +195,24 @@ int main(void) {
 		fl[16 + 24 * (z3 - 1) + 20] = 0xFF; chans_load();
 		if (chans_zone_flags(z3 - 1) != 0) { printf("flags: FF read as set\n"); return 1; }
 		printf("ok: zone flags stay with their zones (reload, rename, channels in and out, a zone deleted before them)\n");
+	}
+	{	// test build: a read of the flash that fails is tried again; a zone table read wrong once is read right by chans_refresh
+		int z = chans_new_zone("Flaky"); chan_t c; memset(&c, 0, sizeof c); strcpy(c.name, "F1"); c.cc = 1; c.ts = 1;
+		for (int i = 0; i < 5; i++) { c.rx = c.tx = 146500000u + 10000u * (unsigned)i; if (!chans_add(z, i, &c)) { printf("flaky: add %d failed\n", i); return 1; } }
+		chans_load();
+		if (chans_zone_len(z) != 5) { printf("flaky: zone has %d want 5\n", chans_zone_len(z)); return 1; }
+		fail_reads = 2;
+		if (chans_get(z, 3)->rx != 146530000u) { printf("flaky: a channel read that failed twice came back %u\n", chans_get(z, 3)->rx); return 1; }
+		fail_reads = 0;
+		fail_reads = 2; chans_load(); fail_reads = 0;
+		if (chans_zone_len(z) != 5) { printf("flaky: a zone table read that failed twice shows %d channels want 5\n", chans_zone_len(z)); return 1; }
+		fail_reads = 1000; chans_load(); fail_reads = 0;			// a table that could not be read at all: empty zones
+		if (chans_zone_len(z) != 0) { printf("flaky: unreadable table should show 0, shows %d\n", chans_zone_len(z)); return 1; }
+		chans_refresh();
+		if (chans_zone_len(z) != 5 || chans_get(z, 4)->rx != 146540000u) { printf("flaky: chans_refresh left %d channels want 5\n", chans_zone_len(z)); return 1; }
+		fail_reads = 1000; chans_refresh(); fail_reads = 0;			// a flash that can't be read now: what there is stays
+		if (chans_zone_len(z) != 5) { printf("flaky: chans_refresh with the flash unreadable left %d channels want 5\n", chans_zone_len(z)); return 1; }
+		printf("ok: a flash read that fails is tried again; chans_refresh puts back a zone table read wrong, and leaves a good one alone when the flash cannot be read\n");
 	}
 	return 0;
 }

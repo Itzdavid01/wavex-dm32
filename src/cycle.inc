@@ -55,7 +55,7 @@ static void cy_say(int p, int n, const cy_t *e)	// "2/5 LOCAL\nTG 9", or the cha
 {
 	char t[64], *q = t;
 	if (p) { q = put_u(q, (uint32_t)p, 1, ' '); *q++ = '/'; q = put_u(q, (uint32_t)n, 1, ' '); *q++ = ' '; q = put_s(q, e->name[0] ? e->name : "Contact"); }
-	else q = put_s(q, radio_is_vfo() ? "The VFO's own" : "The channel's own");
+	else q = put_s(q, n == 0 && e ? "Typed" : radio_is_vfo() ? "The VFO's own" : "The channel's own");	// (n 0: a number typed in Pick contact)
 	q = put_s(q, "\n"); q = put_s(q, radio_dst_group() ? "TG " : "ID "); put_u(q, radio_quick_tg(), 1, ' ');
 	toast(t);
 }
@@ -82,16 +82,38 @@ static void cy_pick_row(int i, char *a, char *b)	// 0: the channel's own, then t
 	put_s(a, e.name[0] ? e.name : e.grp ? "Talk group" : "Private");
 	put_u(put_s(b, e.grp ? "TG " : "ID "), e.num, 1, ' ');
 }
-static void cy_pick_draw(void) { list_draw("Pick contact", "OK: talk to it   Back: leave"); }
+// test build: Pick contact also takes a number typed on the digit keys, used until another channel like one from the list:
+// 0-9 type, Back deletes a digit, * makes a DMR group a private call (and back), OK uses it, Up / Down go back to the list
+static char cy_typ[9]; static uint8_t cy_typ_priv;
+static const char *cy_pick_hint(void)
+{
+	static char t[48];
+	if (!cy_typ[0]) return "OK: talk to it   0-9: a number";
+	char *p = put_s(t, cy_typ_priv ? "ID " : "TG "); p = put_s(p, cy_typ); p = put_s(p, "_  OK: use it");
+	if (radio_digital() == 1) put_s(p, cy_typ_priv ? "  *: group" : "  *: private");
+	return t;
+}
+static void cy_pick_draw(void) { list_draw("Pick contact", cy_pick_hint()); }
 static void cy_pick_open(void)
 {
 	if (!cy_ready()) return;
-	open_app(A_PICKCT);
+	open_app(A_PICKCT); cy_typ[0] = 0; cy_typ_priv = 0;
 	list_set(1 + cy_get(0, 0), cy_on(), cy_pick_row);
 	cy_pick_draw();
 }
 static void cy_pick_key(int k)
 {
+	int tn = (int)strlen(cy_typ);
+	if (k >= K_0 && k <= K_9) { if (tn < 8 && (tn || k != K_0)) { cy_typ[tn] = (char)('0' + k - K_0); cy_typ[tn + 1] = 0; } list_hint(cy_pick_hint()); return; }
+	if (tn && k == K_BACK) { cy_typ[tn - 1] = 0; list_hint(cy_pick_hint()); return; }
+	if (tn && k == K_STAR && radio_digital() == 1) { cy_typ_priv = !cy_typ_priv; list_hint(cy_pick_hint()); return; }
+	if (tn && k == K_OK) {
+		cy_t e; uint32_t v = 0, mx = radio_digital() == 1 ? 16777215u : 65535u; for (int i = 0; cy_typ[i]; i++) v = v * 10 + (uint32_t)(cy_typ[i] - '0');
+		if (v > mx) { toast(mx == 65535u ? "Talk group 1-65535" : "Too big"); return; }
+		e.num = v; e.grp = !cy_typ_priv; cy_name(&e, 0); cy_use(&e); cy_typ[0] = 0;
+		screen = S_HOME; home_draw(); cy_say(0, 0, &e); return;
+	}
+	if (tn && (k == K_UP || k == K_DOWN)) { cy_typ[0] = 0; list_hint(cy_pick_hint()); }
 	if (k == K_BACK) { screen = S_HOME; home_draw(); return; }
 	if (k != K_OK) { list_key(k); return; }
 	int n = cy_get(0, 0), p = lst_i; cy_t e;
