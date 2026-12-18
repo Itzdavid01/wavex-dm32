@@ -237,6 +237,7 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.wide = 1; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
+			if (!strncmp(t, "batt:", 5)) { int v = 0; sscanf(t + 5, "%d", &v); rv.battery = (uint8_t)v; rv.battery_mv = v ? 6000 + v * 30 : 0; ui_tick(1000); continue; }	// tests: the battery's percentage (0: no reading yet)
 			if (!strcmp(t, "mode")) { printf("%d/%d|", rv.mode, chans_zones() ? chans_get(0, 0)->digital : -1); continue; }	// tests: the mode in use, and the first channel's as saved
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
