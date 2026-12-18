@@ -24,6 +24,28 @@ differ "  on the VFO the card says VFO" a "$CARD" v
 differ "the battery shows its percentage: 84 and 85 differ" a "$BAT" d
 differ "  no reading: an empty outline" a "$BAT" e
 same   "the card does not show the battery: 84 and 85 leave it as it was" a "$CARD" d
+# A message ("No channel 9", a toast) takes the bottom card's place for its time (1.5 s), and the zone comes back after it. The
+# zone card used to be drawn over it at once.
+Z2="zonech:Alpha,A1,146500000 zonech:Alpha,A2,146510000"
+run "$Z2 t:1500" base
+run "$Z2 t:1500 9 t:100" t1
+run "$Z2 t:1500 9 t:1000" t2
+run "$Z2 t:1500 9 t:2000" t3
+# the zone's icon is teal: teal pixels in the card mean the zone is showing (a message there is white on grey)
+teal() { python3 -I -c "
+import sys
+d=open(sys.argv[1],'rb').read(); n=0
+for y in range(279,311):
+    for x in range(14,226):
+        v=d[(y*240+x)*2]|(d[(y*240+x)*2+1]<<8)
+        if (v>>11)<=16 and ((v>>5)&63)>=36 and (v&31)>=18: n+=1
+print(n)" $1; }
+has_zone() { [ "$(teal $out.$2)" -gt 20 ] && echo "ok   $1" || { echo "FAIL $1"; fails=$((fails+1)); }; }
+no_zone()  { [ "$(teal $out.$2)" -eq 0 ] && echo "ok   $1" || { echo "FAIL $1 ($(teal $out.$2) teal pixels)"; fails=$((fails+1)); }; }
+has_zone "the zone shows at rest" base
+no_zone  "a message stays up at once: no zone over it (100 ms)" t1
+no_zone  "  and after 1 s" t2
+has_zone "  the zone is back when the message's time is over (2 s)" t3
 # The digits keep the text colour wherever the level ends (they were once cut in two at 61, 55, 35...): the white pixels
 # in the digit rows are exactly the digits' own, whatever the percentage. bat_digit's rows from src/ui.c, 5 x 7 each
 white() { python3 -I -c "
