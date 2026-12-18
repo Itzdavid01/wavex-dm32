@@ -151,6 +151,7 @@ test: sim
 	sh tests/p25tg_test.sh
 	sh tests/p25trunk_test.sh
 	sh tests/zonekey_test.sh
+	sh tests/keys_test.sh
 	sh tests/contacts_test.sh
 	sh tests/leftout_test.sh
 	sh tests/dstar_refl_test.sh

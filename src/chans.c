@@ -13,6 +13,15 @@ static int nz;
 extern uint8_t port_sect[4096];	// one sector, for the writes (shared with the cable link's buffer)
 #define sec port_sect
 
+// A read of the data flash that doesn't come back is tried again (test build): a zone list or a channel that fails once
+// used to read as an empty zone or a "-" channel until something read it again (changing zone and back did). It is
+// still false after three tries
+static int rd(uint32_t addr, void *buf, uint32_t n)
+{
+	for (int t = 0; t < 3; t++) if (flash_read(addr, buf, n)) return 1;
+	return 0;
+}
+
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void wr16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -31,12 +40,12 @@ void chans_load(void)
 	uint8_t h[16];
 	nz = 0; cache_clear(); chans_rev++;
 	tgn_n = -1;
-	if (!flash_read(HDR, h, 16) || memcmp(h, "WXC1", 4)) return;
+	if (!rd(HDR, h, 16) || memcmp(h, "WXC1", 4)) return;
 	int n = rd16(h + 4);
 	if (n > CH_ZONES) n = CH_ZONES;
 	for (int z = 0; z < n; z++) {
 		uint8_t e[24];
-		if (!flash_read(HDR + 16u + 24u * (uint32_t)z, e, 24)) break;
+		if (!rd(HDR + 16u + 24u * (uint32_t)z, e, 24)) { n = z; break; }
 		int k = 0;
 		for (; k < 16 && e[k] && e[k] != 0xFF; k++) zl[z].name[k] = (char)(e[k] >= 32 && e[k] < 127 ? e[k] : '?');
 		zl[z].name[k] = 0;
@@ -47,6 +56,21 @@ void chans_load(void)
 	}
 	nz = n;
 }
+// test build: the zone table in flash against the one in memory; read again (chans_load) when they differ. Opening the zones
+// or a zone's channels does it, so a table that was read wrong once is right the next time (without the zone changed twice)
+void chans_refresh(void)
+{
+	uint8_t h[16], e[24];
+	int same = rd(HDR, h, 16) && !memcmp(h, "WXC1", 4);
+	int n = same ? rd16(h + 4) : 0;
+	if (n > CH_ZONES) n = CH_ZONES;
+	if (n != nz) same = 0;
+	for (int z = 0; same && z < n; z++) {
+		if (!rd(HDR + 16u + 24u * (uint32_t)z, e, 24)) return;		// can't read it: leave what there is
+		if (rd16(e + 16) != zl[z].first || rd16(e + 18) != zl[z].n) same = 0;
+	}
+	if (!same && (n || nz)) chans_load();
+}
 int chans_zones(void) { return nz; }
 const char *chans_zone_name(int z) { return z >= 0 && z < nz ? zl[z].name : ""; }
 int chans_zone_len(int z) { return z >= 0 && z < nz ? zl[z].n : 0; }
@@ -54,7 +78,7 @@ int chans_rec_of(int z, int i)
 {
 	uint8_t m[2];
 	if (z < 0 || z >= nz || i < 0 || i >= zl[z].n) return -1;
-	if (!flash_read(MEMB + 2u * (uint32_t)(zl[z].first + i), m, 2)) return -1;
+	if (!rd(MEMB + 2u * (uint32_t)(zl[z].first + i), m, 2)) return -1;
 	int r = rd16(m);
 	return r < CH_RECS ? r : -1;
 }
@@ -110,7 +134,7 @@ const chan_t *chans_get(int z, int i)
 	if (rec < 0) return &blank;
 	for (int k = 0; k < NC; k++) if (cache[k].rec == rec) return &cache[k].c;
 	uint8_t r[CH_REC];
-	if (!flash_read(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) return &blank;
+	if (!rd(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) return &blank;
 	int k = cache_next; cache_next = (cache_next + 1) % NC;
 	decode(r, &cache[k].c); cache[k].rec = rec;
 	return &cache[k].c;
@@ -118,7 +142,7 @@ const chan_t *chans_get(int z, int i)
 int chans_total(void)
 {
 	int n = 0; uint8_t f[4];
-	for (int r = 0; r < CH_RECS; r++) if (flash_read(RECS + CH_REC * (uint32_t)r, f, 4) && rd32(f) != 0xFFFFFFFF) n++;
+	for (int r = 0; r < CH_RECS; r++) if (rd(RECS + CH_REC * (uint32_t)r, f, 4) && rd32(f) != 0xFFFFFFFF) n++;
 	return n;
 }
 
@@ -127,14 +151,14 @@ static int put(uint32_t a, const void *d, uint32_t n) { chans_rev++; return flas
 static int sector_edit(uint32_t addr, const void *data, uint32_t len)	// read the sector, change len bytes at addr, write it
 {
 	uint32_t base = addr & ~4095u, off = addr - base;
-	if (off + len > 4096 || !flash_read(base, sec, 4096)) return 0;
+	if (off + len > 4096 || !rd(base, sec, 4096)) return 0;
 	memcpy(sec + off, data, len);
 	return put(base, sec, 4096);
 }
 static int header_write(void)		// the header from the zone list in memory
 {
 	uint8_t h[16];
-	if (!flash_read(HDR, sec, 4096)) return 0;
+	if (!rd(HDR, sec, 4096)) return 0;
 	// 1.1.3: only the zone table is rewritten: past it (CH_RXG_AT) the sector holds the receive talk group lists
 	memset(sec, 0xFF, 16 + 24 * CH_ZONES);
 	memcpy(h, "WXC1", 4); wr16(h + 4, (uint16_t)nz); wr16(h + 6, 0); memset(h + 8, 0, 8);
@@ -148,7 +172,7 @@ static int header_write(void)		// the header from the zone list in memory
 	return put(HDR, sec, 4096);
 }
 static int members_used(void) { int m = 0; for (int z = 0; z < nz; z++) if (zl[z].first + zl[z].n > m) m = zl[z].first + zl[z].n; return m; }
-static int member_get(int k) { uint8_t m[2]; return flash_read(MEMB + 2u * (uint32_t)k, m, 2) ? rd16(m) : 0xFFFF; }
+static int member_get(int k) { uint8_t m[2]; return rd(MEMB + 2u * (uint32_t)k, m, 2) ? rd16(m) : 0xFFFF; }
 // insert value v at list position p (everything from p moves up one); the upper sector first, so its new contents
 // are made from old entries that are still unchanged
 static int members_insert(int p, uint16_t v)
@@ -158,7 +182,7 @@ static int members_insert(int p, uint16_t v)
 	for (int s = 1; s >= 0; s--) {
 		int k0 = s * 2048;
 		if (k0 > used) continue;
-		if (!flash_read(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+		if (!rd(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
 		for (int j = 2047; j >= 0; j--) {
 			int k = k0 + j;
 			if (k < p || k > used) continue;
@@ -176,7 +200,7 @@ static int members_remove(int p)
 	for (int s = 0; s < 2; s++) {
 		int k0 = s * 2048;
 		if (k0 + 2047 < p || k0 >= used) continue;
-		if (!flash_read(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+		if (!rd(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
 		for (int j = 0; j < 2048; j++) {
 			int k = k0 + j;
 			if (k < p) continue;
@@ -190,7 +214,7 @@ static int members_remove(int p)
 static int free_record(void)
 {
 	uint8_t f[4];
-	for (int r = 0; r < CH_RECS; r++) if (flash_read(RECS + CH_REC * (uint32_t)r, f, 4) && rd32(f) == 0xFFFFFFFF) return r;
+	for (int r = 0; r < CH_RECS; r++) if (rd(RECS + CH_REC * (uint32_t)r, f, 4) && rd32(f) == 0xFFFFFFFF) return r;
 	return -1;
 }
 static int record_write(int rec, const chan_t *c)
@@ -208,7 +232,7 @@ int chans_new_zone(const char *name)
 	if (nz >= CH_ZONES) return -1;
 	if (!nz) {				// nothing yet: a fresh header (the member list starts empty)
 		uint8_t h[4];
-		if (!flash_read(HDR, h, 4) || memcmp(h, "WXC1", 4)) {	// the area may hold old data: clear the list and records
+		if (!rd(HDR, h, 4) || memcmp(h, "WXC1", 4)) {	// the area may hold old data: clear the list and records
 			memset(sec, 0xFF, 4096);
 			for (uint32_t a = MEMB; a < FLASH_CH + CH_LISTS_AT; a += 4096u) if (!put(a, sec, 4096)) return -1;	// (not the contact lists and names after them)
 		}
@@ -253,7 +277,7 @@ int chans_append(int z, const chan_t *(*get)(int i), int n)
 		while (next < n && m < BATCH && used + m < CH_MEMBERS && next - base < 256) {
 			if (!get(next)) { next++; continue; }
 			uint8_t f[4]; int rec = -1;
-			for (; from < CH_RECS; from++) if (flash_read(RECS + CH_REC * (uint32_t)from, f, 4) && rd32(f) == 0xFFFFFFFF) { rec = from++; break; }
+			for (; from < CH_RECS; from++) if (rd(RECS + CH_REC * (uint32_t)from, f, 4) && rd32(f) == 0xFFFFFFFF) { rec = from++; break; }
 			if (rec < 0) break;				// no room for more
 			got[m] = (uint16_t)rec; pick[m] = (uint8_t)(next - base); m++; next++;
 		}
@@ -265,7 +289,7 @@ int chans_append(int z, const chan_t *(*get)(int i), int n)
 			for (int j = 0; j < m; j++) {
 				uint32_t a = RECS + CH_REC * (uint32_t)got[j], b = a + CH_REC;	// [a, b)
 				if (b <= sa || a >= sa + 4096u) continue;
-				if (!hit) { if (!flash_read(sa, sec, 4096)) return done; hit = 1; }
+				if (!hit) { if (!rd(sa, sec, 4096)) return done; hit = 1; }
 				uint8_t r[CH_REC]; encode(get(base + pick[j]), r);
 				uint32_t lo = a > sa ? a : sa, hi = b < sa + 4096u ? b : sa + 4096u;
 				memcpy(sec + (lo - sa), r + (lo - a), hi - lo);
@@ -276,7 +300,7 @@ int chans_append(int z, const chan_t *(*get)(int i), int n)
 		for (int s = 0; s < 2; s++) {
 			int k0 = s * 2048, lo = used > k0 ? used : k0, hi = used + m < k0 + 2048 ? used + m : k0 + 2048;
 			if (lo >= hi) continue;
-			if (!flash_read(MEMB + 4096u * (uint32_t)s, sec, 4096)) return done;
+			if (!rd(MEMB + 4096u * (uint32_t)s, sec, 4096)) return done;
 			for (int k = lo; k < hi; k++) wr16(sec + 2 * (k - k0), got[k - used]);
 			if (!put(MEMB + 4096u * (uint32_t)s, sec, 4096)) return done;
 		}
@@ -336,7 +360,7 @@ static void free_unreferenced(void)
 	const uint32_t end = RECS + CH_REC * (uint32_t)CH_RECS;
 	for (uint32_t sa = RECS; sa < end; sa += 4096u) {
 		int r0 = (int)((sa - RECS) / CH_REC), r1 = (int)((sa + 4095u - RECS) / CH_REC), dirty = 0;	// the records that touch this sector
-		if (!flash_read(sa, sec, 4096)) return;
+		if (!rd(sa, sec, 4096)) return;
 		for (int r = r0; r <= r1 && r < CH_RECS; r++) {
 			if (refmap[r >> 3] & (1 << (r & 7))) continue;
 			uint32_t a = RECS + CH_REC * (uint32_t)r, b = a + CH_REC;
@@ -355,7 +379,7 @@ int chans_delete_zone(int z)
 		for (int s = 0; s < 2; s++) {
 			int k0 = s * 2048;
 			if (k0 + 2047 < p0 || k0 >= used) continue;
-			if (!flash_read(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+			if (!rd(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
 			for (int j = 0; j < 2048; j++) {
 				int k = k0 + j;
 				if (k < p0) continue;
@@ -384,7 +408,7 @@ int chans_remove_where(int z, int (*drop)(const chan_t *c))
 	memset(refmap, 0, sizeof refmap);		// first: which of the zone's places go
 	for (int i = 0; i < n; i++) {
 		uint8_t r[CH_REC]; chan_t c; int rec = member_get(p0 + i);
-		if (rec < 0 || rec >= CH_RECS || !flash_read(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) continue;
+		if (rec < 0 || rec >= CH_RECS || !rd(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) continue;
 		decode(r, &c);
 		if (drop(&c)) { refmap[i >> 3] |= (uint8_t)(1 << (i & 7)); d++; }
 	}
@@ -393,7 +417,7 @@ int chans_remove_where(int z, int (*drop)(const chan_t *c))
 	for (int s = 0; s < 2; s++) {
 		int k0 = s * 2048;
 		if (k0 + 2047 < p0 || k0 >= used) continue;
-		if (!flash_read(MEMB + 4096u * (uint32_t)s, sec, 4096)) return -1;
+		if (!rd(MEMB + 4096u * (uint32_t)s, sec, 4096)) return -1;
 		for (int j = 0; j < 2048; j++) {
 			int k = k0 + j;
 			if (k < p0) continue;
@@ -436,7 +460,7 @@ int chans_rxg(int n, char name[9], uint32_t *tg)
 {
 	uint8_t b[56];
 	if (name) name[0] = 0;
-	if (n < 1 || n > CH_RXG || !flash_read(HDR + CH_RXG_AT + 56u * (uint32_t)(n - 1), b, 56)) return 0;
+	if (n < 1 || n > CH_RXG || !rd(HDR + CH_RXG_AT + 56u * (uint32_t)(n - 1), b, 56)) return 0;
 	int k = 0;
 	if (name) { int i = 0; for (; i < 8 && b[i] && b[i] != 0xFF; i++) name[i] = (char)(b[i] >= 32 && b[i] < 127 ? b[i] : '?'); name[i] = 0; }
 	for (int i = 0; i < CH_RXG_N; i++) { uint32_t v = rd32(b + 8 + 4 * i); if (v && v != 0xFFFFFFFF && v < 0x1000000) { if (tg) tg[k] = v; k++; } }
@@ -451,7 +475,7 @@ static void tgn_open(void)
 	uint8_t h[16];
 	tgn_n = 0;
 	memset(tgn_c, 0, sizeof tgn_c);
-	if (!flash_read(FLASH_CH + CH_TGN_AT, h, sizeof h) || memcmp(h, "WXTN", 4) || rd16(h + 6) != 16) return;
+	if (!rd(FLASH_CH + CH_TGN_AT, h, sizeof h) || memcmp(h, "WXTN", 4) || rd16(h + 6) != 16) return;
 	tgn_n = rd16(h + 4) <= CH_TGN_MAX ? rd16(h + 4) : 0;
 }
 int chans_tg_names(void) { if (tgn_n < 0) tgn_open(); return tgn_n; }
@@ -467,7 +491,7 @@ const char *chans_tg_name(int kind, uint32_t number)
 	while (lo <= hi) {
 		int mid = (lo + hi) / 2;
 		uint8_t r[16];
-		if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)mid, r, sizeof r)) break;
+		if (!rd(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)mid, r, sizeof r)) break;
 		uint32_t v = rd32(r);
 		if (v == key) {
 			int n = 0;

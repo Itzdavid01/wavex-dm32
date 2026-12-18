@@ -414,6 +414,9 @@ int main(int argc, char **argv)
 			}
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
 			int k = key_of(t);
+			if (!strncmp(t, "poke:", 5)) { int at = 0, v = 0; if (sscanf(t + 5, "%d,%d", &at, &v) == 2 && at >= 0 && at < 255) saved.x[at] = (uint8_t)v; continue; }	// tests: a saved byte, as the PC's save leaves it (poke:206,8 then reapply)
+			if (!strcmp(t, "reapply")) { ui_reapply(); continue; }	// tests: what the PC's 'C' does once it has saved
+			if (!strcmp(t, "knob+") || !strcmp(t, "knob-")) { ui_knob(t[4] == '+' ? 1 : -1); continue; }	// tests: the channel knob, a click clockwise (+) or back (-)
 			if (!strcmp(t, "watchkeys")) { fl_keys = 1; continue; }
 			if (k) {
 				if (fl_keys) fl_begin();

@@ -447,16 +447,52 @@ static void cy_pick_row(int i, char *a, char *b)
 	if (i == 0) { put_s(a, "The channel's own"); return; }
 	if (cy_get(i, &c)) { put_s(a, c.name); ct_kind_num(b, c.kind, c.num); }
 }
+// test build: Pick contact also takes a number typed on the digit keys, used until another channel is chosen like a contact
+// from the list (a talk group or ID that is not one of your contacts): 0-9 type, Back deletes a digit, * turns a DMR group
+// into a private call, OK uses it. Up / Down go back to the list
+static char cy_typ[9];
+static int cy_typ_priv;
+static int cy_typ_kind(void) { int d = radio_digital(); return d == 1 ? (cy_typ_priv ? CT_PRIV : CT_DMR) : d == 3 ? CT_P25 : CT_NXDN; }
+static const char *cy_pick_hint(void)
+{
+	static char t[48];
+	if (!cy_typ[0]) return "OK: use it   0-9: type a number";
+	int dmr = radio_digital() == 1;
+	char *p = put_s(t, dmr && cy_typ_priv ? "ID " : "TG ");
+	p = put_s(p, cy_typ); p = put_s(p, "_  OK use");
+	if (dmr) put_s(p, cy_typ_priv ? "  * group" : "  * private");
+	return t;
+}
 static void cy_pick_open(void)		// Pick contact
 {
 	int d = radio_digital();
 	if (d != 1 && d != 2 && d != 3 && d != 4) { toast("Contacts: on DMR, P25 or NXDN"); return; }
-	open_app(A_CONTACTS); cy_pick = 1;
+	open_app(A_CONTACTS); cy_pick = 1; cy_typ[0] = 0; cy_typ_priv = 0;
 	list_set(1 + cy_get(0, 0), cy_on(), cy_pick_row); contacts_draw();
 }
 static void cy_pick_key(int k)
 {
 	contact_t c;
+	int n = (int)strlen(cy_typ);
+	if (k >= K_0 && k <= K_9) {
+		if (n < 8) { cy_typ[n] = (char)('0' + k - K_0); cy_typ[n + 1] = 0; }
+		list_hint(cy_pick_hint());
+		return;
+	}
+	if (n && k == K_BACK) { cy_typ[n - 1] = 0; list_hint(cy_pick_hint()); return; }
+	if (n && k == K_STAR && radio_digital() == 1) { cy_typ_priv = !cy_typ_priv; list_hint(cy_pick_hint()); return; }
+	if (n && k == K_OK) {
+		uint32_t v = 0;
+		for (int i = 0; i < n; i++) v = v * 10 + (uint32_t)(cy_typ[i] - '0');
+		int kind = cy_typ_kind();
+		if (v < 1 || v > contacts_max(kind)) { toast("Not a valid number"); return; }
+		memset(&c, 0, sizeof c); c.kind = (uint8_t)kind; c.num = v;
+		cy_use(&c); cy_pos = 0;		// (no place in the cycle: Next contact starts over from the first)
+		cy_typ[0] = 0; cy_pick = 0; screen = S_HOME; home_draw();
+		{ char t[80], *p = put_s(t, kind == CT_PRIV ? "Calling ID " : "Talking to "); put_u(p, v, 1, ' '); toast(t); }
+		return;
+	}
+	if (n && (k == K_UP || k == K_DOWN)) { cy_typ[0] = 0; list_hint(cy_pick_hint()); }	// back to the list
 	if (k != K_OK) { list_key(k); return; }
 	if (lst_i && cy_get(lst_i, &c)) { cy_use(&c); cy_pos = lst_i; cy_key = contact_key(c.kind, c.num); cy_sel = radio_sel_count(); }
 	else { cy_use(0); cy_pos = 0; }
