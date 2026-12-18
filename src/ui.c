@@ -639,6 +639,12 @@ static char *put_hm(char *p, int h, int m)
 static int key_lock, raw_key, lock_fired;
 int ui_key_locked(void) { return key_lock; }	// (tests)	// hold Back on the home screen for 1.5 s: the keys lock (PTT still works)
 static uint8_t unread_txt, missed_calls;	// 1.6: DMR texts not read, private calls not answered (bugs 41, 42)
+#define BAT_W 30	// the battery icon in the top bar: its outline, and its height
+#define BAT_H 15
+static const uint8_t bat_digit[10][7] = {	// 5 x 7 digits for the percentage inside it, a row each, bit 4 the left pixel
+	{ 14, 17, 17, 17, 17, 17, 14 }, { 4, 12, 4, 4, 4, 4, 14 }, { 14, 17, 1, 2, 4, 8, 31 }, { 30, 1, 1, 14, 1, 1, 30 }, { 2, 6, 10, 18, 31, 2, 2 },
+	{ 31, 16, 30, 1, 1, 17, 14 }, { 6, 8, 16, 30, 17, 17, 14 }, { 31, 1, 2, 4, 8, 8, 8 }, { 14, 17, 17, 14, 17, 17, 14 }, { 14, 17, 17, 15, 1, 2, 12 },
+};
 static void status_bar(void)
 {
 	char t[80];
@@ -669,11 +675,17 @@ static void status_bar(void)
 	}
 	// the GPS pin, the signal bars and the battery: made a row at a time and written once (a battery drawn as an outline
 	// and then its inside blinked each minute)
-	int gps_on = ui_gps_on(), w = rv.battery * 20 / 100, bx = 184 - 134, by = 5;
+	// The battery shows its percentage inside (the bottom card of the home screen is the zone now): 5 x 7 digits, black over
+	// the level and in the level's colour over the empty part, so they read on both. The icon is 30 x 15 (it was 26 x 13)
+	int gps_on = ui_gps_on(), bx = 184 - 134, by = 4, bw = BAT_W - 6, w;
+	int pct = rv.battery > 100 ? 100 : rv.battery;
+	char pd[4], *pq = put_u(pd, (uint32_t)pct, 1, ' '); *pq = 0;
+	int pn = (int)(pq - pd), px0 = bx + (BAT_W - (pn * 6 - 1)) / 2;
+	w = pct * bw / 100;
 	if (w < 3) w = 3;
 	color_t pin = gps.fix ? C_GREEN : C_DIM, lev = rv.battery > 20 ? C_TEXT : C_RED;
 	for (int y = 0; y < 22; y++) {
-		color_t row[SAFE_W - 134], tmp[26];
+		color_t row[SAFE_W - 134], tmp[BAT_W + 2];
 		for (int k = 0; k < SAFE_W - 134; k++) row[k] = C_BG;
 		if (gps_on && y >= 3 && y < 3 + ICON_SMALL) {
 			const uint8_t *m = icons_small[IC_GPS] + (y - 3) * ((ICON_SMALL + 1) / 2);
@@ -686,21 +698,27 @@ static void status_bar(void)
 			gfx_round_row(tmp, 4, 1, e < 1 ? e : 1, rv.level > i * 3 ? C_TEXT : C_SEP, C_BG);
 			for (int k = 0; k < 4; k++) row[22 + i * 6 + k] = tmp[k];
 		}
-		if (y >= by && y < by + 13) {	// the battery: outline, inside, level
-			int e = y - by < by + 12 - y ? y - by : by + 12 - y;
-			gfx_round_row(tmp, 26, 4, e, C_DIM, C_BG);
-			for (int k = 0; k < 26; k++) row[bx + k] = tmp[k];
-			if (y >= by + 1 && y < by + 12) {
-				int ei = y - by - 1 < by + 11 - y ? y - by - 1 : by + 11 - y;
-				gfx_round_row(tmp, 24, 3, ei, C_BG, C_DIM);
-				for (int k = 0; k < 24; k++) row[bx + 1 + k] = tmp[k];
+		if (y >= by && y < by + BAT_H) {	// the battery: outline, inside, level, percentage
+			int e = y - by < by + BAT_H - 1 - y ? y - by : by + BAT_H - 1 - y;
+			gfx_round_row(tmp, BAT_W, 4, e, C_DIM, C_BG);
+			for (int k = 0; k < BAT_W; k++) row[bx + k] = tmp[k];
+			if (y >= by + 1 && y < by + BAT_H - 1) {
+				int ei = y - by - 1 < by + BAT_H - 2 - y ? y - by - 1 : by + BAT_H - 2 - y;
+				gfx_round_row(tmp, BAT_W - 2, 3, ei, C_BG, C_DIM);
+				for (int k = 0; k < BAT_W - 2; k++) row[bx + 1 + k] = tmp[k];
 			}
-			if (rv.battery_mv && y >= by + 3 && y < by + 10) {	// no reading yet: an empty outline
-				int el = y - by - 3 < by + 9 - y ? y - by - 3 : by + 9 - y;
+			if (rv.battery_mv && y >= by + 3 && y < by + BAT_H - 3) {	// no reading yet: an empty outline
+				int el = y - by - 3 < by + BAT_H - 4 - y ? y - by - 3 : by + BAT_H - 4 - y;
 				gfx_round_row(tmp, w, 2, el, lev, C_BG);
 				for (int k = 0; k < w; k++) row[bx + 3 + k] = tmp[k];
+				int ty = y - (by + 4);
+				if (ty >= 0 && ty < 7)
+					for (int d = 0; d < pn; d++) {
+						uint8_t bits = bat_digit[pd[d] - '0'][ty];
+						for (int c = 0; c < 5; c++) if (bits >> (4 - c) & 1) { int x = px0 + d * 6 + c; row[x] = x - bx - 3 < w ? C_BG : lev; }
+					}
 			}
-			if (y >= by + 4 && y < by + 9) row[bx + 26] = row[bx + 27] = C_DIM;
+			if (y >= by + 5 && y < by + 10) row[bx + BAT_W] = row[bx + BAT_W + 1] = C_DIM;
 		}
 		gfx_row(134, y, row, SAFE_W - 134);
 	}
@@ -1277,21 +1295,19 @@ static void home_side_b(void)
 #undef SB_FIT
 }
 
-static void home_gps(void)		// the small card at the bottom: GPS and battery
+static void home_zone(void)		// the small card at the bottom: the zone of the channel in use and its place in it ("VFO" on the VFO)
 {
-	char t[80], b[24], *p = b;
+	char zn[24], pos[16], *q = pos;
 	if (home_full) gfx_round(CARD_X, G_Y, CARD_W, 32, 12, C_CARD, C_BG);
-	gfx_icon(14, G_Y + 6, icons_small[IC_GPS], ICON_SMALL, gps.fix ? C_GREEN : C_DIM, C_CARD);
-	// the battery on the right first; the GPS words get the room that is left (shorter words if they don't fit)
-	if (rv.battery_mv) { p = put_fix(p, rv.battery_mv / 10, 2); p = put_s(p, " V  "); p = put_u(p, rv.battery, 1, ' '); put_s(p, "%"); }
-	else put_s(p, "--");
-	int room = 206 - gfx_text_w(&f_small, b) - 10 - 40;
-	p = t;
-	if (!ui_gps_on()) put_s(p, "GPS off");
-	else if (gps.fix) { p = put_u(p, gps.used, 1, ' '); put_s(p, " sats, fix"); if (gfx_text_w(&f_small, t) > room) { p = put_u(t, gps.used, 1, ' '); put_s(p, " sats"); } }
-	else if (gps.sentences) { p = put_s(t, "No fix, "); p = put_u(p, gps.in_view, 1, ' '); put_s(p, " sats"); if (gfx_text_w(&f_small, t) > room) put_s(t, "No fix"); }
-	else { put_s(p, "GPS starting"); if (gfx_text_w(&f_small, t) > room) put_s(t, "GPS..."); }
-	gfx_item_t it[2] = { { &f_small, 40, G_Y + 7, gps.fix ? C_TEXT : C_DIM, t }, { &f_small, (int16_t)(206 - gfx_text_w(&f_small, b)), G_Y + 7, !rv.battery_mv || rv.battery > 20 ? C_DIM : C_RED, b } };
+	gfx_icon(14, G_Y + 6, icons_small[IC_ZONES], ICON_SMALL, C_TEAL, C_CARD);
+	if (radio_is_vfo()) { strcpy(zn, "VFO"); pos[0] = 0; }
+	else {
+		strncpy(zn, zone_name(radio_zone()), 20); zn[20] = 0;
+		q = put_u(q, (uint32_t)radio_index() + 1, 1, ' '); q = put_s(q, " / "); put_u(q, (uint32_t)zone_len(radio_zone()), 1, ' ');
+	}
+	int room = 206 - gfx_text_w(&f_small, pos) - 40 - 8;	// the name gets what the place leaves; cut to fit
+	for (int l = (int)strlen(zn); l > 0 && gfx_text_w(&f_small, zn) > room; ) zn[--l] = 0;
+	gfx_item_t it[2] = { { &f_small, 40, G_Y + 7, C_TEXT, zn }, { &f_small, (int16_t)(206 - gfx_text_w(&f_small, pos)), G_Y + 7, C_DIM, pos } };
 	gfx_text_panel(36, G_Y + 7, 171, 19, C_CARD, it, 2);	// in one go: the card is not cleared each second (issue #74)
 }
 
@@ -1303,7 +1319,7 @@ static void home_draw(void)
 	home_full = 1;
 	home_name(); home_freq(); home_pills(); home_meter(); home_info();
 	home_side_b();
-	home_gps();
+	home_zone();
 	home_full = 0;
 }
 
@@ -4692,7 +4708,7 @@ static void plan_note(void)
 	strcpy(told, n);
 	toast(n);
 }
-static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); plan_note(); }
+static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); home_zone(); blocked_note(); plan_note(); }	// (home_zone: a new channel may be in another zone)
 
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----
@@ -5237,7 +5253,7 @@ void ui_tick(uint32_t ms)
 	if (rv.minute != last_minute || rv.hour != last_hour || rv.battery != last_batt) {	// 1.5: the hour too (a new time zone)
 		last_minute = rv.minute; last_hour = rv.hour; last_batt = rv.battery;
 		if (screen != S_ABOUT && !toast_ms) status_bar();
-		if (screen == S_HOME && !toast_ms) home_gps();
+		if (screen == S_HOME && !toast_ms) home_zone();
 	}
 	// the radio: the home card follows the receiver; the live apps follow their data
 	static uint32_t live_acc;
@@ -5380,7 +5396,7 @@ void ui_tick(uint32_t ms)
 		redraw_acc = 0;
 		if (screen == S_APP && app_id == A_GPS) gps_draw_part(0);
 		if (screen == S_APP && app_id == A_CLOCK && !sw_run) clock_part(0);
-		if (gps.fix != last_fix) { last_fix = gps.fix; if (screen == S_HOME && !toast_ms) { home_gps(); status_bar(); } }
-		else if (screen == S_HOME && !toast_ms) home_gps();
+		if (gps.fix != last_fix) { last_fix = gps.fix; if (screen == S_HOME && !toast_ms) status_bar(); }
+		else if (screen == S_HOME && !toast_ms) home_zone();
 	}
 }
