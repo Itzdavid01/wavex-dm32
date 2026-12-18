@@ -172,6 +172,7 @@ test: sim
 	sh tests/zonekey_test.sh
 	sh tests/contactkey_test.sh
 	sh tests/homezone_test.sh
+	sh tests/hkhome_test.sh
 	sh tests/keys_test.sh
 	sh tests/leftout_test.sh
 	sh tests/p25trunk_test.sh

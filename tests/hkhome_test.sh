@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The tile home screen (src/hkhome.inc; needs build/sim; SIM_HK=1 turns it on in the sim, the other tests check the classic one).
+# Looks at whether regions changed, the pictures are checked by eye (tickets/ui-layouts/02-hk-mock*.png). Dump: 240 x 320 RGB565,
+# safe area offset +10, +5.
+sim=${SIM:-build/sim}; fails=0; out=/tmp/hkhome_test
+run() { SIM_HK=1 SIM_FLASH=/nonexistent $sim "quiet $1" $out.$2 >/dev/null 2>&1 || { echo "FAIL sim failed: $1"; fails=$((fails+1)); }; }
+crop() { python3 -I -c "
+import sys
+d=open(sys.argv[1],'rb').read(); x0,x1,y0,y1=map(int,sys.argv[2:6])
+sys.stdout.buffer.write(b''.join(d[(y*240+x0)*2:(y*240+x1)*2] for y in range(y0,y1)))" "$@"; }
+differ() { if [ "$(crop $out.$2 $3 | md5sum)" != "$(crop $out.$4 $3 | md5sum)" ]; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails+1)); fi; }
+same()   { if [ "$(crop $out.$2 $3 | md5sum)" = "$(crop $out.$4 $3 | md5sum)" ]; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails+1)); fi; }
+TILES="12 232 190 280"; PILL="12 120 160 190"; PANEL="12 232 55 160"; BOT="12 232 270 315"
+run "t:100 vfo:145500000 t:300" fm
+SIM_FLASH=/nonexistent $sim "quiet t:100 vfo:145500000 t:300" $out.classic >/dev/null 2>&1
+differ "the tile screen is not the classic one" fm "$PANEL" classic
+run "t:100 modech:D1,438000000,1 t:300" dmr
+run "t:100 modech:P1,438000000,2 t:300" p25
+run "t:100 modech:N1,438000000,3 t:300" nx
+differ "tiles: FM and DMR differ" fm "$TILES" dmr
+differ "tiles: DMR and P25 differ" dmr "$TILES" p25
+differ "tiles: P25 and NXDN differ" p25 "$TILES" nx
+run "t:100 vfo:145500000 rx:9" rx
+differ "receiving: the state pill changes" fm "$PILL" rx
+run "t:100 vfo:145500000 open:213 ok open:-1 t:1000" dual
+differ "dual watch: the other side's tile at the bottom" fm "$BOT" dual
+same   "dual watch: the frequency panel keeps its place" fm "12 232 100 150" dual
+run "t:100 vfo:145500000 zonech:Alpha,A1,146500000 t:300" z
+run "t:100 vfo:145500000 zonech:Beta,B1,146500000 t:300" z2
+differ "the zone name is on the band row" z "12 120 26 44" z2
+# a message ("No channel 9") takes the bottom of the screen for 1.5 s and must not be wiped by the redraw; then the hint line is back
+Z2="zonech:Alpha,A1,146500000 zonech:Alpha,A2,146510000"
+run "$Z2 t:1500" tb
+run "$Z2 t:1500 9 t:100" t1
+run "$Z2 t:1500 9 t:1000" t2
+run "$Z2 t:1500 9 t:2000" t3
+MSG="30 200 276 306"
+differ "a message shows on the tile screen" tb "$MSG" t1
+same   "  and stays (1 s)" t1 "$MSG" t2
+same   "  then the screen is as it was" tb "$MSG" t3
+[ $fails = 0 ] && echo "hkhome_test: all ok" || { echo "hkhome_test: $fails failed"; exit 1; }

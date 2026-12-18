@@ -873,9 +873,17 @@ static void pc_tick(void)			// from ui_tick: back to the screen it was on
 // issue #74: the home screen's parts are drawn in place, never cleared first (a clear and then the text shows on the
 // panel as a blink). The cards themselves only on a full drawing
 static int home_full;
+#ifndef WAVEX_CLASSIC_HOME
+static int hk_mock = 1;	// the tile home screen is the home screen (the sim tests turn it off, they check the classic one)
+static void hk_draw(void);
+#define HK_ON() (hk_mock)	// the mock is the home screen, except in dual watch (classic then)
+#else
+#define HK_ON() 0
+#endif
 static void fit_dots(const font_t *f, char *s, int w);
 static void home_name(void)
 {
+	if (HK_ON()) return;
 	char t[80];
 	if (rv.dual == 2 && !rv.tx) { char *p = put_s(t, side_b_now() ? "A: " : "B: "); put_s(p, rv.name); }	// (the other side on the receiver: its own state, so its own name)
 	else if (fm_on) put_s(t, "FM RADIO ON");
@@ -899,6 +907,7 @@ static void home_name(void)
 
 static void home_freq(void)
 {
+	if (HK_ON()) return;
 	char t[80];
 	if (chn_entry[0]) {		// 1.1.3: typing a channel number: "CH" small, the digits big (the frequency font is digits only)
 		int x = 44 + gfx_text_w(&f_freq, chn_entry);
@@ -937,6 +946,7 @@ static int pill_at(int x, const char *s, color_t c, const font_t *f, int pad)
 }
 static void home_pills(void)
 {
+	if (HK_ON()) return;
 	char ch[80], sq[80], sq2[80], *p;
 	// 1.1.3: the side in use always shows, in a red pill of its own ("A" from the start, not "CH" until * was used)
 	if (rv.scan) put_s(ch, "SCAN");
@@ -996,6 +1006,9 @@ static int mic_seg_now(void)
 }
 static void home_meter(void)
 {
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); return; }
+#endif
 	int lv = rv.tx ? (mic_seg >= 0 ? mic_seg : 5 + 5 * settings[SET_POWER].v) : rv.level;	// transmitting: the power level in red (FM: the mic, EA7JRS #76)
 	if (home_full) gfx_fill(10, METER_Y - 2, 204, 21, C_CARD);	// the segments are drawn over what they were
 	for (int i = 0; i < 15; i++) {
@@ -1013,6 +1026,7 @@ static void home_meter(void)
 
 static void home_info(void)
 {
+	if (HK_ON()) return;
 	char t[80], l[24], *p;		// 1.3: room for the longest line (24 was 2 short for "FM W  RX only  tx  T103.5": the radio crashed)
 	int s = rv.level > 9 ? 9 : rv.level;
 	if (rv.tx) {
@@ -1177,6 +1191,7 @@ static void mute_text(char *t, int why, const char *code, uint32_t v, int hex)
 }
 static void home_side_b(void)
 {
+	if (HK_ON()) return;
 	char t[80], *p;
 	if (home_full) gfx_round(CARD_X, B_Y, CARD_W, 66, 14, C_CARD, C_BG);
 	gfx_item_t it[3]; char bf[3][64]; int ni = 0;	// issue #74: the three lines are drawn in one go at the end
@@ -1298,6 +1313,7 @@ static void home_side_b(void)
 
 static void home_zone(void)		// the small card at the bottom: the zone of the channel in use and its place in it ("VFO" on the VFO)
 {
+	if (HK_ON()) return;
 	char zn[24], pos[16], *q = pos;
 	if (home_full) gfx_round(CARD_X, G_Y, CARD_W, 32, 12, C_CARD, C_BG);
 	gfx_icon(14, G_Y + 6, icons_small[IC_ZONES], ICON_SMALL, C_TEAL, C_CARD);
@@ -1312,10 +1328,17 @@ static void home_zone(void)		// the small card at the bottom: the zone of the ch
 	gfx_text_panel(36, G_Y + 7, 171, 19, C_CARD, it, 2);	// in one go: the card is not cleared each second (issue #74)
 }
 
+#ifndef WAVEX_CLASSIC_HOME
+#include "hkhome.inc"
+void ui_hk_mock(int on) { hk_mock = on != 0; hk_dbg_tone = on == 2 ? 1035 : on == 3 ? (uint16_t)(0x8000 | 0x4000 | 023) : 0; ui_redraw(); }
+#endif
 static void home_draw(void)
 {
 	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
 	status_bar();
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); return; }
+#endif
 	gfx_round2(CARD_X, HOME_Y, CARD_W, CARD_H, 16, C_CARD, C_BG, C_BG);
 	home_full = 1;
 	home_name(); home_freq(); home_pills(); home_meter(); home_info();
@@ -4712,6 +4735,9 @@ static void plan_note(void)
 }
 static void home_live(void)
 {
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); plan_note(); return; }	// (1.7's band plan note shows on the tiles too)
+#endif
 	home_name(); home_freq(); home_pills(); home_meter(); home_info();
 	if (!toast_ms) home_zone();	// (a new channel may be in another zone; not over a message: a toast takes this card's place, and callers show the
 				// message first and then call this, so the zone would wipe it at once. When the message ends the screen is drawn whole)
