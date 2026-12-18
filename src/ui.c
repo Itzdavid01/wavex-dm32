@@ -675,15 +675,16 @@ static void status_bar(void)
 	}
 	// the GPS pin, the signal bars and the battery: made a row at a time and written once (a battery drawn as an outline
 	// and then its inside blinked each minute)
-	// The battery shows its percentage inside (the bottom card of the home screen is the zone now): 5 x 7 digits, black over
-	// the level and in the level's colour over the empty part, so they read on both. The icon is 30 x 15 (it was 26 x 13)
+	// The battery shows its percentage inside (the bottom card of the home screen is the zone now): 5 x 7 digits in the text
+	// colour, always. The level behind them is the level's colour toned down (fillc), so the digits read on it and on the empty part
+	// alike: digits that changed colour where the level ends were cut in two at some percentages (61, 55, 35...). The icon is 30 x 15
 	int gps_on = ui_gps_on(), bx = 184 - 134, by = 4, bw = BAT_W - 6, w;
 	int pct = rv.battery > 100 ? 100 : rv.battery;
 	char pd[4], *pq = put_u(pd, (uint32_t)pct, 1, ' '); *pq = 0;
 	int pn = (int)(pq - pd), px0 = bx + (BAT_W - (pn * 6 - 1)) / 2;
 	w = pct * bw / 100;
 	if (w < 3) w = 3;
-	color_t pin = gps.fix ? C_GREEN : C_DIM, lev = rv.battery > 20 ? C_TEXT : C_RED;
+	color_t pin = gps.fix ? C_GREEN : C_DIM, lev = rv.battery > 20 ? C_TEXT : C_RED, fillc = gfx_blend(lev, C_BG, 7);
 	for (int y = 0; y < 22; y++) {
 		color_t row[SAFE_W - 134], tmp[BAT_W + 2];
 		for (int k = 0; k < SAFE_W - 134; k++) row[k] = C_BG;
@@ -709,13 +710,13 @@ static void status_bar(void)
 			}
 			if (rv.battery_mv && y >= by + 3 && y < by + BAT_H - 3) {	// no reading yet: an empty outline
 				int el = y - by - 3 < by + BAT_H - 4 - y ? y - by - 3 : by + BAT_H - 4 - y;
-				gfx_round_row(tmp, w, 2, el, lev, C_BG);
+				gfx_round_row(tmp, w, 2, el, fillc, C_BG);
 				for (int k = 0; k < w; k++) row[bx + 3 + k] = tmp[k];
 				int ty = y - (by + 4);
 				if (ty >= 0 && ty < 7)
 					for (int d = 0; d < pn; d++) {
 						uint8_t bits = bat_digit[pd[d] - '0'][ty];
-						for (int c = 0; c < 5; c++) if (bits >> (4 - c) & 1) { int x = px0 + d * 6 + c; row[x] = x - bx - 3 < w ? C_BG : lev; }
+						for (int c = 0; c < 5; c++) if (bits >> (4 - c) & 1) { int x = px0 + d * 6 + c; row[x] = C_TEXT; }
 					}
 			}
 			if (y >= by + 5 && y < by + 10) row[bx + BAT_W] = row[bx + BAT_W + 1] = C_DIM;
