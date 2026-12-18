@@ -868,7 +868,9 @@ static void home_name(void)
 
 static void home_freq(void)
 {
-	if (HK_ON()) return;
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); return; }	// the tile screen shows what is being typed too
+#endif
 	char t[80];
 	if (chn_entry[0]) {		// 1.1.3: typing a channel number: "CH" small, the digits big (the frequency font is digits only)
 		int x = 44 + gfx_text_w(&f_freq, chn_entry);

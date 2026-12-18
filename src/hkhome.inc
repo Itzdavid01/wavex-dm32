@@ -120,11 +120,16 @@ static void hk_draw(void)
 	  strncpy(t, rv.tx ? (rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO", 40); t[40] = 0; hk_fit(t, &f_med, 214 - bx - sw);
 	  gfx_text(&f_med, bx, y + 4, t, rv.tx ? HK_RED : C_TEXT, HK_PANEL); }
 	char d[8];
+	if (chn_entry[0]) {	// typing a channel number: "CH" small, the digits big, as on the classic home screen
+		gfx_text(&f_small, 12, y + 34 + 19, "CH", C_DIM, HK_PANEL);
+		gfx_text(&f_freq, 44, y + 34, chn_entry, HK_CYAN, HK_PANEL);
+	} else {
 	if (entry[0]) { int n = (int)strlen(entry); for (int i = 0; i < 6; i++) d[i] = i < n ? entry[i] : '-'; }
 	else { uint32_t khz = (rv.tx ? (rv.tx_hz ? rv.tx_hz : rv.hz) : rv.hz) / 1000u; for (int i = 5; i >= 0; i--) { d[i] = (char)('0' + khz % 10u); khz /= 10u; } if (d[0] == '0') d[0] = ' '; }
 	d[6] = 0;
 	hk_freq7(SAFE_W / 2 - 12, y + 34, 24, 40, d, rv.tx ? HK_RED : HK_AMBER);
 	gfx_text(&f_tiny, 214 - gfx_text_w(&f_tiny, "MHz"), y + 34 + 40 - 15, "MHz", C_DIM, HK_PANEL);
+	}
 	// the line under the digits: the talk target for digital modes, the TX side for a split FM channel
 	if (rv.mode == 1 || rv.mode == 2 || rv.mode == 3 || rv.mode == 4) {
 		if (rv.mode == 1) { int grp = rv.rx ? rv.group : radio_dmr_group(); p = put_s(t, grp ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' '); const char *nm = grp ? tg_name(rv.tg) : chans_tg_name(CT_PRIV, rv.tg); if (nm) { p = put_s(p, "  "); put_s(p, nm); } }
@@ -176,5 +181,5 @@ static void hk_draw(void)
 		hk_fit(t, &f_small, SAFE_W - 4 - 12);
 		hk_tile(2, 270, SAFE_W - 4, th, oth_b ? "SIDE B" : "SIDE A", t, rv.dual == 2 ? C_ORANGE : HK_CYAN);
 	} else
-	if (entry[0]) gfx_text_c(&f_tiny, SAFE_W / 2, 292, "OK: tune   *: channel   BACK: erase", C_DIM, C_BG);	// only while a frequency is typed: no standing hint line, since what P1 and P2 do is the radio's own setting
+	if (entry[0] || chn_entry[0]) gfx_text_c(&f_tiny, SAFE_W / 2, 292, entry[0] ? "OK: tune   *: channel   BACK: erase" : "OK: go   *: MHz   BACK: erase", C_DIM, C_BG);	// only while a frequency is typed: no standing hint line, since what P1 and P2 do is the radio's own setting
 }
