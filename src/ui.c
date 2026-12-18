@@ -4412,7 +4412,9 @@ static void blocked_note(void)
 }
 static void home_live(void)
 {
-	home_name(); home_freq(); home_pills(); home_meter(); home_info(); home_zone();	// (a new channel may be in another zone)
+	home_name(); home_freq(); home_pills(); home_meter(); home_info();
+	if (!toast_ms) home_zone();	// (a new channel may be in another zone; not over a message: a toast takes this card's place, and callers show the
+				// message first and then call this, so the zone would wipe it at once. When the message ends the screen is drawn whole)
 	if (rv.mode == 2 && !toast_ms) home_side_b();	// P25: the card says what this channel sends
 	blocked_note();
 }
