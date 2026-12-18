@@ -24,6 +24,7 @@ static void key_action(int a)
 	case 17: case 18: cy_step(a == 17 ? 1 : -1); return;
 	case 19: cy_pick_open(); return;
 	case 20: qm_open(); return;	// test build: the quick menu
+	case 21: return;	// test build: Do nothing (SK1 / SK2 / P1 / P2, short or held): the key is taken and nothing happens
 	case 9: settings[SET_POWER].v = (uint8_t)((settings[SET_POWER].v + 1) % 3); settings_apply(SET_POWER);
 		{ char t[80], *p = put_s(t, "TX power "); put_s(p, v_pow[settings[SET_POWER].v]); toast(t); } return;
 	case 10: key_lock = !key_lock; status_bar(); toast(key_lock ? "Keys locked: hold Back or this key to unlock" : "Keys unlocked"); return;	// 1.5: the same key unlocks

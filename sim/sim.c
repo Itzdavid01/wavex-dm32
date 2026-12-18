@@ -417,6 +417,7 @@ int main(int argc, char **argv)
 			int k = key_of(t);
 			if (!strncmp(t, "poke:", 5)) { int at = 0, v = 0; if (sscanf(t + 5, "%d,%d", &at, &v) == 2 && at >= 0 && at < 255) saved.x[at] = (uint8_t)v; continue; }	// tests: a saved byte, as the PC's save leaves it (poke:206,8 then reapply)
 			if (!strcmp(t, "reapply")) { ui_reapply(); continue; }	// tests: what the PC's 'C' does once it has saved
+			if (!strcmp(t, "0knob+") || !strcmp(t, "0knob-")) { ui_key_raw(K_0); ui_key(K_0); ui_knob(t[5] == '+' ? 1 : -1); ui_key_raw(0); continue; }	// tests: the knob turned with 0 held (the 0 is typed first, as on the radio)
 			if (!strcmp(t, "knob+") || !strcmp(t, "knob-")) { ui_knob(t[4] == '+' ? 1 : -1); continue; }	// tests: the channel knob, a click clockwise (+) or back (-)
 			if (!strcmp(t, "watchkeys")) { fl_keys = 1; continue; }
 			if (k) {

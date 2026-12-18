@@ -174,12 +174,12 @@ static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel",
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu" };	// test build: Quick menu (qmenu.inc)
-#define KEYACT_N 21
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+#define KEYACT_N 22
 #define KEYACT_QMENU 20
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel",
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel",
@@ -3368,6 +3368,7 @@ static void dmrchk_key(int k)
 
 #include "wx11.inc"
 #include "contacts_ui.inc"
+static int zero_knob;		// the knob is turned with 0 held: it changes zones, whatever Settings > Knob turns says (ui_knob, home_key)
 static int knob_turn;		// test build: the key being handled is the channel knob (home_key, qmenu.inc)
 #include "qmenu.inc"		// test build: the quick menu
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
@@ -4564,7 +4565,7 @@ static void home_key(int k)
 	switch (k) {
 	case K_OK: screen = S_APPS; apps_draw(); return;
 	case K_UP: case K_DOWN:
-		if (knob_turn && settings[SET_KNOB].v && !rv.scan && !radio_is_vfo()) { key_action(k == K_UP ? 8 : 16); return; }	// test build: the knob turns zones (Settings > Keys)
+		if (knob_turn && (settings[SET_KNOB].v || zero_knob) && !rv.scan && !radio_is_vfo()) { key_action(k == K_UP ? 8 : 16); return; }	// test build: the knob turns zones (Settings > Keys)
 		if (rv.scan) { radio_scan_skip(k == K_UP ? 1 : -1); home_live(); return; }	// scanning: on to the next, this way
 		{ int z0 = radio_zone(), v0 = radio_is_vfo();
 		  radio_step(k == K_UP ? 1 : -1);
@@ -4616,7 +4617,13 @@ void ui_knob(int dir)
 {
 	if (screen == S_APP && app_id == A_FM) ui_key(dir > 0 ? K_P2 : K_P1);
 	else if (screen == S_APP && app_id == A_SCOPE) ui_key(dir > 0 ? K_HASH : K_STAR);	// the scope's marker
-	else { knob_turn = 1; ui_key(dir > 0 ? K_UP : K_DOWN); knob_turn = 0; }	// (knob_turn: home_key can turn zones instead; the keys Up / Down always step channels)
+	else {
+		// 0 held and the knob turned, on the home screen: the next / previous zone, whatever "Knob turns" says (as in HK6B-RadioFoundry-DM32,
+		// its issue #2). The 0 itself has already started a typed number ("0"): that goes. Digits typed beyond it: the knob keeps its job
+		zero_knob = screen == S_HOME && raw_key == K_0 && !key_lock && !radio_is_vfo() && (!strcmp(chn_entry, "0") || !strcmp(entry, "0") || (!chn_entry[0] && !entry[0]));
+		if (zero_knob) { chn_entry[0] = 0; entry[0] = 0; }
+		knob_turn = 1; ui_key(dir > 0 ? K_UP : K_DOWN); knob_turn = 0; zero_knob = 0;
+	}	// (knob_turn: home_key can turn zones instead; the keys Up / Down always step channels)
 }
 
 // ---- the power-on PIN: four digits, asked at power-on (Settings > Power-on PIN; set when it is switched on).
