@@ -14,7 +14,7 @@ P
 # the simulator as "make sim" builds it, with the switch, to another file
 make -s -n sim EXTRA="$EXTRA -DWAVEX_NO_GAMES" | sed "s|-o build/sim |-o $less |" | sh 2>/dev/null || { echo "FAIL the simulator doesn't build without the games"; exit 1; }
 ALL=$(run $sim apps)
-check "every app in a full build" "$ALL" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEAT FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB SSTV MESSAGES |"
+check "every app in a full build" "$ALL" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEATERS FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB IMAGES MESSAGES |"
 NOG=$(echo "$ALL" | sed 's/GAMES //')
 check "without the games: gone, the others in their order" "$(run $less apps)" "$NOG"
 check "  the apps after it open from their new place (page 2, 9: TOOLS)" "$(run $less "ok 0 9 app")" "$(run $sim "open:18 app")"
