@@ -242,6 +242,7 @@ int main(int argc, char **argv)
 				if (contacts_find((uint32_t)atol(t + 5), &c) >= 0) printf("%s%s|", c.name, c.priv ? " p" : ""); else printf("-|"); continue;
 			}
 			if (!strncmp(t, "tgnof:", 6)) { int k = 0; unsigned n = 0; sscanf(t + 6, "%d,%u", &k, &n); const char *nm = chans_tg_name(k, n); printf("%s|", nm && *nm ? nm : "-"); continue; }	// tests: a talk group's name, "-" if none
+			if (!strcmp(t, "hkmode")) { extern const char *ui_hk_mode_label(void); printf("%s|", ui_hk_mode_label()); continue; }	// tests: the tile screen's mode chip
 			if (!strcmp(t, "nacnow")) { printf("%03X|", radio_p25_nac_now()); continue; }	// tests: the NAC P25 sends now
 			if (!strcmp(t, "gate")) { extern int (*voice_gate)(void); printf("%d|", voice_gate ? voice_gate() : 1); continue; }	// tests: the call heard plays (1) or is kept silent (0)
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter

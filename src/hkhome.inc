@@ -63,6 +63,8 @@ static void hk_tone_text(char *out)
 	if (tn & 0x8000) { *p++ = 'D'; *p++ = (char)('0' + ((tn >> 6) & 7)); *p++ = (char)('0' + ((tn >> 3) & 7)); *p++ = (char)('0' + (tn & 7)); *p++ = tn & 0x4000 ? 'I' : 'N'; *p = 0; }
 	else { *p++ = 'T'; put_fix(p, tn, 1); }
 }
+static const char *hk_mode_label(void) { return rv.am ? "AM" : mode_brief(mode_name(rv.mode)); }	// the mode chip (rv.mode counts FM, DMR, P25, NXDN: mode_name, not the VFO Mode row's list, which has NXDN before P25)
+const char *ui_hk_mode_label(void) { return hk_mode_label(); }	// tests
 static color_t hk_mode_col(void) { return rv.am || rv.mode == 0 ? HK_GREEN : rv.mode == 1 ? HK_CYAN : HK_AMBER; }
 
 // a call card in the tiles' place (DMR, P25, NXDN)
@@ -143,7 +145,7 @@ static void hk_draw(void)
 	  char pos[24];
 	  if (!radio_is_vfo()) { p = put_u(pos, (uint32_t)radio_index() + 1, 1, ' '); p = put_s(p, "/"); put_u(p, (uint32_t)zone_len(radio_zone()), 1, ' '); }
 	  else { p = put_s(pos, v_step[settings[SET_STEP].v]); (void)p; }
-	  const char *mw = rv.am ? "AM" : mode_brief(v_mode[rv.mode]);
+	  const char *mw = hk_mode_label();
 	  const char *zn = radio_is_vfo() ? "VFO" : zone_name(radio_zone());
 	  const int x = SAFE_W - 3 - (gfx_text_w(&f_tiny, pos) + 10) - 3 - (gfx_text_w(&f_tiny, mw) + 10);	// where the chips start
 	  k = hk_hs(hk_hs(2166136261u, pos), mw); HK_HV(k, hk_mode_col());

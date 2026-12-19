@@ -89,4 +89,9 @@ run "t:100 vfo:145500000 t:300 p2 t:300" sq
 differ "squelch up: the SQUELCH tile changes" fm "$TILES" sq
 run "t:100 vfo:145500000 t:300 hold:* t:300" mon
 differ "Monitor: the state pill changes" fm "$PILL" mon
+chip() { r=$(SIM_HK=1 SIM_FLASH=/nonexistent $sim "quiet $2 t:300 hkmode" $out.chip | tr -d '\n'); if [ "$r" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $r, want $3"; fails=$((fails+1)); fi; }
+chip "mode chip: FM" "vfo:145500000" "FM|"
+chip "mode chip: DMR" "modech:D1,438000000,1" "DMR|"
+chip "mode chip: P25 says P25 (it said NXDN)" "modech:P1,438000000,3" "P25|"
+chip "mode chip: NXDN says NXDN (it said P25)" "modech:N1,438000000,2" "NXDN|"
 [ $fails = 0 ] && echo "hkhome_test: all ok" || { echo "hkhome_test: $fails failed"; exit 1; }
