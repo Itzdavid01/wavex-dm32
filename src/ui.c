@@ -66,7 +66,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 #define QGRP 11		// Quick settings (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
 #define QGRP2 12	// its "More settings": GPS, cable, power ... (the same for every mode)
@@ -184,7 +184,7 @@ static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone" };
+	"Prev zone", "Next contact", "Prev contact", "Pick contact" };
 static const uint32_t callch_hz[] = { 441000000, 446075000, 446500000, 433450000 };
 static const char *const v_apo[] = { "Off", "30 min", "1 h", "2 h", "4 h" };
 // Time zones by name, with daylight saving worked out from the date (US and European rules)
@@ -337,11 +337,11 @@ static setting_t settings[NSET] = {
 	[SET_TRACK] = { "GPS track", IC_GPS, C_BLUE, 5, v_track, 0 },
 	[SET_SATALARM] = { "Pass alarm", IC_SAT, C_ORANGE, 3, v_satalarm, 0 },
 	[SET_TALIAS] = { "Send alias", IC_CONTACTS, C_GREEN, 2, v_onoff, 0 },
-	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 18, v_keyact, 0 },
-	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 18, v_keyact, 0 },
-	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 18, v_keyact, 16 },	// (PR #153: Quick settings on a new radio)
-	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 18, v_keyact, 0 },
-	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 18, v_keyact, 0 },
+	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 21, v_keyact, 0 },
+	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 21, v_keyact, 0 },
+	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 21, v_keyact, 16 },	// (PR #153: Quick settings on a new radio)
+	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 21, v_keyact, 0 },
+	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 21, v_keyact, 0 },
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
@@ -3504,6 +3504,7 @@ static void wp_tap_reset(void) { mt_tap = -1; }
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: PR #162, a contact's chat from Contacts)
 #include "contacts.inc"		// 1.7: Contacts, a page for each mode
+#include "cycle.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
 #include "ssdv.h"
 #ifndef WAVEX_NO_SSTV
@@ -3674,6 +3675,7 @@ static void app_draw(void)
 	case A_SAT: sats_draw(); return;
 	case A_CONTACTS: contacts_draw(); return;
 	case A_CHEDIT: ched_draw(); return;
+	case A_PICKCT: cy_pick_draw(); return;
 	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
 	case A_FCOUNT: fcount_draw(1); return;
@@ -3764,6 +3766,7 @@ static void app_key(int k)
 	if (app_id == A_CALL) { call_key(k); return; }
 	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
 	if (app_id == A_CHEDIT) { ched_key(k); return; }
+	if (app_id == A_PICKCT) { cy_pick_key(k); return; }
 	if (app_id == A_ZONES && zr_on) {		// 1.3: typing a zone's new name
 		int n = (int)strlen(zr_buf);
 		if (k >= K_0 && k <= K_9) multitap(zr_buf, 16, k);

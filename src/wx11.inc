@@ -21,6 +21,7 @@ static void quick_open(void)
 }
 
 // ---- key actions (Settings > Keys): what SK1, and SK1 / SK2 / P1 / P2 held, do ----
+static void cy_step(int dir); static void cy_pick_open(void);	// (cycle.inc)
 static void key_action(int a)
 {
 	switch (a) {
@@ -45,6 +46,8 @@ static void key_action(int a)
 	case 14: open_app(A_WEATHER); return;
 	case 15: open_app(A_FIND); return;
 	case 16: quick_open(); return;	// (PR #153)
+	case 18: case 19: cy_step(a == 18 ? 1 : -1); return;	// Next / Previous contact (cycle.inc)
+	case 20: cy_pick_open(); return;
 	}
 }
 static int pend_key, pend_fired, k11_bypass;

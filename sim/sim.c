@@ -191,10 +191,10 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
-			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,TX NAC (hex; 0 the radio's)" in a zone of your own, selected
-				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0; sscanf(t + 6, "%15[^,],%u,%u,%x", nm, &hz, &tg, &nac);
+			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,TX NAC (hex; 0 the radio's)[,RX list]" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0, rl = 0; sscanf(t + 6, "%15[^,],%u,%u,%x,%u", nm, &hz, &tg, &nac, &rl);
 				int z = chans_zones() ? 0 : chans_new_zone("P25");
-				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 3; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 3; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1; c.rxg = (uint8_t)rl;
 				void chm_set_nac_tx(chan_t *, int);
 				if (nac) chm_set_nac_tx(&c, (int)nac);
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
@@ -213,6 +213,21 @@ int main(int argc, char **argv)
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strcmp(t, "mode")) { printf("%d/%d|", rv.mode, chans_zones() ? chans_get(0, 0)->digital : -1); continue; }	// tests: the mode in use, and the first channel's as saved
+			if (!strncmp(t, "dmrch:", 6)) {	// tests: a DMR channel "name,Hz,talk group[,RX list]" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, rl = 0; sscanf(t + 6, "%15[^,],%u,%u,%u", nm, &hz, &tg, &rl);
+				int z = chans_zones() ? 0 : chans_new_zone("DMR");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1; c.rxg = (uint8_t)rl;
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "rxg:", 4)) {	// tests: receive list "n,name,tg/tg/..." written as the radio writes it
+				char nm[16] = "", l[128] = ""; int n = 0; sscanf(t + 4, "%d,%15[^,],%127s", &n, nm, l);
+				uint32_t tg[CH_RXG_N] = { 0 }; int k = 0; for (char *s = l; *s && k < CH_RXG_N; ) { tg[k++] = (uint32_t)strtoul(s, &s, 10); if (*s == '/') s++; else break; }	// (not strtok: the script's own loop uses it)
+				chans_rxg_set(n, nm, tg, k); continue;
+			}
+			if (!strncmp(t, "tgname:", 7)) {	// tests: a talk group's name "kind,number,name" (chans.h TGN_: 1 DMR, 2 P25, 3 NXDN, 4 dPMR)
+				char nm[16] = ""; int k = 0; unsigned n = 0; sscanf(t + 7, "%d,%u,%15s", &k, &n, nm); chans_tg_set(k, n, nm); continue;
+			}
+			if (!strcmp(t, "dst")) { printf("%s%u|", radio_dst_group() ? "" : "p", (unsigned)radio_quick_tg()); continue; }	// tests: what PTT talks to now (p: a private call)
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
 			if (!strncmp(t, "dpmrch:", 7)) {	// 1.7 tests: a dPMR channel "name,Hz,Talk to,My ID,colour code (-1 the radio's)" in a zone of your own, selected
 				char nm[16] = ""; unsigned hz = 0, to = 0, me = 0; int cc = -1; sscanf(t + 7, "%15[^,],%u,%u,%u,%d", nm, &hz, &to, &me, &cc);
