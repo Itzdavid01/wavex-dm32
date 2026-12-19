@@ -19,6 +19,9 @@ int codec_ready(void) { return 1; }
 static int given;
 void codec_encode(const int16_t *pcm, uint8_t *bits) { hear(pcm); given++; memset(bits, 0, 49); }
 void codec_decode(const uint8_t *bits, int16_t *pcm) { (void)bits; memset(pcm, 0, 320); }
+void p25tx_vw_begin(void) {}	// 1.7: YSF VW voice (p25tx.c), not tested here (DN is)
+void p25tx_vw_frame(int16_t *pcm, uint8_t cw[18]) { (void)pcm; memset(cw, 0, 18); }
+void p25tx_vw_silence(uint8_t cw[18]) { memset(cw, 0, 18); }
 
 enum { M17, DSTAR, NXDN, NXDN96, YSF, MODES };
 static const char *const name[MODES] = { "M17", "D-STAR", "NXDN", "NXDN96", "YSF" };
