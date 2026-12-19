@@ -21,7 +21,7 @@ hdr = bytearray(16); hdr[0:4] = b'WXC1'; struct.pack_into('<HH', hdr, 4, 1, len(
 for i in range(len(chs)): struct.pack_into('<H', img, 4096 + 2 * i, i); img[3 * 4096 + 40 * i:3 * 4096 + 40 * i + 40] = rec(*chs[i])
 open(sys.argv[1], 'wb').write(img)
 PY
-P="v0=0,v1=4,x254=3,x221=16"	# (x221: SK2 held, Quick settings, as on a new radio)
+P="v0=0,v1=4,x254=3,x221=16,x19=1"	# (x221: SK2 held, Quick settings, as on a new radio; x19: a radio already on 1.7, not moved again)
 AT="open:4 down ok ok"				# the zone list: WaveX, AT -> AT1
 run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/quick_test.bin SIM_POKE="$P" $sim "quiet $AT t:300 $1" /tmp/quick_test.rgb565 | tr -d '\n'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
