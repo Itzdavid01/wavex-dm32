@@ -283,7 +283,8 @@ int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while tran
 int rf_quiet_dbm(void) { return 0; }
 void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 
-int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_tx = 1; return 1; }
+uint32_t sim_phy_hz;	// the frequency of the last digital transmission (tests: "phyhz")
+int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_phy_hz = hz; sim_tx = 1; return 1; }
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 void phy_poll(void) { int16_t x[80]; if (sim_tx && mcw_on()) mcw_fill(x, 80); }	// (10 ms of the Morse tone a turn)
  int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }

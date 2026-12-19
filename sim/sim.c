@@ -190,6 +190,15 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
+			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,TX NAC (hex; 0 the radio's)" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0; sscanf(t + 6, "%15[^,],%u,%u,%x", nm, &hz, &tg, &nac);
+				int z = chans_zones() ? 0 : chans_new_zone("P25");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 3; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
+				void chm_set_nac_tx(chan_t *, int);
+				if (nac) chm_set_nac_tx(&c, (int)nac);
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
 			if (!strncmp(t, "dpmrch:", 7)) {	// 1.7 tests: a dPMR channel "name,Hz,Talk to,My ID,colour code (-1 the radio's)" in a zone of your own, selected
 				char nm[16] = ""; unsigned hz = 0, to = 0, me = 0; int cc = -1; sscanf(t + 7, "%15[^,],%u,%u,%u,%d", nm, &hz, &to, &me, &cc);
 				int z = chans_zones() ? 0 : chans_new_zone("dPMR");
@@ -276,6 +285,8 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "vfomode:", 8)) { radio_set_dmr(atoi(t + 8), 1, 1, 0); ui_redraw(); continue; }	// 1.5: tests: the VFO's mode (3 P25)
 			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
 			if (!strcmp(t, "mcw")) { int mcw_on(void); printf("%d|", mcw_on()); continue; }	// tests: the Morse tone in the microphone's place
+			if (!strcmp(t, "phystall")) { void phy_abort(void); phy_abort(); continue; }	// tests: the physical layer stops during an over, as its watchdog does
+			if (!strcmp(t, "phyhz")) { extern uint32_t sim_phy_hz; printf("%u|", (unsigned)sim_phy_hz); continue; }	// tests: the frequency the last digital transmission was started on
 			if (!strcmp(t, "msg")) { const char *ui_said(void); printf("%s|", ui_said()); continue; }	// tests: the last message shown
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
