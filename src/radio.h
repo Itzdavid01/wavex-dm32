@@ -183,6 +183,10 @@ void radio_dpmr_ids(uint32_t *me, uint32_t *to);	// 1.7: dPMR's IDs PTT sends wi
 extern uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder
 void radio_set_p25(uint16_t nac, uint16_t tg);	// what P25 transmit sends
 uint16_t radio_p25_nac(void);
+int radio_p25_set_nac(uint16_t nac);	// Custom: a NAC typed in the P25 app: 1 if it is temporary (the channel sets its own; 0 ends it), 0 if it
+					// is the radio's, to be saved (0 changes nothing)
+int radio_p25_nac_temp(void);		// that temporary NAC (-1 none)
+uint16_t radio_p25_heard_nac(void);	// the NAC last heard on this frequency (0: none)
 uint16_t radio_p25_tg(void);
 int radio_p25_tx(void);			// 1 talking, 2 finishing
 void radio_roam_set(int mode, int below_dbm, uint32_t after_ms);	// EA7JRS (#66): 0 off, 1 on, 2 keeping your talk group

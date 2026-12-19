@@ -328,7 +328,7 @@ Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or o
 <tr><td align="center" valign="top" width="220"><img src="guide/home_p25.png" width="200" alt="A P25 call: NAC 293, TG 100."><br><sub>A P25 call: NAC 293, TG 100.</sub></td><td align="center" valign="top" width="220"><img src="guide/p25live.png" width="200" alt="The P25 app."><br><sub>The P25 app.</sub></td></tr>
 </table>
 
-Conventional P25 (Phase 1) receives and transmits on the ham bands; set your radio ID first (CONTACTS \> P25 settings \> My P25 ID). Each P25 channel can have its own NAC, TX NAC, talk group and RX list (the channel editor). The P25 app (DIGITAL \> P25 trunking) shows calls and can follow trunked systems (receive only).
+Conventional P25 (Phase 1) receives and transmits on the ham bands; set your radio ID first (CONTACTS \> P25 settings \> My P25 ID). Each P25 channel can have its own NAC, TX NAC, talk group and RX list (the channel editor). The P25 app (DIGITAL \> P25 trunking) shows calls and can follow trunked systems (receive only). In the P25 app <kbd>#</kbd> types a NAC (digits; <kbd>P1</kbd> / <kbd>P2</kbd> step, the way to A-F; <kbd>#</kbd> again takes the NAC last heard on this frequency; <kbd>OK</kbd> sets it). On a channel that sets its own NAC it is used, for sending and listening, until you choose another channel; elsewhere it becomes the radio's NAC. <kbd>OK</kbd> with nothing typed goes back to the channel's.
 
 - <kbd>OK</kbd>: P25 on or off. <kbd>&#42;</kbd>: the talk group you send to. <kbd>&#35;</kbd>: the NAC.
 - <kbd>0</kbd>: trunking on or off. <kbd>1</kbd>: filter (every talk group, yours first, or yours only). <kbd>2</kbd> / <kbd>3</kbd>: add this control channel to the systems / clear the list.
