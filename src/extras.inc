@@ -832,7 +832,7 @@ static uint8_t mo_air; static const char *mo_air_note;
 static const char *cwb_code(char c);	// (cwb.inc)
 static void morse_digital(void)
 {
-	static const char *const nm[9] = { "", "DMR", "NXDN", "P25", "NXDN", "", "YSF", "M17", "D-STAR" };
+	static const char *const nm[9] = { "", "DMR", "NXDN", "P25", "NXDN", "dPMR", "YSF", "M17", "D-STAR" };
 	int m = radio_digital();
 	if (m == 1 && !codec_ready()) { toast("No voice codec installed"); return; }	// (the others' PTT says so)
 	mcw_start(mo_txt, mo_wpm, cwb_code, m == 3 ? MCW_P25 : MCW_LEVEL);	// before PTT: not a moment of microphone

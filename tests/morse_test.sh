@@ -9,14 +9,13 @@ check "P25: # sends, then the radio listens again by itself" "$(run "$P25 # msg 
 check "  a key stops it, and types nothing" "$(run "$P25 # t:600 txst 5 t:300 txst mcw msg")" "1|0|0|Stopped|"
 check "  PTT stops it; pressed again it is voice" "$(run "$P25 # t:600 PTT t:100 PTTUP t:300 txst mcw PTT t:100 txst mcw")" "0|0|1|0|"
 check "  the radio stopped by itself (the layer's watchdog, four times): the microphone is back, not transmitting" "$(run "$P25 # t:200 phystall t:50 phystall t:50 phystall t:50 phystall t:100 txst mcw")" "0|0|"
-check "P25 without an ID: refused, the microphone is back" "$(run "myid:0 vfo:438000000 vfomode:3 t:300 open:225 t:100 3 t:1100 # msg txst mcw")" "Set your radio ID (Contacts)|0|0|"
-for m in "1 DMR" "2 NXDN" "4 NXDN" "6 YSF" "7 M17" "8 D-STAR"; do
+check "P25 without an ID: refused, the microphone is back" "$(run "myid:0 vfo:438000000 vfomode:3 t:300 open:225 t:100 3 t:1100 # msg txst mcw")" "Set your P25 ID (Contacts)|0|0|"
+for m in "1 DMR" "2 NXDN" "4 NXDN" "5 dPMR" "6 YSF" "7 M17" "8 D-STAR"; do
 	check "${m#* } (mode ${m% *}): sends, then listens again" "$(run "myid:2321234 mycall vfo:438000000 vfomode:1 t:50 vfomode:${m% *} t:300 open:225 t:100 3 t:1100 # msg t:2000 txst mcw t:4500 txst mcw msg")" "Sending on ${m#* }, 15 wpm Any key stops|1|1|0|0|Sent|"
 	check "  a key stops it" "$(run "myid:2321234 mycall vfo:438000000 vfomode:1 t:50 vfomode:${m% *} t:300 open:225 t:100 3 t:1100 # t:600 5 t:3500 txst mcw msg")" "0|0|Stopped|"
 done
-check "dPMR: receive only, the microphone is back" "$(run "myid:2321234 vfo:438000000 vfomode:5 t:300 open:225 t:100 3 t:1100 # msg txst mcw")" "dPMR: receive only|0|0|"
 codec=
-for m in "1 DMR" "2 NXDN" "6 YSF"; do
+for m in "1 DMR" "2 NXDN" "5 dPMR" "6 YSF"; do
 	check "${m#* } without the voice codec: refused" "$(run "myid:2321234 mycall vfo:438000000 vfomode:1 t:50 vfomode:${m% *} t:300 open:225 t:100 3 t:1100 # msg txst mcw")" "No voice codec installed|0|0|"
 done
 check "FM: as before, its own tone generator" "$(run "vfo:146520000 t:300 open:225 t:100 3 t:1100 # mcw txst")" "0|0|"

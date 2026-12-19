@@ -10,6 +10,7 @@
 //  - The end frame (4.2.2.4, 11.6): FS3, then the end information (end type 00 normal, no ACK asked, no wait time,
 //    CRC-7: 7.7) twice.
 // 2400 symbols a second, +-1050 Hz at +-3 and +-350 Hz at +-1 (14.2, table 14.1); each goes twice to the physical layer.
+#include "mcw.h"
 #include "dpmrtx.h"
 #include "dpmrfec.h"
 #include "codec.h"
@@ -121,7 +122,8 @@ void dpmrtx_poll(void)
 		static uint8_t b[49];
 		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		WX_SYNC(); p_tail += CODEC_FRAME;
-		miclimit_block(&mic_lim, MIC_GAIN_Q8, pcm, pcm, CODEC_FRAME);
+		if (mcw_on()) mcw_fill(pcm, CODEC_FRAME);	// the Morse app's tone instead of the microphone (no mic gain on it)
+		else miclimit_block(&mic_lim, MIC_GAIN_Q8, pcm, pcm, CODEC_FRAME);
 		codec_encode(pcm, b);
 		ambe_encode(b, fq[f_head % FQ]);
 		WX_SYNC(); f_head++;
