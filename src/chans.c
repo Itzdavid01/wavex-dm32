@@ -132,6 +132,28 @@ static int sector_edit(uint32_t addr, const void *data, uint32_t len)	// read th
 	memcpy(sec + off, data, len);
 	return flash_save(base, sec, 4096);
 }
+// WaveX Custom (David, 2026-12-19): our 1.6 builds kept a P25 channel's NAC in bytes 35-36 (0 / FFFF none) without
+// byte 28 bit 7, which 1.7 doesn't read. Once, on the first start after the update (ui.c, migrate17.inc): such a NAC
+// becomes the channel's TX NAC, its RX NAC Any (F7E: every NAC heard, as before), bytes 35-39 are cleared (1.7's unit
+// ID there; 37 was our contact list) and bit 7 set. The channels changed; -1 a flash error
+int chans_migrate_p25_nac(void)
+{
+	int n = 0; uint8_t r[CH_REC];
+	for (uint32_t i = 0; i < CH_RECS; i++) {
+		uint32_t a = RECS + CH_REC * i, nac;
+		if (!flash_read(a, r, CH_REC)) return -1;
+		if (r[14] == 0xFF && r[15] == 0xFF && r[16] == 0xFF && r[17] == 0xFF) continue;	// a free record
+		nac = r[35] | (uint32_t)r[36] << 8;
+		if (r[27] != 3 || r[28] == 0xFF || (r[28] & 0x80) || nac < 1 || nac > 0xFFF) continue;
+		wr16(r + 22, 0x8000u | 0xF7Eu); wr16(r + 24, (uint16_t)(0x8000u | nac)); memset(r + 35, 0, 5); r[28] |= 0x80;
+		uint32_t cut = 4096u - (a & 4095u);	// (a record may run into the next sector)
+		if (cut >= CH_REC) { if (!sector_edit(a, r, CH_REC)) return -1; }
+		else if (!sector_edit(a, r, cut) || !sector_edit(a + cut, r + cut, CH_REC - cut)) return -1;
+		n++;
+	}
+	if (n) chans_load();
+	return n;
+}
 static int header_write(void)		// the header from the zone list in memory
 {
 	uint8_t h[16];

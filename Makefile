@@ -130,6 +130,7 @@ test: sim
 	sh tests/quick_test.sh
 	sh tests/p25stall_test.sh
 	sh tests/p25nac_test.sh
+	sh tests/migrate17_test.sh
 	gcc -O1 -w -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/mcw.c -lm
 	./build/dmr_host
 	gcc -O1 -w -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c src/ambe.c src/mini.c

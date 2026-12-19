@@ -159,7 +159,11 @@ int sim_ch_hit(uint32_t a, uint32_t n)
 }
 // your DMR contacts (contacts.c): one sector, empty at the start of each run
 static unsigned char sim_ct[4096]; static int sim_ct_init;
-static int sim_ct_hit(uint32_t a, uint32_t n) { if (!sim_ct_init) { memset(sim_ct, 0xFF, sizeof sim_ct); sim_ct_init = 1; } return a >= 0xFBC000u && a + n <= 0xFBD000u; }
+static int sim_ct_hit(uint32_t a, uint32_t n) { if (!sim_ct_init) { memset(sim_ct, 0xFF, sizeof sim_ct); sim_ct_init = 1;
+#ifndef WASM
+	if (getenv("SIM_CT_SEEDED")) { memcpy(sim_ct, "WXCT", 4); sim_ct[4] = sim_ct[5] = 0; sim_ct[6] = 16; sim_ct[7] = 0; sim_ct[8] = 1; }	// tests: a radio that has run 1.7 (its contacts all deleted)
+#endif
+	} return a >= 0xFBC000u && a + n <= 0xFBD000u; }
 int sim_ct_read(uint32_t a, void *b, uint32_t n) { if (!sim_ct_hit(a, n)) return 0; memcpy(b, sim_ct + (a - 0xFBC000u), n); return 1; }
 static unsigned char sim_wp[4096]; static int sim_wp_init;	// 1.7: the waypoints' sector (waypts.c)
 static int sim_wp_hit(uint32_t a, uint32_t n) { if (!sim_wp_init) { memset(sim_wp, 0xFF, sizeof sim_wp); sim_wp_init = 1; } return a >= 0xFBD000u && a + n <= 0xFBE000u; }

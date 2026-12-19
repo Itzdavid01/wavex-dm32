@@ -4586,14 +4586,18 @@ static void about_draw(void)
 	gfx_text_c(&f_tiny, SAFE_W / 2, 292, "Back: Settings", C_DIM, C_BG);	// (the hints' size)
 }
 
+#include "migrate17.inc"		// Custom: our 1.6 data onto 1.7, once
 // ---- dispatch ----
 void ui_init(void)
 {
 	memset(&rv, 0, sizeof rv);
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
+	int fresh17 = saved.v[0] == 0xFF;	// Custom: nothing saved yet (asked before settings_restore writes the rows)
 	settings_restore();
 	ui_crypt_apply();
+	{ int first17 = mig17_first();	// Custom: asked before 1.7's first start marks Contacts
 	contacts_seed(tgs, NTGS);	// the first start only: the talk groups above become contacts (contacts.h)
+	migrate17(first17, fresh17); }
 	waypts_load();			// 1.7: your waypoints (the three of 1.6 come over once)
 	sats_init();
 	fm_khz = saved.fm_khz >= 65000 && saved.fm_khz <= 108000 ? saved.fm_khz : 100000;
