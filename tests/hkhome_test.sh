@@ -55,4 +55,28 @@ run "t:100 $Z12 sel:3,0 t:300" ch
 run "t:100 $Z12 sel:3,0 t:300 1 t:100" chtyping
 differ "typing a channel number shows it" chtyping "$PANEL" ch
 differ "  and how to finish it" chtyping "$HINT" ch
+# drawn by parts (2026-12-18): a change paints only what changed, in place, so the screen doesn't blink (upstream #74's
+# counter, SIM_FLICKER: pixels a redraw set to a colour they had neither before nor after). Before, every signal-level
+# change and every scan step cleared and repainted the whole screen: about 42,000 pixels each.
+flick() { got=$(SIM_HK=1 SIM_FLASH=/nonexistent SIM_FLICKER=1 $sim "quiet $3" $out.f 2>/dev/null | tail -1 | sed -n 's/^flicker: \([0-9]*\) pixels.*/\1/p')
+	if [ -n "$got" ] && [ "$got" -le "$2" ]; then echo "ok   $1 ($got pixels)"; else echo "FAIL $1: ${got:-no count} pixels, at most $2"; fails=$((fails+1)); fi; }
+Z4="zonech:Four,A,146520000 zonech:Four,B,146540000 zonech:Four,C,146560000 zonech:Four,D,146580000"
+flick "no blink: the home screen standing" 100 "t:4000"
+flick "no blink: transmitting and back" 200 "PTT t:2000 PTTUP t:1500"
+flick "no blink: the signal meter moving" 1000 "$Z4 rx:5 t:500 rx:9 t:500 rx:2 t:500"
+flick "little blink: scanning, 3 s (was 1.26 M)" 45000 "$Z4 # t:3000"
+flick "little blink: Up and Down" 6000 "$Z4 watchkeys up down up down"
+# and what is left on the screen is what a whole drawing of the same moment shows (hk:1 draws it whole). Below the status
+# bar (not the tile screen's), and with no message showing (a whole drawing wipes it)
+whole() { run "$2" p; run "$2 hk:1" w
+	if [ "$(crop $out.p 0 240 31 320 | md5sum)" = "$(crop $out.w 0 240 31 320 | md5sum)" ]; then echo "ok   $1"; else echo "FAIL $1: not what a whole drawing shows"; fails=$((fails+1)); fi; }
+whole "by parts = whole: scanning" "$Z4 # t:2500"
+whole "by parts = whole: Up and Down" "$Z4 up t:200 down t:200 up t:200"
+whole "by parts = whole: a frequency typed and taken back" "$Z4 1 4 6 t:300 back back t:300 t:2600"
+whole "by parts = whole: a channel number typed, then a frequency" "$Z4 3 t:300 back t:300 2 t:300 back 1 4 t:300"
+whole "by parts = whole: a long name, then a short one" "zonech:Zone-with-a-long-name,A-very-long-channel-name,146520000 zonech:Z,B,446000000 t:300 sel:1,0 t:300"
+whole "by parts = whole: VFO and back" "$Z4 t:300 vfo:145500000 t:300 sel:0,1 t:300"
+whole "by parts = whole: a signal" "$Z4 rx:9 t:300"
+whole "by parts = whole: DMR, then FM" "modech:D1,438000000,1 t:300 zonech:Z,F,146520000 t:300"
+whole "by parts = whole: dual watch on" "t:100 vfo:145500000 open:213 ok open:-1 t:1000"
 [ $fails = 0 ] && echo "hkhome_test: all ok" || { echo "hkhome_test: $fails failed"; exit 1; }
