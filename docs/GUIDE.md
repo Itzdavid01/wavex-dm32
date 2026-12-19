@@ -69,7 +69,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 
 **Settings \> Keys** can change what a press of SK1 and SK2 does, and give SK1, SK2, P1 and P2 a job when held (0.7 s): FM radio, Flashlight, Monitor, Scan, Call app, S-meter, VFO / channel, Next zone, Prev zone, TX power, Key lock, Dual watch, Text app, GPS, Weather, Find channel, Quick settings, Next contact, Prev contact or Pick contact. P1 and P2 holds work on the home screen only.
 
-**Next contact** and **Prev contact** step what PTT talks to on a DMR, P25, NXDN or dPMR channel: the talk groups of the channel's RX list, in its order, or without one your contacts of that mode (DMR: Contacts' list; P25, NXDN, dPMR: the talk groups named for that mode). Past the last it is the channel's own again; another channel starts from its own. **Pick contact** shows them to choose from. A message says which one and its place, like "2/5 Cluster TG 2".
+**Next contact** and **Prev contact** step what PTT talks to on a DMR, P25, NXDN or dPMR channel: the talk groups of the channel's RX list first, in its order, then your contacts of that mode (DMR: Contacts' list; P25, NXDN, dPMR: the talk groups named for that mode; one already in the RX list comes once). Past the last it is the channel's own again; another channel starts from its own. **Pick contact** shows them to choose from. A message says which one and its place, like "2/5 Cluster TG 2".
 
 <a id="home"></a>
 

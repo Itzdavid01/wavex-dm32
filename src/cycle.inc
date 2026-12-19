@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ---- Next contact / Previous contact / Pick contact (Settings > Keys). WaveX Custom's contact keys, on 1.7's own
-// contacts and receive lists. On a channel with a receive list: its talk groups, in the list's order. Without one (and
-// on the VFO): this mode's contacts, DMR your contacts as Contacts lists them (group and private), P25 / NXDN / dPMR
+// contacts and receive lists. On a channel with a receive list its talk groups come first, in the list's order (David,
+// 2026-12-19), then (and without one, and on the VFO) this mode's contacts, DMR your contacts as Contacts lists them (group and private), P25 / NXDN / dPMR
 // the talk groups named for that mode, in number order. The one chosen is the channel's destination, as Contacts sets
 // it (until another channel is chosen); past the last it is the channel's own again. Included by ui.c after
 // contacts.inc ----
@@ -11,19 +11,17 @@ static int cy_mode(void) { int d = radio_digital(); return d >= 1 && d <= 5 ? d 
 static int cy_kind(int d) { return d == 3 ? TGN_P25 : d == 2 || d == 4 ? TGN_NXDN : d == 5 ? TGN_DPMR : TGN_DMR; }
 static int cy_rxg(void) { const chan_t *c = radio_dch(); return c && chm_has_rxg(c->digital) ? c->rxg : 0; }	// the channel's receive list (0 none)
 static void cy_name(cy_t *e, const char *s) { memset(e->name, 0, sizeof e->name); if (s) strncpy(e->name, s, 12); }
-static int cy_get(int i, cy_t *e)	// the i-th of the cycle (from 1): 1 if there is one; i 0: how many there are
+static int cy_rx(uint32_t tg[CH_RXG_N])	// the channel's receive list, packed: how many talk groups (0: none, or no list)
 {
-	int d = cy_mode(), n = 0, l = cy_rxg();
-	if (!d) return 0;
-	if (l) {
-		char nm[9]; uint32_t tg[CH_RXG_N]; memset(tg, 0, sizeof tg);
-		if (!chans_rxg(l, nm, tg)) return 0;
-		for (int k = 0; k < CH_RXG_N; k++) {
-			if (!tg[k] || tg[k] == 0xFFFFFFFFu) continue;
-			if (++n == i) { e->num = tg[k]; e->grp = 1; cy_name(e, ct_name_of(tg[k])); return 1; }
-		}
-		return i ? 0 : n;
-	}
+	int l = cy_rxg(), n = 0; char nm[9];
+	memset(tg, 0, sizeof(uint32_t) * CH_RXG_N);
+	if (!l || !chans_rxg(l, nm, tg)) return 0;
+	for (int k = 0; k < CH_RXG_N; k++) if (tg[k] && tg[k] != 0xFFFFFFFFu) tg[n++] = tg[k];
+	return n;
+}
+static int cy_mode_get(int i, cy_t *e)	// this mode's contacts (from 1): 1 if there is one; i 0: how many
+{
+	int d = cy_mode(), n = 0;
 	if (d == 1) {
 		contact_t c; int cn = contacts_count();
 		if (!i) return cn;
@@ -32,6 +30,20 @@ static int cy_get(int i, cy_t *e)	// the i-th of the cycle (from 1): 1 if there 
 	}
 	int kind = cy_kind(d); uint32_t v;
 	for (int k = 0; (v = chans_tg_at(kind, k)) != 0; k++) if (++n == i) { e->num = v; e->grp = 1; cy_name(e, chans_tg_name(kind, v)); return 1; }
+	return i ? 0 : n;
+}
+static int cy_get(int i, cy_t *e)	// the i-th of the cycle (from 1): 1 if there is one; i 0: how many there are. The
+{					// channel's receive list first, then this mode's contacts (a group already in the list once only)
+	if (!cy_mode()) return 0;
+	uint32_t tg[CH_RXG_N]; int nr = cy_rx(tg), n = nr, m = cy_mode_get(0, 0);
+	if (i >= 1 && i <= nr) { e->num = tg[i - 1]; e->grp = 1; cy_name(e, ct_name_of(tg[i - 1])); return 1; }
+	cy_t c;
+	for (int k = 1; k <= m; k++) {
+		if (!cy_mode_get(k, &c)) continue;
+		int dup = 0; for (int j = 0; j < nr && !dup; j++) dup = c.grp && c.num == tg[j];
+		if (dup) continue;
+		if (++n == i) { *e = c; return 1; }
+	}
 	return i ? 0 : n;
 }
 static int cy_on(void)			// the one of the cycle in use now: its place (0: the channel's own)
@@ -62,7 +74,7 @@ static void cy_say(int p, int n, const cy_t *e)	// "2/5 LOCAL\nTG 9", or the cha
 static int cy_ready(void)		// on a mode with talk groups, with some to go through; else says why
 {
 	if (!cy_mode()) { toast("Contacts: on DMR, P25,\nNXDN or dPMR"); return 0; }
-	if (!cy_get(0, 0)) { toast(cy_rxg() ? "The channel's RX list\nhas no talk groups" : "No contacts of this mode"); return 0; }
+	if (!cy_get(0, 0)) { toast("No contacts of this mode"); return 0; }
 	return 1;
 }
 static void cy_step(int dir)		// Next contact (1) / Previous contact (-1)
