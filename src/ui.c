@@ -851,6 +851,7 @@ static int home_full;
 #ifndef WAVEX_CLASSIC_HOME
 static int hk_mock = 1;	// the tile home screen is the home screen (the sim tests turn it off, they check the classic one)
 static void hk_draw(void);
+static void hk_meter(int all);
 #define HK_ON() (hk_mock)	// the mock is the home screen, except in dual watch (classic then)
 #else
 #define HK_ON() 0
@@ -964,7 +965,7 @@ static int mic_seg_now(void)
 static void home_meter(void)
 {
 #ifndef WAVEX_CLASSIC_HOME
-	if (HK_ON()) { hk_draw(); return; }
+	if (HK_ON()) { hk_meter(0); return; }	// the meter alone: it changes many times a second
 #endif
 	int lv = rv.tx ? (mic_seg >= 0 ? mic_seg : 5 + 5 * settings[SET_POWER].v) : rv.level;	// transmitting: the power level in red (FM: the mic, EA7JRS #76)
 	if (home_full) gfx_fill(10, METER_Y - 2, 204, 21, C_CARD);	// the segments are drawn over what they were
@@ -1267,7 +1268,7 @@ static void home_draw(void)
 	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
 	status_bar();
 #ifndef WAVEX_CLASSIC_HOME
-	if (HK_ON()) { hk_draw(); return; }
+	if (HK_ON()) { hk_force = 1; hk_draw(); return; }	// cleared: drawn whole
 #endif
 	gfx_round2(CARD_X, HOME_Y, CARD_W, CARD_H, 16, C_CARD, C_BG, C_BG);
 	home_full = 1;
