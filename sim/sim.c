@@ -16,6 +16,7 @@
 #include "../src/radio.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
+#include "../src/contacts.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
 #include "../src/nxdn.h"
@@ -235,6 +236,12 @@ int main(int argc, char **argv)
 				char nm[16] = ""; int k = 0; unsigned n = 0; sscanf(t + 7, "%d,%u,%15s", &k, &n, nm); chans_tg_set(k, n, nm); continue;
 			}
 			if (!strcmp(t, "dst")) { printf("%s%u|", radio_dst_group() ? "" : "p", (unsigned)radio_quick_tg()); continue; }	// tests: what PTT talks to now (p: a private call)
+			if (!strcmp(t, "mig17")) { extern int ui_mig17_ran(void); printf("%d|", ui_mig17_ran()); continue; }	// Custom tests: what the 1.7 move did at this start (1 channels, 2 contacts, 4 keys)
+			if (!strncmp(t, "ctof:", 5)) {	// tests: a contact by ID, "name p|" (p: a private call), "-|" if none
+				contact_t c; memset(&c, 0, sizeof c);
+				if (contacts_find((uint32_t)atol(t + 5), &c) >= 0) printf("%s%s|", c.name, c.priv ? " p" : ""); else printf("-|"); continue;
+			}
+			if (!strncmp(t, "tgnof:", 6)) { int k = 0; unsigned n = 0; sscanf(t + 6, "%d,%u", &k, &n); const char *nm = chans_tg_name(k, n); printf("%s|", nm && *nm ? nm : "-"); continue; }	// tests: a talk group's name, "-" if none
 			if (!strcmp(t, "nacnow")) { printf("%03X|", radio_p25_nac_now()); continue; }	// tests: the NAC P25 sends now
 			if (!strcmp(t, "gate")) { extern int (*voice_gate)(void); printf("%d|", voice_gate ? voice_gate() : 1); continue; }	// tests: the call heard plays (1) or is kept silent (0)
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
