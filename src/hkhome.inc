@@ -229,7 +229,7 @@ static void hk_draw(void)
 	  const int n1 = (SAFE_W - 4 - 6) * 3 / 10, n3 = SAFE_W - 4 - 6 - 2 * n1, nx2 = 2 + n1 + 3, nx3 = nx2 + n1 + 3;
 	  const char *pwr = v_pow[settings[SET_POWER].v];
 	  const int card = rv.rx && (rv.mode == 1 || rv.mode == 2 || rv.mode == 3 || rv.mode == 4);
-	  k = 2166136261u; HK_HV(k, card); HK_HV(k, (card || rv.dual) && toast_ms); HK_HV(k, rv.am);	// a message changes only the call card's height and covers the other side's tile; HK_HV(k, rv.mode); k = hk_hs(k, pwr);
+	  k = 2166136261u; HK_HV(k, card); HK_HV(k, (card || rv.dual) && toast_ms); HK_HV(k, rv.am); HK_HV(k, rv.mode); k = hk_hs(k, pwr);	// a message changes only the call card's height and covers the other side's tile
 	  if (card) {
 		HK_HV(k, rv.group); HK_HV(k, rv.tg); HK_HV(k, rv.src); HK_HV(k, rv.ts); HK_HV(k, rv.cc); HK_HV(k, dmr_call.emergency); k = hk_hs(k, dmr_call.alias);
 		HK_HV(k, p25.group); HK_HV(k, p25.tg); HK_HV(k, p25.dst); HK_HV(k, p25.lc_ok); HK_HV(k, p25.src); HK_HV(k, p25.nac);

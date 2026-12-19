@@ -949,7 +949,9 @@ static int pill_at(int x, const char *s, color_t c, const font_t *f, int pad)
 }
 static void home_pills(void)
 {
-	if (HK_ON()) return;
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); return; }	// test build: the tiles show the squelch and MON (only what changed is drawn)
+#endif
 	char ch[80], sq[80], sq2[80], *p;
 	// 1.1.3: the side in use always shows, in a red pill of its own ("A" from the start, not "CH" until * was used)
 	if (rv.scan) put_s(ch, "SCAN");

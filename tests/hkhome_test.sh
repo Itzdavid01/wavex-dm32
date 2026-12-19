@@ -79,4 +79,14 @@ whole "by parts = whole: VFO and back" "$Z4 t:300 vfo:145500000 t:300 sel:0,1 t:
 whole "by parts = whole: a signal" "$Z4 rx:9 t:300"
 whole "by parts = whole: DMR, then FM" "modech:D1,438000000,1 t:300 zonech:Z,F,146520000 t:300"
 whole "by parts = whole: dual watch on" "t:100 vfo:145500000 open:213 ok open:-1 t:1000"
+whole "by parts = whole: squelch up and down (P2, P1)" "t:100 vfo:145500000 t:300 p2 t:300 p2 p1 t:300"
+whole "by parts = whole: Monitor (hold *)" "t:100 vfo:145500000 t:300 hold:* t:300"
+run "t:100 vfo:145500000 t:300 set:54,9 sk1 t:300" pw; run "t:100 vfo:145500000 t:300 set:54,9 sk1 t:300 hk:1" pww
+same "TX power on a key: the POWER tile at once, as a whole drawing shows it (above its message)" pw "12 232 190 275" pww
+differ "  the POWER tile changed" fm "12 232 190 275" pw
+whole "TX power on a key, after its message: by parts = whole" "t:100 vfo:145500000 t:300 set:54,9 sk1 t:2500"
+run "t:100 vfo:145500000 t:300 p2 t:300" sq
+differ "squelch up: the SQUELCH tile changes" fm "$TILES" sq
+run "t:100 vfo:145500000 t:300 hold:* t:300" mon
+differ "Monitor: the state pill changes" fm "$PILL" mon
 [ $fails = 0 ] && echo "hkhome_test: all ok" || { echo "hkhome_test: $fails failed"; exit 1; }
