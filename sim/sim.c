@@ -228,6 +228,8 @@ int main(int argc, char **argv)
 				char nm[16] = ""; int k = 0; unsigned n = 0; sscanf(t + 7, "%d,%u,%15s", &k, &n, nm); chans_tg_set(k, n, nm); continue;
 			}
 			if (!strcmp(t, "dst")) { printf("%s%u|", radio_dst_group() ? "" : "p", (unsigned)radio_quick_tg()); continue; }	// tests: what PTT talks to now (p: a private call)
+			if (!strcmp(t, "nacnow")) { printf("%03X|", radio_p25_nac_now()); continue; }	// tests: the NAC P25 sends now
+			if (!strcmp(t, "gate")) { extern int (*voice_gate)(void); printf("%d|", voice_gate ? voice_gate() : 1); continue; }	// tests: the call heard plays (1) or is kept silent (0)
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
 			if (!strncmp(t, "dpmrch:", 7)) {	// 1.7 tests: a dPMR channel "name,Hz,Talk to,My ID,colour code (-1 the radio's)" in a zone of your own, selected
 				char nm[16] = ""; unsigned hz = 0, to = 0, me = 0; int cc = -1; sscanf(t + 7, "%15[^,],%u,%u,%u,%d", nm, &hz, &to, &me, &cc);
@@ -349,8 +351,9 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "notes")) { int a, b; ui_notes(&a, &b); printf("txt=%d call=%d|", a, b); continue; }	// 1.6: tests: the top bar's TXT and CALL counts
 			if (!strcmp(t, "fmp")) { int n = fmp_count(saved.x + FMP_AT); printf("%d", n); for (int i = 0; i < n; i++) printf(":%d", fmp_get(saved.x + FMP_AT, i)); printf("|"); continue; }	// 1.5.1: the FM presets
 			if (!strcmp(t, "hz")) { printf("%u%s|", (unsigned)rv.hz, rv.scan ? "s" : ""); continue; }	// 1.5: tests: the frequency the radio is on (s: scanning)
-			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group
-				extern p25_state_t p25; p25.lc_ok = 1; p25.group = 1; p25.tg = (uint16_t)atoi(t + 8); p25.src = 1234567; p25.nac = 0x293; p25.active = 1;
+			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group ("tg[,NAC hex]"; 293 without)
+				extern p25_state_t p25; unsigned tg = 0, nac = 0x293; sscanf(t + 8, "%u,%x", &tg, &nac);
+				p25.lc_ok = 1; p25.group = 1; p25.tg = (uint16_t)tg; p25.src = 1234567; p25.nac = (uint16_t)nac; p25.active = 1;
 				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
 				continue;
 			}

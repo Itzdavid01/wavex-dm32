@@ -1510,7 +1510,20 @@ static void p25_track(void)		// once a second: a new call (or a new talker) goes
 	p25_log[0].enc = p25_encrypted(); p25_log[0].h = time_known ? rv.hour : 99; p25_log[0].m = rv.minute;
 	if (p25_nlog < P25_LOG) p25_nlog++;
 }
-static uint32_t p25_tg_edit; static int p25_editing;	// typing a talk group: * starts, OK sets
+static uint32_t p25_tg_edit; static int p25_editing;	// 1 typing a talk group: * starts, OK sets; 2 typing a NAC: # starts (Custom)
+static uint16_t p25_nac_edit; static int p25_nac_n;	// the NAC typed so far, its digits (0: nothing yet)
+static int p25_ed_vfo, p25_ed_z, p25_ed_i;		// where it is being typed
+static void p25_edit(int what)
+{
+	p25_editing = what; p25_tg_edit = 0; p25_nac_edit = 0; p25_nac_n = 0;
+	p25_ed_vfo = radio_is_vfo(); p25_ed_z = radio_zone(); p25_ed_i = radio_index();
+}
+static int p25_edit_gone(void)	// 1: the channel changed while a number was being typed (a scan, the PC): the number goes, it was for the other one
+{
+	if (!p25_editing || (p25_ed_vfo == radio_is_vfo() && p25_ed_z == radio_zone() && p25_ed_i == radio_index())) return 0;
+	p25_editing = 0;
+	return 1;
+}
 static void p25_save_tx(void)
 {
 	saved.v[20] = (uint8_t)(radio_p25_nac() >> 8); saved.v[21] = (uint8_t)radio_p25_nac();
@@ -1523,9 +1536,10 @@ static void p25_draw(int full)
 	char t[96], *p;	// 1.1.2: room for the diagnostic line (40 overflowed while sending and crashed the radio)
 	static const char hx[] = "0123456789ABCDEF";
 	int on = rv.mode == 2;
+	if (p25_edit_gone()) full = 1;
 	if (full) {
 		app_title("P25");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 278, on ? "*: TG   #: NAC   0: trunking   1: filter" : "OK: listen to P25 here", C_DIM, C_BG);	// 1.7: the keys written out
+		gfx_text_c(&f_tiny, SAFE_W / 2, 278, p25_editing == 2 ? "NAC: P1 P2 for A-F   # heard   OK sets" : on ? "*: TG   #: NAC   0: trunking   1: filter" : "OK: listen to P25 here", C_DIM, C_BG);	// 1.7: the keys written out
 		if (on) gfx_text_c(&f_tiny, SAFE_W / 2, 293, "2 3: systems   4: skip TG   5: hold TG", C_DIM, C_BG);
 	}
 	// issue #74: each part is drawn in one go (gfx_text_panel), the cards only on a full drawing: this runs each second
@@ -1535,9 +1549,10 @@ static void p25_draw(int full)
 	// what PTT sends
 	ni = 0;
 	p = put_s(t, radio_p25_tx() ? "SENDING  NAC " : "TX  NAC ");
-	for (int i = 8; i >= 0; i -= 4) *p++ = hx[(radio_p25_nac_now() >> i) & 15];	// 1.7: the channel's own where it has them
+	if (p25_editing == 2) { for (int i = p25_nac_n * 4 - 4; i >= 0; i -= 4) *p++ = hx[(p25_nac_edit >> i) & 15]; *p++ = '_'; }
+	else for (int i = 8; i >= 0; i -= 4) *p++ = hx[(radio_p25_nac_now() >> i) & 15];	// 1.7: the channel's own where it has them (Custom: or the one typed here)
 	p = put_s(p, "  TG ");
-	if (p25_editing) { p = put_u(p, p25_tg_edit, 1, ' '); *p++ = '_'; *p = 0; }
+	if (p25_editing == 1) { p = put_u(p, p25_tg_edit, 1, ' '); *p++ = '_'; *p = 0; }
 	else p = put_u(p, radio_p25_tg_now(), 1, ' ');
 	p = put_s(p, "  ID ");
 	if (radio_p25_id_now()) put_u(p, radio_p25_id_now(), 1, ' '); else put_s(p, "not set");
@@ -1614,6 +1629,36 @@ static void p25_draw(int full)
 	gfx_text_panel(0, 236, SAFE_W, 20, C_BG, it, ni);
 #undef P_ADD
 #undef P_ADDC
+}
+// Custom (ours since 1.6, kept on 1.7 by David): typing a NAC. Digits, P1 / P2 step (the way to A-F: 9, P2, 5, 4 is
+// A54), # the one last heard here, OK sets: on a channel that sets its NAC, for now (until another channel); elsewhere
+// the radio's, saved. OK with nothing typed: back to the channel's own
+static void p25_nac_key(int k)
+{
+	if (k >= K_0 && k <= K_9) {
+		if (p25_nac_n == 3) p25_nac_edit = 0, p25_nac_n = 0;	// full: the next digit starts a new one
+		p25_nac_edit = (uint16_t)(p25_nac_edit << 4 | (k - K_0)); p25_nac_n++;
+		p25_draw(0);
+	} else if (k == K_P1 || k == K_P2) {
+		if (!p25_nac_n) p25_nac_edit = (uint16_t)radio_p25_nac_now(), p25_nac_n = 3;
+		p25_nac_edit = (uint16_t)((p25_nac_edit + (k == K_P2 ? 1 : -1)) & 0xFFF);
+		if (!p25_nac_edit) p25_nac_edit = k == K_P2 ? 1 : 0xFFF;	// (000 is none)
+		while (p25_nac_edit >> 4 * p25_nac_n) p25_nac_n++;
+		p25_draw(0);
+	} else if (k == K_HASH) {
+		if (!radio_p25_heard_nac()) { toast("No NAC heard yet"); return; }
+		p25_nac_edit = radio_p25_heard_nac(); p25_nac_n = 3;
+		p25_draw(0);
+	} else if (k == K_OK) {
+		int was = radio_p25_nac_now(), typed = p25_nac_n;
+		p25_editing = 0;
+		if (typed && !p25_nac_edit) { p25_draw(1); toast("NAC 001-FFF"); return; }
+		int temp = radio_p25_set_nac(p25_nac_edit);
+		if (typed && !temp) p25_save_tx();
+		p25_draw(1);
+		if (!typed) { if (radio_p25_nac_now() != was) toast("Back to the channel's NAC"); return; }
+		toast(temp ? "NAC on this channel\n(until you change channel)" : "NAC set");
+	}
 }
 // ---- signals: what the FM decoders heard (Settings > Decoders) ----
 static void signals_draw(int full)
@@ -3689,6 +3734,7 @@ static void open_app(int id)
 {
 	if (app_out(id)) { toast("Not in this firmware"); return; }
 	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
+	p25_editing = 0;			// (a number half typed in the P25 app, left by any way)
 	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
@@ -3792,7 +3838,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_GAME && games_back()) return;
 	if (k == K_BACK && app_id == A_FM && fm_list) { fm_list = 0; fm_redraw(); return; }
 	if (k == K_BACK && app_id == A_FM && fm_n) { fm_n = 0; fm_draw_part(0); return; }
-	if (k == K_BACK && app_id == A_P25 && p25_editing) { p25_editing = 0; p25_draw(0); return; }
+	if (k == K_BACK && app_id == A_P25 && p25_editing) { int full = p25_editing == 2; p25_editing = 0; p25_draw(full); return; }	// (a NAC's key line goes too)
 	if (k == K_BACK && app_id == A_INBOX && inbox_back()) return;	// EA7JRS
 	if (k == K_BACK && app_id == A_CHATS && chats_back()) return;
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
@@ -4062,6 +4108,8 @@ static void app_key(int k)
 		return;
 	case A_GAME: games_key(k); return;
 	case A_P25:
+		if (p25_edit_gone()) { p25_draw(1); return; }	// (this key was for the number too)
+		if (p25_editing == 2) { p25_nac_key(k); return; }	// Custom: typing a NAC
 		if (p25_editing) {			// typing the talk group
 			if (k >= K_0 && k <= K_9 && p25_tg_edit < 6554) p25_tg_edit = p25_tg_edit * 10 + (uint32_t)(k - K_0);
 			else if (k == K_OK || k == K_STAR) {
@@ -4074,17 +4122,8 @@ static void app_key(int k)
 			p25_draw(0);
 			return;
 		}
-		if (k == K_STAR) { p25_editing = 1; p25_tg_edit = 0; p25_draw(0); return; }
-		if (k == K_HASH) {			// NAC: the one heard on this frequency, the default 293, the next ones
-			if (radio_p25_nac_own()) { toast("This channel sets its NAC\n(Edit channel)"); return; }	// 1.7
-			uint16_t n = radio_p25_nac();
-			uint16_t heard = p25.nac && p25.nac != 0xF7E ? p25.nac : 0x293;
-			n = n != heard ? heard : n == 0x293 ? 0x001 : 0x293;
-			radio_set_p25(n, radio_p25_tg()); p25_save_tx();
-			toast(n == heard && heard != 0x293 ? "NAC from the air" : "NAC set");
-			p25_draw(1);
-			return;
-		}
+		if (k == K_STAR) { p25_edit(1); p25_draw(0); return; }
+		if (k == K_HASH) { p25_edit(2); p25_draw(1); return; }	// Custom: type a NAC (1.7's # stepped heard / 293 / 001 and refused on a channel with its own)
 		if (k == K_0 && rv.mode == 2) {	// trunking: this frequency is the control channel
 			int now = !radio_trunking();
 			radio_trunk(now);
