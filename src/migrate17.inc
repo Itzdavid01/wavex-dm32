@@ -10,7 +10,8 @@
 // Upstream 1.6 has none of these (its keys stop at 15, its names at kind 3, bytes 35-39 unused): nothing changes there.
 // Included by ui.c before ui_init ----
 #define MIG17_DONE saved.x[19]
-static const uint8_t mig17_keys[] = { SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L };	// rows that take a key action
+static const uint8_t mig17_keys[] = { SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L,	// rows that take a key action
+	SET_SK2, SET_P1K, SET_P2K, SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9 };	// test build: SK2, P1 / P2 short and the quick menu's slots too (their numbers are the key action's from 16 on)
 static int mig17_ran;		// tests: what the last start moved (bit 0 channels, 1 contacts, 2 keys)
 int ui_mig17_ran(void) { return mig17_ran; }
 static int mig17_first(void)	// before contacts_seed: 1 if this radio hasn't run 1.7 (nor been moved)

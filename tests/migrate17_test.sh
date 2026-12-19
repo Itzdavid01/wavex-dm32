@@ -40,6 +40,8 @@ check "  the private contacts are in Contacts, out of the names; a DMR name stay
 check "  key choices from Prev zone on move one place, the rest stay; done once (x19)" \
 	"$(run "$KEYS" "" "x219,x220,x221,x222,x223,x19")" "x219=19 x220=17 x221=20 x222=5 x223=18 x19=1"
 check "  the keys work: SK1 Previous contact (18 in 1.6, 19 now): the last of 16 (14 built in, Bob, Carol)" "$(run "$KEYS" "dmrch:Rpt,438000000,3100 sk1 msg")" "16/16 Worldwide TG 91|"
+check "  test build: SK2, P1 / P2 short and the quick menu slots move too (20 Quick menu, 21 Do nothing in 1.6)" \
+	"$(run "$KEYS,x206=20,x5=21,x6=3,x7=17,x15=19" "" "x206,x5,x6,x7,x15")" "x206=21 x5=22 x6=3 x7=18 x15=20"
 check "moved before (x19): nothing again" "$(run "$KEYS,x19=1" "mig17 sel:0,1 t:100 nacnow ctof:3136002 tgnof:4,3136002" "x220")" "0|293|-|Bob|x220=16"
 R=$(SIM_CT_SEEDED=1 run "$KEYS" "mig17 sel:0,1 t:100 nacnow tgnof:4,3136002" "x220,x19")
 check "a radio that has run 1.7 (Contacts marked): dPMR names and keys stay" "$R" "0|293|Bob|x220=16 x19=1"
