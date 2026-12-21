@@ -177,6 +177,8 @@ void radio_quick_tscc(int ts, int cc);	// Quick settings (PR #153): the DMR chan
 void radio_quick_ran(int ran);		// Pick RAN: this NXDN channel's RAN for now (0 every RAN heard); -1 the channel's own
 int radio_quick_ran_get(void);		// the RAN picked for this channel (-1 none)
 int radio_quick_tscc_active(void);	// a time slot / colour code picked for this channel (the home screen marks it)
+int radio_rxg_hear(int l);		// 1.7 Test: receive list l (1..16) is a "Hear only" list (default) or only for cycling
+void radio_rxg_set_hear(int l, int on);
 void radio_quick_clear(void);		// back to what the channel says (talk group, slot, colour code)
 int radio_quick_active(void);
 uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks to now
