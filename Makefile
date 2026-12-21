@@ -135,7 +135,6 @@ test: sim
 	sh tests/pick_test.sh
 	sh tests/contactlist_test.sh
 	sh tests/contactpos_test.sh
-	sh tests/hearonly_test.sh
 	gcc -O1 -w -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/mcw.c -lm
 	./build/dmr_host
 	gcc -O1 -w -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c src/ambe.c src/mini.c

@@ -195,13 +195,12 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
-			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,TX NAC (hex; 0 the radio's)[,RX list[,1: selective]]" in a zone of your own, selected
-				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0, rl = 0, sel = 0; sscanf(t + 6, "%15[^,],%u,%u,%x,%u,%u", nm, &hz, &tg, &nac, &rl, &sel);
+			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,TX NAC (hex; 0 the radio's)[,RX list]" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0, rl = 0; sscanf(t + 6, "%15[^,],%u,%u,%x,%u", nm, &hz, &tg, &nac, &rl);
 				int z = chans_zones() ? 0 : chans_new_zone("P25");
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 3; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1; c.rxg = (uint8_t)rl;
 				void chm_set_nac_tx(chan_t *, int);
 				if (nac) chm_set_nac_tx(&c, (int)nac);
-				if (sel) { void chm_set_selective(chan_t *, int); chm_set_selective(&c, 1); }
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strncmp(t, "nxch:", 5)) {	// tests: an NXDN channel "name,Hz,talk group,RAN (0: none)" in a zone of your own, selected
@@ -241,7 +240,6 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1; c.rxg = (uint8_t)rl;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
-			if (!strncmp(t, "hear:", 5)) { printf("%d|", radio_rxg_hear(atoi(t + 5))); continue; }	// tests: receive list n is a Hear only list (1) or cycle only (0)
 			if (!strncmp(t, "rxget:", 6)) {	// tests: receive list n as "name=tg/tg/" (what the radio reads back)
 				int n = atoi(t + 6); char nm[9] = ""; uint32_t tg[12] = {0}; chans_rxg(n, nm, tg);
 				printf("%s=", nm); for (int i = 0; i < 12; i++) if (tg[i] && tg[i] != 0xFFFFFFFFu) printf("%u/", (unsigned)tg[i]);

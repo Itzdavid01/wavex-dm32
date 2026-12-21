@@ -247,10 +247,9 @@ static void contacts_draw(void)
 		return;
 	case CV_LIST:
 		p = put_s(t, "List "); p = put_u(p, (uint32_t)ct_what, 1, ' ');
-		if (ct_rxname[0]) { p = put_s(p, ": "); p = put_s(p, ct_rxname); }
-		if (!radio_rxg_hear(ct_what)) put_s(p, "  (cycle only)");
+		if (ct_rxname[0]) { p = put_s(p, ": "); put_s(p, ct_rxname); }
 		if (!ct_rxn) { app_title(t); empty_card_at(LIST_Y, IC_CONTACTS, C_BLUE, "No talk groups yet", "#: add one", "0: name the list"); return; }
-		list_draw(t, "#: add  *: delete  0: name  8: hear only");
+		list_draw(t, "#: add   *: delete   0: list name");
 		return;
 	case CV_ADDTO: list_draw("Add to which list", "OK: add it   Back: cancel"); return;
 	case CV_SET: list_draw(ct_setrow[ct_tab], "OK: change   Back: contacts"); return;
@@ -519,10 +518,6 @@ static void contacts_key(int k)
 	case CV_LIST:				// a receive list
 		if (k == K_HASH) { if (ct_rxn >= CH_RXG_N) { toast("12 talk groups at most"); return; } ct_v = CV_LNUM; ct_val = 0; ct_digits = 0; contacts_draw(); return; }
 		if (k == K_0) { ct_v = CV_LNAME; mt_tap = -1; contacts_draw(); return; }
-		if (k == K_8) {			// Hear only (default: a channel with this list plays only its groups) or only for cycling
-			int on = !radio_rxg_hear(ct_what); radio_rxg_set_hear(ct_what, on); settings_dirty(); radio_retune();
-			contacts_draw(); toast(on ? "Hear only: a channel plays\nonly this list's groups" : "Cycle only: a channel plays\nits own group, this list is\nfor Next / Previous contact"); return;
-		}
 		if (k == K_STAR && ct_rxn) {
 			if (!ct_del_twice("Press * again to take it out")) return;
 			for (int i = lst_i; i + 1 < ct_rxn; i++) ct_rx[i] = ct_rx[i + 1];
