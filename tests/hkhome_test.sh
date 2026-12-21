@@ -21,6 +21,24 @@ run "t:100 modech:N1,438000000,3 t:300" nx
 differ "tiles: FM and DMR differ" fm "$TILES" dmr
 differ "tiles: DMR and P25 differ" dmr "$TILES" p25
 differ "tiles: P25 and NXDN differ" p25 "$TILES" nx
+# a DMR call heard: the tiles' place shows its call card (talk group, caller) at once and follows a change of caller or group,
+# the same pictures as a whole redraw (the card was missing until something redrew the whole screen)
+run_c() { SIM_HK=1 SIM_CODEC=1 SIM_FLASH=/nonexistent $sim "quiet $1" $out.$2 >/dev/null 2>&1 || { echo "FAIL sim failed: $1"; fails=$((fails+1)); }; }
+D="t:100 modech:D1,438000000,1 t:300"
+run_c "$D" c0
+run_c "$D dmrcall:123456,91,1 t:600" c1
+run_c "$D dmrcall:123456,91,1 t:600 redraw t:200" c1w
+run_c "$D dmrcall:123456,91,1 t:600 dmrcall:777777,3100,1 t:600" c2
+run_c "$D dmrcall:123456,91,1 t:600 dmrcall:777777,3100,1 t:600 redraw t:200" c2w
+run_c "$D dmrcall:123456,91,1 t:600 callend t:600" c3
+run_c "$D dmrcall:123456,91,0 t:600" c4
+differ "DMR call: the call card shows when it starts" c0 "$TILES" c1
+same   "  and is what a whole redraw draws" c1 "$TILES" c1w
+differ "  caller and talk group change: the card follows" c1 "$TILES" c2
+same   "  and is what a whole redraw draws (2)" c2 "$TILES" c2w
+same   "  the call ends: the tiles are back" c0 "$TILES" c3
+differ "  a private call shows another card" c1 "$TILES" c4
+same   "  the panel's talk group line too" c1 "$PANEL" c1w
 run "t:100 vfo:145500000 rx:9" rx
 differ "receiving: the state pill changes" fm "$PILL" rx
 run "t:100 vfo:145500000 open:213 ok open:-1 t:1000" dual

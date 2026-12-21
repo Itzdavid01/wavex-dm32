@@ -1196,7 +1196,7 @@ static void mute_text(char *t, int why, const char *code, uint32_t v, int hex)
 }
 static void home_side_b(void)
 {
-	if (HK_ON()) return;
+	if (HK_ON()) { hk_draw(); return; }	// the tiles: the call card follows the call (drawn by parts, only what changed)
 	char t[80], *p;
 	if (home_full) gfx_round(CARD_X, B_Y, CARD_W, 66, 14, C_CARD, C_BG);
 	gfx_item_t it[3]; char bf[3][64]; int ni = 0;	// issue #74: the three lines are drawn in one go at the end
