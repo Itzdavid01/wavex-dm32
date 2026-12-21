@@ -178,8 +178,8 @@ static void hk_draw(void)
 	  d[6] = 0;
 	  line[0] = 0;	// the line under the digits: the talk target for digital modes, the TX side for a split FM channel
 	  if (rv.mode == 1 || rv.mode == 2 || rv.mode == 3 || rv.mode == 4) {
-		if (rv.mode == 1) { int grp = rv.rx ? rv.group : radio_dst_group(); p = put_s(line, grp ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' '); const char *nm = tg_name(rv.tg); if (nm) { p = put_s(p, "  "); put_s(p, nm); } }
-		else if (rv.mode == 2) { p = put_s(line, "TG "); put_tg(p, TGN_P25, radio_p25_tg_now()); }
+		if (rv.mode == 1) { int grp = rv.rx ? rv.group : radio_dst_group(); p = put_s(line, grp ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' '); const char *nm = tg_name(rv.tg); if (nm) { p = put_s(p, "  "); p = put_s(p, nm); } put_s(p, cy_pos()); }
+		else if (rv.mode == 2) { p = put_s(line, "TG "); p = put_tg(p, TGN_P25, radio_p25_tg_now()); put_s(p, cy_pos()); }
 		else put_s(line, "NXDN talk group");
 		hk_fit(line, &f_small, 196);
 	  } else if (rv.tx_hz && rv.tx_hz != rv.hz && !rv.tx) { p = put_s(line, "TX "); put_freq(p, rv.tx_hz, 4); line_c = C_DIM; }

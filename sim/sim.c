@@ -453,6 +453,8 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "apps")) { const char *ui_app_shown(int), *s; for (int i = 0; (s = ui_app_shown(i)); i++) printf("%s ", s); printf("|"); continue; }	// tests: the app screen's names, in order
 			if (!strcmp(t, "app")) { int ui_app_open(void); int a = ui_app_open(); if (a == -1) printf("home|"); else printf("%d|", a); continue; }	// tests: the app open, by its number
+			if (!strncmp(t, "kact:", 5)) { extern void ui_key_action(int); ui_key_action(atoi(t + 5)); for (int ms = 0; ms < 300; ms += 10) ui_tick(10); continue; }	// tests: a key action by its number (18 Next contact, 19 Previous)
+			if (!strcmp(t, "cypos")) { extern const char *ui_cy_pos(void); printf("[%s]|", ui_cy_pos()); continue; }	// tests: the contact's place shown on the home screen
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use

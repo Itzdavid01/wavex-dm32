@@ -53,6 +53,11 @@ static int cy_on(void)			// the one of the cycle in use now: its place (0: the c
 	for (int i = 1; i <= n; i++) if (cy_get(i, &e) && e.num == now && e.grp == g) return i;
 	return 0;
 }
+static const char *cy_pos(void)	// "  2/5" on the home screen while a contact of the cycle is the channel's destination (Next / Previous / Pick contact)
+{
+	static char t[16]; int p = cy_on(); if (!p) return "";
+	char *q = put_s(t, "  "); q = put_u(q, (uint32_t)p, 1, ' '); *q++ = '/'; q = put_u(q, (uint32_t)cy_get(0, 0), 1, ' '); *q = 0; return t;
+}
 static void cy_use(const cy_t *e)	// e in place of the channel's own; 0: back to it
 {
 	if (radio_is_vfo()) {

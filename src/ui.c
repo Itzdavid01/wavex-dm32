@@ -1039,6 +1039,7 @@ static void home_meter(void)
 	for (int i = 0; i < 8; i++) tiny_num(s_seg_x(at[i]) + (i < 5 ? 3 : -1), METER_Y + 13, lab[i], i == 4 ? s_col[8] : C_DIM);
 }
 
+static const char *cy_pos(void);	// cycle.inc: "  2/5" while a contact of the cycle is in use, else ""
 static void home_info(void)
 {
 	if (HK_ON()) return;
@@ -1300,7 +1301,8 @@ static void home_side_b(void)
 			   cs == 2 ? C_RED : rv.rx ? C_GREEN : C_DIM); }
 		p = put_s(t, (rv.rx ? rv.group : radio_dst_group()) ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' ');
 		const char *nm = tg_name(rv.tg);
-		if (nm) { p = put_s(p, "  "); put_s(p, nm); }
+		if (nm) { p = put_s(p, "  "); p = put_s(p, nm); }
+		put_s(p, cy_pos());
 		SB_FIT(&f_med, 14, B_Y + 24, t, C_CYAN);
 		if (rv.rx && dmr_call.emergency) { p = put_s(t, "EMERGENCY  "); put_u(p, rv.src, 1, ' '); }
 		else if (rv.rx && dmr_call.alias[0] && !iddb_has(rv.src)) { p = put_s(t, dmr_call.alias); const dmr_pos_t *ps = dmr_pos_of(rv.src); if (ps) { char w[80]; char *q = put_caller(w, rv.src, 1); (void)q; char *d = w; while (*d && !(d[0] == ' ' && d[1] == ' ' && d[2] >= '0' && d[2] <= '9')) d++; if (*d) put_s(p, d); } }
@@ -3648,6 +3650,8 @@ static int knob_turn;		// test build: the key being handled is the channel knob 
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: PR #162, a contact's chat from Contacts)
 #include "contacts.inc"		// 1.7: Contacts, a page for each mode
 #include "cycle.inc"
+const char *ui_cy_pos(void) { return cy_pos(); }	// (sim tests) the place shown on the home screen
+void ui_key_action(int a) { key_action(a); }	// (sim tests) a key action by its number
 #include "pickq.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
 #include "qmenu.inc"		// test build: the quick menu
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
