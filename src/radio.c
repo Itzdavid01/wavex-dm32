@@ -624,6 +624,9 @@ int radio_dstar_via(char rpt1[9], char rpt2[9])
 // 1.7: a channel's own UR / M17 destination (chmode.h), else the radio's (x[38], x[39])
 static const chan_t *dch(void) { return vfo ? 0 : zone_chan(zone, idx); }	// the channel's own settings (0: the VFO)
 // 1.7: the DMR ID this channel sends as: its own (Edit channel > My ID), else yours (Contacts)
+static uint32_t dmr_own_tg(void) { return ch_tg(); }
+static uint32_t dmr_me(void);
+static uint32_t dmr_own_id(void) { return dmr_me(); }
 static uint32_t dmr_me(void) { const chan_t *c = dch(); uint32_t id = c && c->digital == 1 ? chm_own_id(c) : 0; return id ? id : saved.dmr_id; }
 static const char *gw_dstar_ur(void)
 {
@@ -1132,7 +1135,7 @@ static void tune(void)
 		int cc = ch_cc(), ts = ch_ts();
 		if (dmr_active()) dmr_stop();
 		dmr_start(hz, cc, ts);
-		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); }	// 1.1.3
+		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); if (!vfo) dmr_rx_own(dmr_own_tg, dmr_own_id); }	// 1.1.3; no list: only the channel's own talk group, ID, slot and colour code
 		dmr_set_repeater(radio_tx_hz() != hz);	// a split channel is a repeater's
 		rf.hz = hz;
 		view();

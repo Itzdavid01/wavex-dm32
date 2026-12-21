@@ -287,6 +287,7 @@ int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while tran
 	return -1; }
 int rf_quiet_dbm(void) { return 0; }
 void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
+void dmr_rx_own(uint32_t (*tg)(void), uint32_t (*id)(void)) { (void)tg; (void)id; }
 
 uint32_t sim_phy_hz;	// the frequency of the last digital transmission (tests: "phyhz")
 int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_phy_hz = hz; sim_tx = 1; return 1; }

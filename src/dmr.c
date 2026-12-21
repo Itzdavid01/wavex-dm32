@@ -127,6 +127,25 @@ const dmr_pos_t *dmr_pos_of(uint32_t id) { for (int i = 0; i < DMR_NPOS; i++) if
 static uint32_t rxg_tg[12]; static int rxg_n;
 void dmr_rx_groups(const uint32_t *tg, int n) { if (n > 12) n = 12; for (int i = 0; i < n; i++) rxg_tg[i] = tg[i]; rxg_n = n; }
 static int rxg_ok(uint32_t dst) { if (!rxg_n) return 1; for (int i = 0; i < rxg_n; i++) if (rxg_tg[i] == dst) return 1; return 0; }
+// What the channel lets through. With no receive list a channel is NOT open to every group: only its own talk group (the
+// one PTT sends), its own time slot (want_ts, taken by the modem path) and colour code, and private calls to this
+// radio's ID. A list replaces "own talk group" (as it did): its groups play. dmr_rx_own's functions are asked at each
+// call, so a temporary talk group or ID is followed. None given: no channel (the VFO), as before: everything plays
+static uint32_t (*own_tg_fn)(void), (*own_id_fn)(void);
+void dmr_rx_own(uint32_t (*tg)(void), uint32_t (*id)(void)) { own_tg_fn = tg; own_id_fn = id; }
+static int cc_gate(void) { return cc_any && dmr_cc_mode != 2; }	// the classic RF section hears every code: checked here (mode 2 is the diagnostic's every code)
+int dmr_pass(int group, uint32_t dst, int cc)
+{
+	if (cc_gate() && cc != cur_cc) return 0;
+	if (group) {
+		if (rxg_n) return rxg_ok(dst);
+		if (!own_tg_fn) return 1;
+		uint32_t t = own_tg_fn();
+		return dst == (t ? t : 9);		// (no talk group set: 9, as PTT sends)
+	}
+	uint32_t me = own_id_fn ? own_id_fn() : 0;
+	return !own_tg_fn || !me || dst == me;		// a private call: only to this radio
+}
 static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 private; dst bytes 3-5, src 6-8
 {
 	int flco = lc[0] & 0x3F;
@@ -159,7 +178,7 @@ static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 priva
 	dmr_call.dst = id24(lc + 3);
 	dmr_call.src = src;
 	if (!dmr_call.active) last_voice_t = board_ticks();	// 1.1.3: the call's clock starts at its LC (dmr_poll)
-	dmr_call.filtered = (uint8_t)(dmr_call.group && !rxg_ok(dmr_call.dst));
+	dmr_call.filtered = (uint8_t)!dmr_pass(dmr_call.group, dmr_call.dst, dmr_call.cc);
 	dmr_call.active = 1;
 	dmr_call.seq++;
 	dmr_stats.lcs += how;
@@ -535,6 +554,7 @@ static void deframe(void)
 	} else if (dtype == 2 && crc_ok) {
 		if (want_ts && ts && ts != want_ts) return;
 		dmr_call.active = 0; voice_slot = -1;
+		dmr_call.filtered = (uint8_t)(own_tg_fn || rxg_n);	// a burst before the next call's LC isn't played
 		crypt_rx_new(0);			// 1.1.2: the call's privacy state ends with it
 		dmr_stats.terms++;
 	}
@@ -851,7 +871,7 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 	rx_restart();
 	sys_seen = dmr_diag.sys_ints; sys_waiting = 0;	// the lost-request check starts over
 	memset(&dmr_call, 0, sizeof dmr_call);
-	rxg_n = 0;				// 1.1.3: the caller sets the channel's list after this, if it has one
+	rxg_n = 0; own_tg_fn = own_id_fn = 0;	// 1.1.3: the caller sets the channel's list and own IDs after this, if it has them
 	vq_head = vq_tail = 0;
 	active = 1;
 	irq_restore(p);

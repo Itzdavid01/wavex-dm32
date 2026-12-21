@@ -669,6 +669,50 @@ static void test_morse(int via, uint32_t t0)
 	sender = 0; dmr_set_repeater(0);
 }
 
+// the channel's gate (no Rx list reported as "the radio always opens"): with no list only the channel's own talk group,
+// its colour code and private calls to this radio play; a list plays its groups; the VFO (no own functions) plays all
+static uint32_t gate_tg = 91, gate_id = 3100001;
+static uint32_t gate_tg_fn(void) { return gate_tg; }
+static uint32_t gate_id_fn(void) { return gate_id; }
+// one call: the frames played, from a header with the colour code cc to a terminator
+static int gate_call(uint32_t dst, int group, int cc)
+{
+	int before = stat_voice_out;
+	sender_on();
+	lc_to_rxram(dst, 444444); RXRAM[0] = group ? 0 : 3;
+	run_ms(30); deframed(INFO_DATA(1, cc));
+	for (int n = 1; n <= 6; n++) { run_ms(60); deframed(INFO_VOICE(n, cc)); }
+	run_ms(40);
+	int played = stat_voice_out - before;
+	deframed(INFO_DATA(2, cc)); run_ms(40);
+	return played;
+}
+static void test_gate(char section, uint32_t t0)
+{
+	fresh(section, 0, t0);
+	CHECK(gate_call(9, 1, 1) == 18, "no gate set (the VFO): a group plays, %c", section);
+	CHECK(gate_call(555, 0, 1) == 18, "no gate set: a private call plays");
+	dmr_rx_own(gate_tg_fn, gate_id_fn);
+	CHECK(gate_call(91, 1, 1) == 18, "no list: the channel's own group plays, %c", section);
+	CHECK(gate_call(9, 1, 1) == 0, "no list: another group (9) stays muted, %c", section);
+	CHECK(gate_call(3100, 1, 1) == 0, "no list: another group (3100) stays muted");
+	CHECK(gate_call(3100001, 0, 1) == 18, "no list: a private call to this radio plays");
+	CHECK(gate_call(555, 0, 1) == 0, "no list: a private call to another radio stays muted");
+	if (section == 'A') CHECK(gate_call(91, 1, 2) == 0, "classic section hears every code: another colour code muted by the driver");
+	CHECK(gate_call(91, 1, 1) == 18, "and the own group on the own code plays again");
+	gate_tg = 0; CHECK(gate_call(9, 1, 1) == 18 && gate_call(91, 1, 1) == 0, "a channel with no talk group: 9, as PTT sends"); gate_tg = 91;
+	gate_tg = 3100; CHECK(gate_call(3100, 1, 1) == 18 && gate_call(91, 1, 1) == 0, "a temporary talk group is followed"); gate_tg = 91;
+	uint32_t list[2] = { 9, 3100 }; dmr_rx_groups(list, 2);
+	CHECK(gate_call(9, 1, 1) == 18 && gate_call(3100, 1, 1) == 18, "with a list: its groups play");
+	CHECK(gate_call(91, 1, 1) == 0 && gate_call(2, 1, 1) == 0, "with a list: others stay muted");
+	CHECK(gate_call(3100001, 0, 1) == 18, "with a list: a private call to this radio plays");
+	dmr_rx_groups(list, 0); dmr_rx_own(0, 0);
+	CHECK(gate_call(2, 1, 1) == 18, "gate off again: all play");
+	if (section == 'A') { dmr_cc_mode = 2; dmr_start(441000000, 1, 1); dmr_rx_own(gate_tg_fn, gate_id_fn); sender_on(); CHECK(gate_call(91, 1, 2) == 18, "Tools > DMR check 'every code': not checked"); }
+	// the other timeslot is the modem path's (want_ts), as before: a burst of slot 2 on a slot 1 channel is dropped
+	fresh(section, 0, t0); dmr_rx_own(gate_tg_fn, gate_id_fn);
+}
+
 int main(void)
 {
 	// the buffers the driver reaches by address: TX / RX RAM and the voice RAM (0x16000000), the mic's samples (0x18000000)
@@ -677,7 +721,7 @@ int main(void)
 	static const uint32_t starts[] = { 1000, 0xFFFFFFFFu - 300u * TICK_MS, 0xFFFFFFFFu - 2500u * TICK_MS, 0x7FFFFFFFu - 400u * TICK_MS };	// (the 51 s count wraps inside the test)
 	test_start();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
-		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); }
+		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); test_gate("AB"[s], starts[i]); }
 		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]); test_morse(0, starts[i]); test_morse(1, starts[i]);
 	}
 	if (fails) { printf("dmr_host: %d of %d checks FAILED\n", fails, checks); return 1; }
