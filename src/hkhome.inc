@@ -237,8 +237,8 @@ static void hk_draw(void)
 		HK_HV(k, p25.group); HK_HV(k, p25.tg); HK_HV(k, p25.dst); HK_HV(k, p25.lc_ok); HK_HV(k, p25.src); HK_HV(k, p25.nac);
 		HK_HV(k, nxdn.group); HK_HV(k, nxdn.dst); HK_HV(k, nxdn.src); HK_HV(k, nxdn.ran);
 	  } else if (rv.am) HK_HV(k, radio_sq_now());	// only what this mode's tiles show (FM channels carry a colour code too)
-	  else if (rv.mode == 1) { HK_HV(k, rv.ts); HK_HV(k, rv.cc); }
-	  else if (rv.mode == 3 || rv.mode == 4) HK_HV(k, nxdn.ran);
+	  else if (rv.mode == 1) { HK_HV(k, rv.ts); HK_HV(k, rv.cc); HK_HV(k, radio_quick_tscc_active()); }
+	  else if (rv.mode == 3 || rv.mode == 4) { HK_HV(k, nxdn.ran); HK_HV(k, radio_quick_ran_get()); }
 	  else if (rv.mode == 2) HK_HV(k, radio_p25_nac_now());
 	  else { hk_tone_text(a); k = hk_hs(k, a); HK_HV(k, rv.wide); HK_HV(k, radio_sq_now()); }
 	  HK_HV(k, rv.dual); HK_HV(k, entry[0] != 0); HK_HV(k, chn_entry[0] != 0);
@@ -248,11 +248,11 @@ static void hk_draw(void)
 		if (card) hk_call_card(y, toast_ms ? 80 : 98);
 		else if (rv.am) { hk_tile(x1, y, tw, th, "RECEIVER", "AM", C_TEXT); p = put_u(a, (uint32_t)radio_sq_now(), 1, '0'); hk_tile(x2, y, tw, th, "SQUELCH", a, C_TEXT); }
 		else if (rv.mode == 1) {
-			p = put_s(a, "TS"); put_u(p, rv.ts, 1, '0'); hk_tile(x1, y, n1, th, "SLOT", a, C_TEXT);
-			p = put_s(a, "CC"); put_u(p, rv.cc, 1, '0'); hk_tile(nx2, y, n1, th, "COLOR", a, C_TEXT);
+			p = put_s(a, "TS"); p = put_u(p, rv.ts, 1, '0'); if (radio_quick_tscc_active()) { *p++ = '*'; *p = 0; } hk_tile(x1, y, n1, th, "SLOT", a, C_TEXT);
+			p = put_s(a, "CC"); p = put_u(p, rv.cc, 1, '0'); if (radio_quick_tscc_active()) { *p++ = '*'; *p = 0; } hk_tile(nx2, y, n1, th, "COLOR", a, C_TEXT);
 			hk_tile(nx3, y, n3, th, "POWER", pwr, C_TEXT);
 		} else if (rv.mode == 3 || rv.mode == 4) {
-			put_u(a, nxdn.ran, 1, ' '); hk_tile(x1, y, n1, th, "RAN", a, C_TEXT);
+			p = put_u(a, nxdn.ran, 1, ' '); if (radio_quick_ran_get() >= 0) { *p++ = '*'; *p = 0; } hk_tile(x1, y, n1, th, "RAN", a, C_TEXT);
 			hk_tile(nx2, y, n1, th, "RATE", rv.mode == 4 ? "9600" : "4800", C_TEXT);
 			hk_tile(nx3, y, n3, th, "POWER", pwr, C_TEXT);
 		} else if (rv.mode == 2) {

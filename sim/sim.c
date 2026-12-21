@@ -203,6 +203,19 @@ int main(int argc, char **argv)
 				if (nac) chm_set_nac_tx(&c, (int)nac);
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
+			if (!strncmp(t, "nxch:", 5)) {	// tests: an NXDN channel "name,Hz,talk group,RAN (0: none)" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, ran = 0; sscanf(t + 5, "%15[^,],%u,%u,%u", nm, &hz, &tg, &ran);
+				int z = chans_zones() ? 0 : chans_new_zone("NXDN");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 2; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
+				void chm_set_ran_rx(chan_t *, int); if (ran) chm_set_ran_rx(&c, (int)ran);
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "nxcall:", 7)) {	// tests: an NXDN group call heard "RAN,talk group"
+				extern nxdn_state_t nxdn; unsigned r = 0, tg = 100; sscanf(t + 7, "%u,%u", &r, &tg);
+				nxdn.ran = (uint8_t)r; nxdn.group = 1; nxdn.dst = (uint16_t)tg; nxdn.src = 1234; nxdn.active = 1;
+				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
+				continue;
+			}
 			if (!strncmp(t, "modech:", 7)) {	// tests: a channel of your own in a mode (the record's number) "name,Hz,mode", selected
 				char nm[16] = ""; unsigned hz = 0, m = 0; sscanf(t + 7, "%15[^,],%u,%u", nm, &hz, &m);
 				int z = chans_zones() ? 0 : chans_new_zone("Modes");
@@ -438,6 +451,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
+			if (!strcmp(t, "ran")) { printf("%d|", radio_nxdn_ran_now()); continue; }	// tests: the NXDN RAN in use (Pick RAN)
 			if (!strcmp(t, "cc")) { printf("%u|", (unsigned)rv.cc); continue; }	// 1.7: tests: the colour code in use (Quick settings)
 			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
 				void sim_station(int, uint32_t, int); void sim_stations(int); static int nst_used;

@@ -66,7 +66,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_QMENU, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_PICKQ, A_QMENU, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 #define QGRP 13		// Quick settings (test build: 12, after the Quick menu group) (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
 #define QGRP2 14	// its "More settings": GPS, cable, power ... (the same for every mode)
@@ -183,17 +183,18 @@ static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
-#define KEYACT_N 23
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+#define KEYACT_N 26
 #define KEYACT_QMENU 21
+#define QMSLOT_N 24	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25)
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
 static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",
-	"Prev zone", "Next contact", "Prev contact", "Pick contact" };	// a quick menu slot: Default is the slot's own (qmenu.inc), the rest as the keys; never the menu itself
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Pick time slot", "Pick color code", "Pick RAN" };	// a quick menu slot (the last three are the key actions 23-25: qm_action): Default is the slot's own (qmenu.inc), the rest as the keys; never the menu itself
 static const uint32_t callch_hz[] = { 441000000, 446075000, 446500000, 433450000 };
 static const char *const v_apo[] = { "Off", "30 min", "1 h", "2 h", "4 h" };
 // Time zones by name, with daylight saving worked out from the date (US and European rules)
@@ -386,15 +387,15 @@ static setting_t settings[NSET] = {
 	[SET_KNOB] = { "Knob turns", IC_RADIO, C_TEAL, 2, v_knob, 0 },	// test build: the channel knob on the home screen: channels (0) or zones
 	[SET_P1K] = { "P1 key", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },	// test build: P1 / P2 pressed on the home screen; Default: the squelch down / up as always
 	[SET_P2K] = { "P2 key", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },
-	[SET_QM1] = { "Key 1", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },	// the quick menu's slots, on the keys 1-9
-	[SET_QM2] = { "Key 2", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
-	[SET_QM3] = { "Key 3", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
-	[SET_QM4] = { "Key 4", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
-	[SET_QM5] = { "Key 5", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
-	[SET_QM6] = { "Key 6", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
-	[SET_QM7] = { "Key 7", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
-	[SET_QM8] = { "Key 8", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
-	[SET_QM9] = { "Key 9", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
+	[SET_QM1] = { "Key 1", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },	// the quick menu's slots, on the keys 1-9
+	[SET_QM2] = { "Key 2", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM3] = { "Key 3", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM4] = { "Key 4", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM5] = { "Key 5", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM6] = { "Key 6", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM7] = { "Key 7", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM8] = { "Key 8", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM9] = { "Key 9", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
 	[SET_MONW] = { "How wide", IC_RADIO, C_ORANGE, 2, v_monw, 0 },	// Monitor (hold *, or a key): shared by every digital mode (x[45] bit 6)
 	[SET_MONB] = { "Both slots", IC_P25, C_ORANGE, 2, v_onoff, 0 },	// DMR: Monitor follows whichever timeslot calls (x[45] bit 7)
 	[SET_MONS] = { "Stays on", IC_RADIO, C_ORANGE, 2, v_onoff, 0 },	// Monitor stays on over a channel change (x[50] bit 6); off: it clears
@@ -1054,7 +1055,7 @@ static void home_info(void)
 	strncpy(l, t, sizeof l - 1); l[sizeof l - 1] = 0;
 	color_t lc = rv.tx ? C_RED : rv.blocked ? C_ORANGE : rv.level ? s_col[(rv.level > 15 ? 15 : rv.level) - 1] : C_DIM;	// APRS+: the reading in its segment's colour
 	p = t;
-	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); put_u(p, rv.cc, 1, '0'); }
+	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); p = put_u(p, rv.cc, 1, '0'); if (radio_quick_tscc_active()) *p++ = '*'; *p = 0; }	// (* : picked for now, Pick time slot / color code)
 	else if (rv.mode == 2) { static const char hx[] = "0123456789ABCDEF"; int nac = rv.rx ? rv.nac : radio_p25_nac_now(); p = put_s(p, "NAC ");	// 1.7: idle, the one sent
 		*p++ = hx[(nac >> 8) & 15]; *p++ = hx[(nac >> 4) & 15]; *p++ = hx[nac & 15]; *p = 0; }
 	else if (rv.am) put_s(p, rv.hz < 30000000 ? "AM  CB, RX only" : rv.hz >= 108000000 && rv.hz < 137000000 ? "AM air band" : "AM  RX only");
@@ -1277,7 +1278,7 @@ static void home_side_b(void)
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 3 || sm == 4) {	// NXDN: the caller from the VCALL
 		if (mu) mute_text(t, mu, "RAN", nxdn.ran, 0);
-		else { p = put_s(t, rv.rx ? "NXDN CALL   RAN " : "NXDN   RAN "); put_u(p, rv.rx ? nxdn.ran : (uint32_t)radio_nxdn_ran_now(), 1, ' '); }	// 1.7: idle, the one sent
+		else { p = put_s(t, rv.rx ? "NXDN CALL   RAN " : "NXDN   RAN "); p = put_u(p, rv.rx ? nxdn.ran : (uint32_t)radio_nxdn_ran_now(), 1, ' '); if (radio_quick_ran_get() >= 0) { *p++ = '*'; *p = 0; } }	// 1.7: idle, the one sent
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
 		else put_s(t, rv.rx ? "Voice" : "Listening");
@@ -3646,7 +3647,8 @@ static int knob_turn;		// test build: the key being handled is the channel knob 
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: PR #162, a contact's chat from Contacts)
 #include "contacts.inc"		// 1.7: Contacts, a page for each mode
-#include "cycle.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
+#include "cycle.inc"
+#include "pickq.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
 #include "qmenu.inc"		// test build: the quick menu
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
 #include "ssdv.h"
@@ -3820,6 +3822,7 @@ static void app_draw(void)
 	case A_CONTACTS: contacts_draw(); return;
 	case A_CHEDIT: ched_draw(); return;
 	case A_PICKCT: cy_pick_draw(); return;
+	case A_PICKQ: pk_draw(); return;
 	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
 	case A_FCOUNT: fcount_draw(1); return;
@@ -3910,6 +3913,7 @@ static void app_key(int k)
 	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
 	if (app_id == A_CHEDIT) { ched_key(k); return; }
 	if (app_id == A_PICKCT) { cy_pick_key(k); return; }
+	if (app_id == A_PICKQ) { pk_key(k); return; }
 	if (app_id == A_ZONES && zr_on) {		// 1.3: typing a zone's new name
 		int n = (int)strlen(zr_buf);
 		if (k >= K_0 && k <= K_9) multitap(zr_buf, 16, k);

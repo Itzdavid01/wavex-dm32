@@ -22,6 +22,7 @@ static void quick_open(void)
 
 // ---- key actions (Settings > Keys): what SK1, and SK1 / SK2 / P1 / P2 held, do ----
 static void cy_step(int dir); static void cy_pick_open(void);	// (cycle.inc)
+enum { PK_TS, PK_CC, PK_RAN }; static void pk_open(int what);	// (pickq.inc)
 static void key_action(int a)
 {
 	switch (a) {
@@ -38,6 +39,9 @@ static void key_action(int a)
 		if (screen == S_HOME) home_draw();
 		return; }
 	case 21: qm_open(); return;	// test build: the quick menu
+	case 23: pk_open(PK_TS); return;	// test build: Pick time slot, color code, RAN (pickq.inc)
+	case 24: pk_open(PK_CC); return;
+	case 25: pk_open(PK_RAN); return;
 	case 22: return;	// test build: Do nothing (SK1 / SK2 / P1 / P2, short or held): the key is taken and nothing happens
 	case 9: settings[SET_POWER].v = (uint8_t)((settings[SET_POWER].v + 1) % 3); settings_apply(SET_POWER);
 		{ char t[80], *p = put_s(t, "TX power "); put_s(p, v_pow[settings[SET_POWER].v]); toast(t); }

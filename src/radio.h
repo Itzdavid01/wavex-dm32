@@ -174,6 +174,9 @@ const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 
 // DMR on the VFO, and your ID
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg);
 void radio_quick_tscc(int ts, int cc);	// Quick settings (PR #153): the DMR channel's slot and colour code for now (not saved)
+void radio_quick_ran(int ran);		// Pick RAN: this NXDN channel's RAN for now (0 every RAN heard); -1 the channel's own
+int radio_quick_ran_get(void);		// the RAN picked for this channel (-1 none)
+int radio_quick_tscc_active(void);	// a time slot / colour code picked for this channel (the home screen marks it)
 void radio_quick_clear(void);		// back to what the channel says (talk group, slot, colour code)
 int radio_quick_active(void);
 uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks to now

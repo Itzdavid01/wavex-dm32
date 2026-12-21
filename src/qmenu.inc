@@ -5,13 +5,14 @@
 
 static const uint8_t qm_default[9] = { 4, 3, 2, 11, 9, 8, 20, 10, 1 };	// Default: Scan, Monitor, Flashlight, Dual watch, TX power, Next zone, Pick contact, Key lock, FM radio
 static const char *const qm_short[] = { "", "FM radio", "Light", "Monitor", "Scan", "Call", "S-meter", "VFO/Chan", "Zone +", "Power", "Lock", "Dual", "Text",
-	"GPS", "Weather", "Find", "Quick", "Zone -", "Contact +", "Contact -", "Contact" };	// (1.7: 16 Quick settings)	// (the key action's number: key_action)
+	"GPS", "Weather", "Find", "Quick", "Zone -", "Contact +", "Contact -", "Contact", "", "", "Slot", "Color", "RAN" };	// (1.7: 16 Quick settings)	// (the key action's number: key_action)
 static int qm_sel;
 
 static int qm_action(int i)		// the key action of slot i (0-8)
 {
 	int v = settings[SET_QM1 + i].v;
 	v = v ? v : qm_default[i];
+	if (v >= KEYACT_QMENU && v < QMSLOT_N) return v + 2;		// the slot choices after Pick contact are the key actions 23-25
 	return v >= 1 && v < KEYACT_QMENU ? v : qm_default[i];
 }
 static void qm_draw(void)

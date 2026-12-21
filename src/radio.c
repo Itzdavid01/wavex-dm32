@@ -476,6 +476,12 @@ static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_
 // saved) for that one channel (zone and place); its talk group goes through ch_over_tg, as Contacts' does
 static struct { uint8_t on, ts, cc; int z, i; } ov;
 static int ov_ok(void) { return ov.on && !vfo && ov.z == zone && ov.i == (int)idx; }
+// Pick RAN (key action): a RAN for this channel for now, receive and transmit (0: every RAN heard, the TX RAN the radio's); like ov
+// it belongs to the channel it was picked on and is gone when another is chosen
+static struct { int8_t ran; int z, i; } ov_ran = { -1, 0, 0 };
+static int ran_ov(void) { return ov_ran.ran >= 0 && !vfo && ov_ran.z == zone && ov_ran.i == (int)idx; }
+static int ran_rx_of(const chan_t *c) { return ran_ov() ? ov_ran.ran : c ? chm_ran_rx(c) : -1; }
+static int ran_tx_of(const chan_t *c) { return ran_ov() ? (ov_ran.ran > 0 ? ov_ran.ran : -1) : c ? chm_ran_tx(c) : -1; }
 static int ch_ts(void) { if (vfo) return vfo_ts; if (ov_ok()) return ov.ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
 static int ch_cc(void) { if (vfo) return vfo_cc; if (ov_ok()) return ov.cc; return zone_chan(zone, idx)->cc; }
 static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
@@ -492,7 +498,16 @@ void radio_quick_tscc(int ts, int cc)
 	ov.on = 1; ov.z = zone; ov.i = (int)idx; ov.ts = (uint8_t)(ts == 2 ? 2 : 1); ov.cc = (uint8_t)(cc & 15);
 	tune(); changed = 1;
 }
-void radio_quick_clear(void) { if (!ov.on && !ch_over_tg) return; ov.on = 0; ch_over_tg = 0; tune(); changed = 1; }
+void radio_quick_clear(void) { if (!ov.on && !ch_over_tg && !ran_ov()) return; ov.on = 0; ch_over_tg = 0; ov_ran.ran = -1; tune(); changed = 1; }
+// Pick RAN: NXDN channel in use; -1 back to the channel's own. Pick time slot / colour code go through radio_quick_tscc above
+void radio_quick_ran(int ran)
+{
+	if (vfo) return;
+	if (ran < 0) ov_ran.ran = -1; else { ov_ran.ran = (int8_t)(ran & 63); ov_ran.z = zone; ov_ran.i = (int)idx; }
+	tune(); changed = 1;
+}
+int radio_quick_ran_get(void) { return ran_ov() ? ov_ran.ran : -1; }	// the RAN picked for this channel (-1: none)
+int radio_quick_tscc_active(void) { return ov_ok(); }	// a time slot / colour code picked for this channel: the home screen marks it
 int radio_quick_active(void) { return ov_ok() || radio_dst_active(); }
 uint32_t radio_quick_tg(void) { return ch_tg(); }	// the talk group this channel (or the VFO) talks to now
 
@@ -688,7 +703,7 @@ static void p25_hear(void)	// (not side B's, nor F7E, which a receiver takes for
 {
 	if (p25.nac && p25.nac != 0xF7E && !on_b && !b_peek) { p25_heard = p25.nac; p25_heard_hz = rx_now(); }
 }
-int radio_nxdn_ran_now(void) { const chan_t *c = dch(); int rr = c ? chm_ran_rx(c) : -1, rt = c ? chm_ran_tx(c) : -1; return rt >= 0 ? rt : rr > 0 ? rr : saved.nxdn_ran ? saved.nxdn_ran : 1; }
+int radio_nxdn_ran_now(void) { const chan_t *c = dch(); int rr = ran_rx_of(c), rt = ran_tx_of(c); return rt >= 0 ? rt : rr > 0 ? rr : saved.nxdn_ran ? saved.nxdn_ran : 1; }
 int radio_m17_can_now(void) { int can = dch() ? chm_can(dch()) : -1; return can >= 0 ? can : saved.x[120] & 15; }
 uint32_t radio_p25_tg_now(void) { uint32_t c = dch() ? ch_tg() : 0; return c ? c : p25_tx_tg; }
 uint32_t radio_p25_id_now(void) { uint32_t id = dch() && dch()->digital == 3 ? chm_own_id(dch()) : 0; return id ? id : saved.dmr_id; }
@@ -735,7 +750,7 @@ static void p25_cfg(p25tx_cfg_t *c)
 }
 static void nxdn_cfg(nxdntx_cfg_t *c)
 {
-	const chan_t *ch = dch(); int rr = ch ? chm_ran_rx(ch) : -1, rt = ch ? chm_ran_tx(ch) : -1;
+	const chan_t *ch = dch(); int rr = ran_rx_of(ch), rt = ran_tx_of(ch);
 	uint32_t t = gw_once && gw_tg ? gw_tg : ch ? ch_tg() : 0, id = ch ? chm_own_id(ch) : 0;
 	int grp = 1;
 	if (!(gw_once && gw_tg) && t && t <= 65535) grp = ch_over_tg ? ch_over_grp : ch->group;
@@ -784,7 +799,7 @@ static int dv_gate_look(void)
 		return p25.dst == (me ? me : saved.dmr_id);
 	}
 	case 2: case 4: {
-		int r = chm_ran_rx(c);
+		int r = ran_rx_of(c);
 		if (ml < 2 && r > 0 && nxdn.ran != r) return -1;
 		if (ml || !chm_selective(c)) return 1;
 		uint32_t tg = ch_tg(), me = chm_own_id(c);
@@ -1167,19 +1182,19 @@ void radio_select(int z, int i)
 {
 	if (z < 0 || z >= zone_count() || !zone_len(z)) return;
 	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; p25_over_nac = 0;
-	mon_leave(); tune(); remember();
+	mon_leave(); ov.on = 0; ov_ran.ran = -1; tune(); remember();
 }
 void radio_vfo(uint32_t hz)
 {
 	if (hz < 16000000 || hz > rf_rx_max()) return;
 	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0;
-	mon_leave(); tune(); remember();
+	mon_leave(); ov.on = 0; ov_ran.ran = -1; tune(); remember();
 }
 void radio_toggle_vfo(void)
 {
 	if (!vfo) vfo_hz = zone_chan(zone, idx)->rx;
 	vfo = !vfo; roam_keep = 0; ch_over_tg = 0;
-	mon_leave(); tune(); remember();
+	mon_leave(); ov.on = 0; ov_ran.ran = -1; tune(); remember();
 }
 void radio_step(int dir)
 {
