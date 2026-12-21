@@ -120,6 +120,8 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 | Scan and skip | <kbd>&#35;</kbd> starts and stops; <kbd>Back</kbd> stops it too. While scanning, <kbd>&#42;</kbd> skips a channel until power-off; <kbd>&#42;</kbd> again within 3 s leaves it out for good. |
 | Change the squelch | <kbd>P1</kbd> lower, <kbd>P2</kbd> higher. |
 | Monitor | Hold <kbd>&#42;</kbd> for 0.8 s. Again to stop. |
+
+**Monitor on digital channels** (Custom Test build): the same hold of <kbd>&#42;</kbd> now opens a digital channel too. Settings > Monitor: **How wide** (Calls for anyone: every talk group on the timeslot, Hear: Every call; Also other codes: the colour code, NAC, RAN, DG-ID and CAN too, to hear other systems on the frequency), **Both slots** (DMR: follow whichever timeslot calls) and **Stays on** (off: a channel change clears Monitor). Private calls to other radios stay muted. D-STAR has no filter to open.
 | Lock the keys | Hold <kbd>Back</kbd> for 1.5 s. Again to unlock. |
 | Change transmit power | Settings \> Channel \> TX power, or a key set to TX power in Settings \> Keys. |
 | Listen to FM broadcast radio | Press <kbd>SK2</kbd>. |

@@ -708,6 +708,20 @@ static void test_gate(char section, uint32_t t0)
 	CHECK(gate_call(3100001, 0, 1) == 18, "with a list: a private call to this radio plays");
 	dmr_rx_groups(list, 0); dmr_rx_own(0, 0);
 	CHECK(gate_call(2, 1, 1) == 18, "gate off again: all play");
+	// Monitor (Settings > Monitor): level 1 every group plays (list or not), private calls to others and other colour codes
+	// stay muted; level 2 any colour code (the classic section already hears them, the newer one is restarted for it)
+	dmr_rx_own(gate_tg_fn, gate_id_fn); dmr_mon = 1;
+	CHECK(gate_call(9, 1, 1) == 18 && gate_call(3100, 1, 1) == 18, "Monitor 1: other groups play");
+	CHECK(gate_call(555, 0, 1) == 0, "Monitor 1: a private call to another radio stays muted");
+	if (section == 'A') CHECK(gate_call(9, 1, 2) == 0, "Monitor 1: another colour code stays muted");
+	dmr_mon = 2; dmr_start(441000000, 1, 1); dmr_rx_own(gate_tg_fn, gate_id_fn); sender_on();
+	CHECK(gate_call(9, 1, 2) == 18, "Monitor 2: another group on another colour code plays, %c", section);
+	CHECK(gate_call(555, 0, 2) == 0, "Monitor 2: a private call to another radio stays muted");
+	CHECK(section == 'A' || dmr_diag.any == 1, "Monitor 2: the modem takes every colour code (any %d)", dmr_diag.any);
+	dmr_mon = 0; dmr_start(441000000, 1, 1); dmr_rx_own(gate_tg_fn, gate_id_fn); sender_on();
+	CHECK(gate_call(9, 1, 1) == 0, "Monitor off: strict again");
+	CHECK(section == 'A' || dmr_diag.any == 0, "Monitor off: the newer section takes the channel's code only again");
+	dmr_rx_own(0, 0);
 	if (section == 'A') { dmr_cc_mode = 2; dmr_start(441000000, 1, 1); dmr_rx_own(gate_tg_fn, gate_id_fn); sender_on(); CHECK(gate_call(91, 1, 2) == 18, "Tools > DMR check 'every code': not checked"); }
 	// the other timeslot is the modem path's (want_ts), as before: a burst of slot 2 on a slot 1 channel is dropped
 	fresh(section, 0, t0); dmr_rx_own(gate_tg_fn, gate_id_fn);

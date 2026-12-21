@@ -322,6 +322,8 @@ const chan_t *zone_chan(int z, int i)
 
 // ---- what the radio is on ----
 static int vfo, zone, idx, mon, hold, scanning, dual;
+static void mon_sync(void), mon_leave(void);
+static uint8_t mon_wide, mon_both, mon_stay;	// Settings > Monitor: how wide (0 calls for anyone, 1 also other codes), both DMR slots, stays on over a channel change
 // ---- 1.3: channel mode. Zones ticked in the ZONES app (key 0) are "in channel mode": Up / Down and the knob go on
 // from the last channel of one into the first of the next (and back), and Settings > Scan > My zones scans just
 // these. A zone of yours keeps its tick in the channel store (the zone entry's flags, chans.c), so it stays with the
@@ -770,11 +772,12 @@ static int dv_gate_look(void)
 {
 	const chan_t *c = dch();
 	if (!c || txing) return 1;
+	const int ml = mon ? 1 + mon_wide : 0;	// Monitor: 1 calls for anyone (every group, Hear: Every call), 2 also other codes (NAC, RAN, colour code, DG-ID, CAN)
 	switch (digital_now()) {
 	case 3: {
 		int o = p25_over(), n = o >= 0 ? o : chm_nac_rx(c);	// (a typed NAC: listened for too)
-		if (n >= 0 && n < 0xF7E && p25.nac != n) return -1;
-		if (!chm_selective(c)) return 1;
+		if (ml < 2 && n >= 0 && n < 0xF7E && p25.nac != n) return -1;
+		if (ml || !chm_selective(c)) return 1;
 		uint32_t tg = ch_tg(), me = chm_own_id(c);
 		if (!tg) tg = p25_tx_tg;
 		if (p25.group) return p25.tg && (p25.tg == tg || p25.tg == 0xFFFF || dv_in_list(p25.tg));	// (0: not known yet)
@@ -782,8 +785,8 @@ static int dv_gate_look(void)
 	}
 	case 2: case 4: {
 		int r = chm_ran_rx(c);
-		if (r > 0 && nxdn.ran != r) return -1;
-		if (!chm_selective(c)) return 1;
+		if (ml < 2 && r > 0 && nxdn.ran != r) return -1;
+		if (ml || !chm_selective(c)) return 1;
 		uint32_t tg = ch_tg(), me = chm_own_id(c);
 		if (!tg || tg > 65535) tg = saved.nxdn_tg ? saved.nxdn_tg : 1;
 		if (!me) me = saved.nxdn_id ? saved.nxdn_id : 1;
@@ -792,15 +795,15 @@ static int dv_gate_look(void)
 	}
 	case 5: {	// 1.7: dPMR: the channel's colour code (when it sets one); IDs as a dPMR radio has them (chmode.h)
 		int cc = chm_dpmr_cc(c);
-		if (cc >= 0 && dpmr.cc >= 0 && dpmr.cc != cc) return -1;
-		if (!chm_selective(c) || !dpmr.to) return 1;	// (the called ID: once both halves are in)
+		if (ml < 2 && cc >= 0 && dpmr.cc >= 0 && dpmr.cc != cc) return -1;
+		if (ml || !chm_selective(c) || !dpmr.to) return 1;	// (the called ID: once both halves are in)
 		uint32_t to = dpmr_id_of_air(dpmr.to), tg = ch_tg();
 		// a call to all (format 00, or to every radio or a talk group whose digits fit ours: annex A.1.3.3), to us, to
 		// the channel's Talk to when that is a group (Call: Group), or to one on its receive list
 		return !dpmr.fmt || dpmr_id_hits(to, dpmr_me(c)) || (tg && to == tg && ch_group()) || dv_in_list(to);
 	}
-	case 6: { int d = chm_dgid_rx(c); return !d || ysf.dgid == d ? 1 : -1; }
-	case 7: return !chm_can_only(c) || m17.can == chm_can(c) ? 1 : -1;
+	case 6: { int d = chm_dgid_rx(c); return ml >= 2 || !d || ysf.dgid == d ? 1 : -1; }
+	case 7: return ml >= 2 || !chm_can_only(c) || m17.can == chm_can(c) ? 1 : -1;
 	}
 	return 1;
 }
@@ -1134,6 +1137,7 @@ static void tune(void)
 		uint32_t hz = rx_now();
 		int cc = ch_cc(), ts = ch_ts();
 		if (dmr_active()) dmr_stop();
+		mon_sync();
 		dmr_start(hz, cc, ts);
 		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); if (!vfo) dmr_rx_own(dmr_own_tg, dmr_own_id); }	// 1.1.3; no list: only the channel's own talk group, ID, slot and colour code
 		dmr_set_repeater(radio_tx_hz() != hz);	// a split channel is a repeater's
@@ -1163,19 +1167,19 @@ void radio_select(int z, int i)
 {
 	if (z < 0 || z >= zone_count() || !zone_len(z)) return;
 	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0; p25_over_nac = 0;
-	tune(); remember();
+	mon_leave(); tune(); remember();
 }
 void radio_vfo(uint32_t hz)
 {
 	if (hz < 16000000 || hz > rf_rx_max()) return;
 	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0;
-	tune(); remember();
+	mon_leave(); tune(); remember();
 }
 void radio_toggle_vfo(void)
 {
 	if (!vfo) vfo_hz = zone_chan(zone, idx)->rx;
 	vfo = !vfo; roam_keep = 0; ch_over_tg = 0;
-	tune(); remember();
+	mon_leave(); tune(); remember();
 }
 void radio_step(int dir)
 {
@@ -1571,7 +1575,20 @@ void radio_rename(int i, const char *name)	// a memory's name (the Channels app,
 	strncpy(m->name, name, sizeof m->name - 1); m->name[sizeof m->name - 1] = 0;
 	mem_build(); settings_dirty(); view();
 }
-void radio_monitor(int on) { mon = on; changed = 1; }
+static void mon_sync(void) { dmr_mon = (uint8_t)(mon && !vfo ? 1 + mon_wide : 0); dmr_mon_both = (uint8_t)(mon && !vfo && mon_both); }
+void radio_monitor(int on)
+{
+	int was = dmr_mon;
+	mon = on; mon_sync(); changed = 1;
+	if (dmr_active() && !txing && was != dmr_mon && (was >= 2 || dmr_mon >= 2)) tune();	// the colour code is set in the modem when it starts
+}
+void radio_mon_cfg(int wide, int both, int stay)	// Settings > Monitor
+{
+	int was = dmr_mon;
+	mon_wide = (uint8_t)(wide != 0); mon_both = (uint8_t)(both != 0); mon_stay = (uint8_t)(stay != 0); mon_sync(); changed = 1;
+	if (dmr_active() && !txing && was != dmr_mon && (was >= 2 || dmr_mon >= 2)) tune();
+}
+static void mon_leave(void) { if (mon && !mon_stay) { mon = 0; mon_sync(); changed = 1; } }	// a channel change clears Monitor, unless Settings > Monitor > Stays on
 void radio_hold(int on) { hold = on; rf_mute(on); if (!on) tune(); }
 
 // ---- recent: every signal heard (squelch opened), newest first ----

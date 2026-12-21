@@ -42,6 +42,7 @@ int dmr_emergency;		// the service options' emergency bit on what we send
 dmr_stats_t dmr_stats;
 static volatile int active, txing, tx_want_end;
 static int want_ts;
+uint8_t dmr_mon, dmr_mon_both;	// Monitor (radio.c): 0 off, 1 every group, 2 every group on any colour code; both slots: follow whichever one calls (the channel's slot is still what PTT uses)
 
 // the speaker: voice.c
 static int playing;
@@ -133,11 +134,12 @@ static int rxg_ok(uint32_t dst) { if (!rxg_n) return 1; for (int i = 0; i < rxg_
 // call, so a temporary talk group or ID is followed. None given: no channel (the VFO), as before: everything plays
 static uint32_t (*own_tg_fn)(void), (*own_id_fn)(void);
 void dmr_rx_own(uint32_t (*tg)(void), uint32_t (*id)(void)) { own_tg_fn = tg; own_id_fn = id; }
-static int cc_gate(void) { return cc_any && dmr_cc_mode != 2; }	// the classic RF section hears every code: checked here (mode 2 is the diagnostic's every code)
+static int cc_gate(void) { return cc_any && dmr_cc_mode != 2 && dmr_mon < 2; }	// the classic RF section hears every code: checked here (mode 2 is the diagnostic's every code)
 int dmr_pass(int group, uint32_t dst, int cc)
 {
 	if (cc_gate() && cc != cur_cc) return 0;
 	if (group) {
+		if (dmr_mon) return 1;			// Monitor: calls for anyone, whatever the list or the channel's group
 		if (rxg_n) return rxg_ok(dst);
 		if (!own_tg_fn) return 1;
 		uint32_t t = own_tg_fn();
@@ -521,7 +523,7 @@ static void deframe(void)
 	if (!burst && (dtype == 3 || dtype == 4 || dtype == 5)) t3_rx(dtype, RXRAM, crc_ok, slot);	// Tier III control
 	if (!following) { following = 1; C7(0x408) = 0x40; }
 	if (burst) {
-		if (want_ts && ts && ts != want_ts) return;	// the other timeslot
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;	// the other timeslot
 		if (voice_slot >= 0 && slot != voice_slot) return;	// direct mode: stay with the first caller's slot
 		voice_slot = slot;
 		dmr_call.ts = (uint8_t)ts;
@@ -535,24 +537,24 @@ static void deframe(void)
 		last_voice_t = board_ticks();
 		dmr_stats.bursts++;
 	} else if (dtype == 1 && crc_ok) {
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		got_lc(RXRAM, 1);
 		crypt_rx_new((RXRAM[2] & 0x40) != 0);	// a voice LC header: a new call (its PI header follows)
 		voice_slot = slot;
 	} else if (dtype == 0 && crc_ok) {		// a PI header: the call is encrypted (algorithm, key ID, MI)
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		crypt_rx_pi(RXRAM);
 	} else if (dtype == 6 && crc_ok) {		// a data header: a packet starts
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		data_header(RXRAM);
 	} else if ((dtype == 7 || dtype == 8 || dtype == 10) && data_left) {	// a block of it: rate 1/2, 3/4 (1.5), 1 (1.5)
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		data_block(RXRAM, dtype == 8 ? 18 : dtype == 10 ? 24 : 12);
 	} else if (dtype == 3 && crc_ok) {		// 1.5: a CSBK: a private call request, a radio check, a call alert
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		csbk_rx(RXRAM);
 	} else if (dtype == 2 && crc_ok) {
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		dmr_call.active = 0; voice_slot = -1;
 		dmr_call.filtered = (uint8_t)(own_tg_fn || rxg_n);	// a burst before the next call's LC isn't played
 		crypt_rx_new(0);			// 1.1.2: the call's privacy state ends with it
@@ -869,7 +871,7 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 	// every code, as before. Tools > DMR check can set either on both (dmr_cc_mode 1 the channel's, 2 every code)
 	cur_cc = cc & 15;
 	tc_agree = 0; rpt_t = board_ticks() - 1000u * TICK_MS;	// a new channel: no repeater heard yet
-	cc_any = dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B');
+	cc_any = dmr_cc_mode == 2 || dmr_mon >= 2 || (dmr_cc_mode != 1 && rf.section != 'B');
 	dmr_diag.any = (uint8_t)cc_any;
 	c7_dmr_enter(cal_tx_center(), cal_modcal(rx_hz), cur_cc, cc_any);
 	rx_restart();

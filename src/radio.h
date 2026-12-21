@@ -118,6 +118,7 @@ int radio_save_vfo(void);		// the VFO to the first free memory; its number, or 0
 void radio_delete(int z, int i);
 void radio_rename(int i, const char *name);	// a memory channel's name	// a memory channel
 int radio_free_memory(void);
+void radio_mon_cfg(int wide, int both, int stay);	// Settings > Monitor: 0 calls for anyone / 1 also other codes; both DMR slots; stays on over a channel change
 void radio_monitor(int on);		// hold the squelch open
 int radio_monitoring(void);
 void radio_hold(int on);

@@ -68,8 +68,8 @@ enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_QMENU, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
-#define QGRP 12		// Quick settings (test build: 12, after the Quick menu group) (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
-#define QGRP2 13	// its "More settings": GPS, cable, power ... (the same for every mode)
+#define QGRP 13		// Quick settings (test build: 12, after the Quick menu group) (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
+#define QGRP2 14	// its "More settings": GPS, cable, power ... (the same for every mode)
 enum { QV_TG = 200, QV_TS, QV_CC, QV_RPT, QV_MORE };	// rows that are not Settings rows (the channel's talk group, for now ...)
 static int quick_g, quick_i, quick_t, quick_mi, quick_mt, quick_rows[8], quick_n;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
@@ -189,6 +189,7 @@ static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Mo
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
 	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",
@@ -292,7 +293,7 @@ enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, 
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
        SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_ABOUT, SET_BEEPLVL, SET_KISSF, 
-       SET_KNOB, SET_P1K, SET_P2K, SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9, NSET };	// test build: the knob, P1 / P2 short, the quick menu's slots (x[4..15])	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_KNOB, SET_P1K, SET_P2K, SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9, SET_MONW, SET_MONB, SET_MONS, NSET };	// test build: the knob, P1 / P2 short, the quick menu's slots (x[4..15])	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -394,6 +395,9 @@ static setting_t settings[NSET] = {
 	[SET_QM7] = { "Key 7", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
 	[SET_QM8] = { "Key 8", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
 	[SET_QM9] = { "Key 9", IC_RADIO, C_ORANGE, KEYACT_QMENU, v_qmslot, 0 },
+	[SET_MONW] = { "How wide", IC_RADIO, C_ORANGE, 2, v_monw, 0 },	// Monitor (hold *, or a key): shared by every digital mode (x[45] bit 6)
+	[SET_MONB] = { "Both slots", IC_P25, C_ORANGE, 2, v_onoff, 0 },	// DMR: Monitor follows whichever timeslot calls (x[45] bit 7)
+	[SET_MONS] = { "Stays on", IC_RADIO, C_ORANGE, 2, v_onoff, 0 },	// Monitor stays on over a channel change (x[50] bit 6); off: it clears
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
@@ -418,10 +422,10 @@ _Static_assert(SET_KNOB <= 102, "no room for another Settings row: x[151..187] i
 // 1.5.1: the FM presets (fmpre.h) right after the rows, the weather codes after them (weather.inc: x[178..187]). Rows 65 and
 // up take x[151 + (row - 65)] and the last row (About) is never kept: a new row needs room found first
 _Static_assert(FMP_N == 8, "the FM app says 8 presets (full, two columns of four)");
-_Static_assert(SET_ABOUT == NSET - 15 && SET_BEEPLVL == NSET - 14 && SET_KISSF == NSET - 13 && SET_KNOB == SET_KISSF + 1 && SET_QM9 == NSET - 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (the test build's rows are in x[4..15])");
+_Static_assert(SET_ABOUT == NSET - 18 && SET_BEEPLVL == NSET - 17 && SET_KISSF == NSET - 16 && SET_KNOB == SET_KISSF + 1 && SET_MONS == NSET - 1 && SET_MONW == SET_QM9 + 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (the test build's rows are in x[4..15])");
 _Static_assert(FMP_AT + FMP_BYTES <= 178, "the FM presets run into the weather codes");
-static uint8_t beep_row, kiss_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row), 1.7 KISS on in bit 5: their slots are these stand-ins (settings_apply, settings_restore)
-static uint8_t *slot(int i) { return i >= SET_KNOB ? &saved.x[4 + i - SET_KNOB] : i == SET_BEEPLVL ? &beep_row : i == SET_KISSF ? &kiss_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
+static uint8_t beep_row, kiss_row, monw_row, monb_row, mons_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row), 1.7 KISS on in bit 5: their slots are these stand-ins (settings_apply, settings_restore)
+static uint8_t *slot(int i) { return i == SET_MONW ? &monw_row : i == SET_MONB ? &monb_row : i == SET_MONS ? &mons_row : i >= SET_KNOB ? &saved.x[4 + i - SET_KNOB] : i == SET_BEEPLVL ? &beep_row : i == SET_KISSF ? &kiss_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
 // 1.5: the new features' few bytes, packed (saved.x has 41 left): x[41..50] and, from x[187] down, x[166..187]. The
 // Settings rows take x[156..] going up (row 70 on), so a list kept from the top meets them last. A field is n bits from
 // bit b of x[at] on (little-endian bit order)
@@ -519,6 +523,9 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_BEEPLVL: beep_level(v); if (!restoring) xbits_set(45, 1, 2, (uint32_t)v); break;
 	case SET_KISSF: radio_set_kiss_here(v == 1); if (!restoring) { xbits_set(45, 5, 1, (uint32_t)v); if (v == 1) toast("KISS on this channel: Winlink, packet"); } break;	// EA7JRS (PR #107)	// (x[45] bit 0: DCS read upside down)
+	case SET_MONW: case SET_MONB: case SET_MONS:	// Monitor's own rows: kept in x[45] bits 6-7 and x[50] bit 6
+		if (!restoring) { xbits_set(45, 6, 1, settings[SET_MONW].v); xbits_set(45, 7, 1, settings[SET_MONB].v); xbits_set(50, 6, 1, settings[SET_MONS].v); settings_dirty(); }
+		radio_mon_cfg(settings[SET_MONW].v, settings[SET_MONB].v, settings[SET_MONS].v); break;
 	case SET_ROGER: radio_set_roger(v); break;
 	case SET_HIPOW: cal_set_high_full(v == 0); break;	// 1.5 (PR #86, EA7JRS): 0 Full (as stock), 1 5 W
 	case SET_FMRXG: rf_fm_rx_db(fmrx_db[v % 5]); break;	// 1.5 (#76)
@@ -590,6 +597,8 @@ static void settings_restore(void)	// at power-on: the saved values (if any) to 
 	// once, so it starts on Mid (x[254] 5: done)
 	if (saved.x[254] < 5) { saved.x[45] &= 1u; saved.x[254] = 5; settings_dirty(); }
 	settings[SET_BEEPLVL].v = (uint8_t)(xbits(45, 1, 2) % 3);
+	settings[SET_MONW].v = (uint8_t)xbits(45, 6, 1); settings[SET_MONB].v = (uint8_t)xbits(45, 7, 1); settings[SET_MONS].v = (uint8_t)xbits(50, 6, 1);
+	radio_mon_cfg(settings[SET_MONW].v, settings[SET_MONB].v, settings[SET_MONS].v);
 	settings[SET_KISSF].v = (uint8_t)xbits(45, 5, 1);	// (1.7, PR #107: cleared with the rest of x[45] by step 5: APRS to start)
 #ifndef WAVEX_VOX
 	// 1.5: VOX is out of this build: a level kept from 1.4.1 is cleared, so a later build with VOX starts it Off (a
@@ -3364,7 +3373,7 @@ void ui_reapply(void)
 #ifndef WAVEX_VOX
 		if (i == SET_VOX) continue;
 #endif
-		int nv = i == SET_BEEPLVL ? (int)(xbits(45, 1, 2) % 3) : *slot(i);
+		int nv = i == SET_BEEPLVL ? (int)(xbits(45, 1, 2) % 3) : i == SET_MONW || i == SET_MONB || i == SET_MONS ? settings[i].v : *slot(i);
 		if (nv >= settings[i].n || nv == settings[i].v) continue;
 		settings[i].v = (uint8_t)nv;
 		restoring = 1; settings_apply(i); restoring = 0;
@@ -4345,10 +4354,10 @@ static void app_key(int k)
 #define GRP_Y 52
 
 // Settings come in groups: the first page lists them (Channel, FM, DMR ...), OK opens one
-static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "Keys", "Zones & region", "Quick menu", "About",
+static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "Keys", "Zones & region", "Quick menu", "Monitor", "About",
 	"CTCSS", "DCS", "Quick settings", "More settings" };	// 1.2.1: the last four are pages opened from elsewhere, not groups of the first page (test build: Quick menu before About)
-static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_TOOLS, IC_RADIO };
-static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_ORANGE, C_GRAY };
+static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_TOOLS, IC_RADIO, IC_RADIO };
+static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_ORANGE, C_ORANGE, C_GRAY };
 static const int8_t grp_rows[][18] = {
 	{ SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },
 #ifdef WAVEX_VOX
@@ -4367,13 +4376,14 @@ static const int8_t grp_rows[][18] = {
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1K, SET_P1L, SET_P2K, SET_P2L, SET_KNOB, -1 },
 	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, SET_CBREG, -1 },	// 1.1.3, 1.2 the APRS path
 	{ SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9, -1 },	// test build: the quick menu (qmenu.inc)
+	{ SET_MONW, SET_MONB, SET_MONS, -1 },	// Monitor
 	{ -1 },
 	{ SET_RTONE, SET_TONE, -1 },		// [NGRP]: the CTCSS page
 	{ SET_RDCS, SET_DCS, -1 },		// [NGRP + 1]: the DCS page
 	{ -1 },					// [QGRP]: Quick settings (quick_rows: made when it opens, PR #153)
 	{ SET_GPS, SET_PORT, SET_POWER, SET_BW, SET_LIGHT, SET_APO, SET_BRIGHT, -1 },	// [QGRP2]: More settings
 };
-#define NGRP 10
+#define NGRP 11
 // set_grp -1: the group list; else the open group (set_grp_i: where the list was)
 static int set_n(void) { if (set_grp < 0) return NGRP; if (set_grp == QGRP) return quick_n; int n = 0; while (grp_rows[set_grp][n] >= 0) n++; return n; }
 static int set_id(int i) { return set_grp == QGRP ? quick_rows[i] : grp_rows[set_grp][i]; }	// the setting on row i of the open group
