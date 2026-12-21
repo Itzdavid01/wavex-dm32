@@ -605,7 +605,10 @@ static int nb, bi, data_mode;
 static int want_ts_tx = 1, tx_failed;
 
 // Talker alias send (1.1): every other superframe's embedded LC is the next talker alias LC (header FLCO 4, then
-// blocks FLCO 5-7), 8-bit ISO characters; the rest carry the voice LC as before
+// blocks FLCO 5-7); the rest carry the voice LC as before. Format 0, seven-bit characters (TS 102 361-2 7.2.18): the
+// header's 49 data bits and 56 a block hold 31 of them, and every receiver reads them from the first data bit (8-bit
+// text starts at a byte on some makes and a bit earlier on others: the 1.1 to 1.7 sender used it and what it sent read
+// back as ?s even on this radio's own receiver, tests/dmr_host.c)
 static uint8_t tas_lc[4][9]; static int tas_n;
 static char tas_text[28];
 void dmr_set_alias(const char *t) { int n = 0; while (t && t[n] && n < 27) { tas_text[n] = t[n]; n++; } tas_text[n] = 0; }
@@ -614,10 +617,11 @@ static void tas_build(void)
 	int len = 0; while (tas_text[len]) len++;
 	tas_n = 0;
 	if (!len) return;
-	uint8_t bits[217]; int nb = len * 8;
-	for (int i = 0; i < 217; i++) bits[i] = i < nb ? (uint8_t)((tas_text[i / 8] >> (7 - i % 8)) & 1) : 0;
+	uint8_t bits[217]; int nb = len * 7;
+	for (int i = 0; i < 217; i++) bits[i] = 0;
+	for (int c = 0; c < len; c++) { int v = (uint8_t)tas_text[c]; if (v < 32 || v > 126) v = '?'; for (int b = 0; b < 7; b++) bits[7 * c + b] = (uint8_t)((v >> (6 - b)) & 1); }
 	for (int k = 0; k < 4; k++) for (int i = 0; i < 9; i++) tas_lc[k][i] = 0;
-	tas_lc[0][0] = 0x04; tas_lc[0][2] = (uint8_t)(1 << 6 | (len & 31) << 1 | bits[0]);	// format 1 (8-bit ISO), length
+	tas_lc[0][0] = 0x04; tas_lc[0][2] = (uint8_t)(0 << 6 | (len & 31) << 1 | bits[0]);	// format 0 (7-bit), length in characters
 	for (int i = 0; i < 48; i++) tas_lc[0][3 + i / 8] |= (uint8_t)(bits[1 + i] << (7 - i % 8));
 	tas_n = 1;
 	for (int k = 1; k < 4 && 49 + 56 * (k - 1) < nb; k++) {

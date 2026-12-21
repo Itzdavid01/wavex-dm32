@@ -713,13 +713,40 @@ static void test_gate(char section, uint32_t t0)
 	fresh(section, 0, t0); dmr_rx_own(gate_tg_fn, gate_id_fn);
 }
 
+// the talker alias we send, read back by our own receiver (it had no test): each text goes out as the embedded LCs
+// tas_build makes and comes in through got_lc as a received alias would
+static int alias_roundtrip(const char *text, char *got)
+{
+	fresh('A', 0, 5000);
+	static uint8_t lc[12];
+	memset(lc, 0, sizeof lc); lc[3] = 0; lc[4] = 0; lc[5] = 91; lc[6] = 0; lc[7] = 0x0F; lc[8] = 0x42;	// a group call to 91 from 3906
+	got_lc(lc, 1);
+	dmr_set_alias(text); tas_build();
+	for (int k = 0; k < tas_n; k++) { memset(lc, 0, sizeof lc); memcpy(lc, tas_lc[k], 9); got_lc(lc, 0); }
+	strcpy(got, dmr_call.alias);
+	return tas_n;
+}
+static void test_alias(void)
+{
+	static const char *texts[] = { "N0CALL", "W1AW", "EA7JRS-9", "DAVID KD2ABC", "A", "0123456789012345678901234", "ABCDEFGHIJKLMNOPQRSTUVWXYZ" };
+	for (unsigned i = 0; i < sizeof texts / sizeof texts[0]; i++) {
+		char got[40]; int n = alias_roundtrip(texts[i], got);
+		CHECK(!strcmp(got, texts[i]), "alias \"%s\" sent in %d LCs reads back as \"%s\"", texts[i], n, got);
+	}
+	// a header from another make, 7-bit format as TS 102 361-2 7.2.18 lays it out: "W1AW" = 4 characters, bits
+	// 1010111 0110001 1000001 1010111 then zeros: fmt 0, len 4: byte 2 = 00 00100 + bit 1 -> 0x09
+	{ char got[40]; uint8_t lc[12] = { 0x04, 0, 0x09, 0x5D, 0x8C, 0x1A, 0xE0, 0, 0, 0, 0, 0 };
+	  fresh('A', 0, 5000); got_lc(lc, 0); strcpy(got, dmr_call.alias);
+	  CHECK(!strcmp(got, "W1AW"), "another make's 7-bit header: \"%s\"", got); }
+}
+
 int main(void)
 {
 	// the buffers the driver reaches by address: TX / RX RAM and the voice RAM (0x16000000), the mic's samples (0x18000000)
 	if (mmap((void *)0x16000000u, 0x2000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void *)0x16000000u ||
 	    mmap((void *)0x18000000u, 0x2000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void *)0x18000000u) { printf("no memory at the modem's addresses\n"); return 2; }
 	static const uint32_t starts[] = { 1000, 0xFFFFFFFFu - 300u * TICK_MS, 0xFFFFFFFFu - 2500u * TICK_MS, 0x7FFFFFFFu - 400u * TICK_MS };	// (the 51 s count wraps inside the test)
-	test_start();
+	test_start(); test_alias();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
 		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); test_gate("AB"[s], starts[i]); }
 		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]); test_morse(0, starts[i]); test_morse(1, starts[i]);
