@@ -31,7 +31,7 @@ static const uint8_t *const ct_fix[CT_N] = { ct_fix_dmr, ct_fix_p25, ct_fix_nxdn
 static const uint8_t ct_nfix[CT_N] = { sizeof ct_fix_dmr, sizeof ct_fix_p25, sizeof ct_fix_nxdn, sizeof ct_fix_dpmr, sizeof ct_fix_ysf, sizeof ct_fix_fm, 0 };
 
 enum { CK_SET, CK_NEW, CK_PCTG, CK_BACK, CK_LAST, CK_ONE, CK_FIX, CK_LIST };	// what a row of a page is
-enum { CV_PAGE, CV_VALUE, CV_NUM, CV_NAME, CV_LIST, CV_LNUM, CV_LNAME, CV_SET, CV_EDIT, CV_PCTG };	// what is on the screen
+enum { CV_PAGE, CV_VALUE, CV_NUM, CV_NAME, CV_LIST, CV_LNUM, CV_LNAME, CV_SET, CV_EDIT, CV_PCTG, CV_ADDTO };	// what is on the screen
 static int ct_tab, ct_v, ct_what, ct_n;	// the page, the screen, what is typed, how many on the page (the names or contacts)
 static int ct_dback, ct_dpc; static uint32_t ct_dlast;	// DMR: "Channel's TG" shown, the PC's talk groups (how many), the last caller
 static uint32_t ct_val; static int ct_digits;
@@ -41,6 +41,7 @@ static uint32_t ct_rx[CH_RXG_N]; static int ct_rxn; static char ct_rxname[9];	//
 static int ct_del_row = -1; static uint32_t ct_del_ms;	// * pressed once on this row (a second * within 3 s deletes)
 // the DMR contact editor (David Arroyo, PR #151): Name, DMR ID / TG, Call
 enum { CF_NAME, CF_ID, CF_TYPE, CF_N };
+static uint32_t ct_add_num; static int ct_add_row;	// "Add to a list" (7 on a contact): its number, the row to come back to
 static int ct_ed_i, ct_typing; static contact_t ct_c; static char ct_buf[16];
 
 static uint32_t ct_last_caller(void) { for (int i = 0; i < recent_n; i++) if (recent[i].src) return recent[i].src; return 0; }
@@ -129,6 +130,13 @@ static void ct_row(int i, char *a, char *b)
 		if (nm) put_s(b, nm);
 		return;
 	}
+	if (ct_v == CV_ADDTO) {			// the 16 receive lists: its name and how many it holds
+		char nm[9]; uint32_t tg[CH_RXG_N]; int n = 0;
+		if (chans_rxg(i + 1, nm, tg)) for (int j = 0; j < CH_RXG_N; j++) if (tg[j] && tg[j] != 0xFFFFFFFFu) n++;
+		p = put_s(a, "List "); p = put_u(p, (uint32_t)(i + 1), 1, ' '); if (nm[0]) { p = put_s(p, "  "); put_s(p, nm); }
+		p = put_u(b, (uint32_t)n, 1, ' '); put_s(p, " of 12");
+		return;
+	}
 	if (ct_v == CV_PCTG) {			// the PC's DMR talk groups (the names table), in number order
 		uint32_t n = chans_tg_at(TGN_DMR, i);
 		const char *nm = chans_tg_name(TGN_DMR, n);
@@ -185,6 +193,7 @@ static void ct_set(int sel)		// the screen's rows (sel: the row to be on)
 	case CV_LIST: n = ct_rxn; break;
 	case CV_EDIT: n = CF_N; break;
 	case CV_PCTG: n = chans_tg_count(TGN_DMR); break;
+	case CV_ADDTO: n = CH_RXG; break;
 	default: n = ct_rows(); break;
 	}
 	list_set(n, sel < n ? sel : n - 1, ct_row);
@@ -213,10 +222,10 @@ static const char *ct_page_hint(void)
 	if (ct_tab == CT_FM) return "P1 P2: page   OK: change";
 	if (ct_tab == CT_DMR) {
 		int kk, kind = ct_kind_of(lst_i, &kk);
-		if (kind == CK_ONE) return "OK: use  0: text  #: edit  *: delete";
-		if (kind == CK_LAST) return "OK: use  0: text  #: keep as a contact";
+		if (kind == CK_ONE) return "OK: use 0: text 7: list #: edit *: del";
+		if (kind == CK_LAST) return "OK: use  0: text  7: list  #: keep";
 	}
-	return "P1 P2: page  OK: use  #: edit  *: delete";
+	return ct_tab == CT_RXL || ct_tab == CT_FM ? "P1 P2: page  OK: use  #: edit  *: delete" : "OK: use  7: list  #: edit  *: delete";
 }
 static void contacts_draw(void)
 {
@@ -242,6 +251,7 @@ static void contacts_draw(void)
 		if (!ct_rxn) { app_title(t); empty_card_at(LIST_Y, IC_CONTACTS, C_BLUE, "No talk groups yet", "#: add one", "0: name the list"); return; }
 		list_draw(t, "#: add   *: delete   0: list name");
 		return;
+	case CV_ADDTO: list_draw("Add to which list", "OK: add it   Back: cancel"); return;
 	case CV_SET: list_draw(ct_setrow[ct_tab], "OK: change   Back: contacts"); return;
 	case CV_EDIT: list_draw(ct_ed_i < 0 ? "New contact" : "Edit contact", ct_edit_keys()); return;
 	case CV_PCTG:
@@ -268,6 +278,7 @@ static int contacts_back(void)		// 1 when Back stayed in the app
 	case CV_LIST: ct_back_to(CV_PAGE, ct_what - 1); return 1;
 	case CV_SET: ct_back_to(CV_PAGE, 0); return 1;
 	case CV_PCTG: ct_back_to(CV_PAGE, 2); return 1;
+	case CV_ADDTO: ct_back_to(CV_PAGE, ct_add_row); return 1;
 	case CV_EDIT: ct_edit_key(K_BACK); return 1;
 	}
 	return 0;
@@ -492,6 +503,18 @@ static void contacts_key(int k)
 		}
 		if (list_key(k)) ct_del_row = -1;
 		return; }
+	case CV_ADDTO:				// which receive list a contact goes into
+		if (k == K_OK) {
+			char nm[9] = ""; uint32_t tg[CH_RXG_N]; int n = 0, l = lst_i + 1;
+			memset(tg, 0, sizeof tg); chans_rxg(l, nm, tg);
+			for (int j = 0; j < CH_RXG_N; j++) if (tg[j] && tg[j] != 0xFFFFFFFFu) tg[n++] = tg[j];
+			for (int j = 0; j < n; j++) if (tg[j] == ct_add_num) { toast("Already in that list"); return; }
+			if (n >= CH_RXG_N) { toast("That list is full (12)"); return; }
+			tg[n++] = ct_add_num;
+			if (!chans_rxg_set(l, nm, tg, n)) { toast("Not saved: flash busy"); return; }
+			ct_back_to(CV_PAGE, ct_add_row); toast("Added to the list"); return;
+		}
+		list_key(k); return;
 	case CV_LIST:				// a receive list
 		if (k == K_HASH) { if (ct_rxn >= CH_RXG_N) { toast("12 talk groups at most"); return; } ct_v = CV_LNUM; ct_val = 0; ct_digits = 0; contacts_draw(); return; }
 		if (k == K_0) { ct_v = CV_LNAME; mt_tap = -1; contacts_draw(); return; }
@@ -537,6 +560,12 @@ static void contacts_key(int k)
 	if (k == K_0 && ct_tab == CT_DMR && (kind == CK_ONE || kind == CK_LAST)) {	// a text to them: their chat (chats.inc, PR #162)
 		if (kind == CK_LAST) { c.id = ct_dlast; c.priv = 1; } else if (!contacts_get(kk, &c)) return;
 		chat_from_ct = 1; chats_with(c.id, !c.priv); return;
+	}
+	if (k == K_7 && (kind == CK_ONE || kind == CK_LAST) && ct_tab != CT_RXL && ct_tab != CT_FM) {	// into a receive list (it is what a channel hears, or cycles through)
+		uint32_t id = 0;
+		if (kind == CK_LAST) id = ct_dlast; else if (ct_tab == CT_DMR) { if (contacts_get(kk, &c)) id = c.id; } else id = ct_num_at(lst_i);
+		if (!id) return;
+		ct_add_num = id; ct_add_row = lst_i; ct_v = CV_ADDTO; ct_set(0); contacts_draw(); return;
 	}
 	if (k == K_STAR && kind == CK_ONE) {
 		if (!ct_del_twice("Press * again to delete it")) return;

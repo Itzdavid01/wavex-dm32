@@ -240,6 +240,11 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1; c.rxg = (uint8_t)rl;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
+			if (!strncmp(t, "rxget:", 6)) {	// tests: receive list n as "name=tg/tg/" (what the radio reads back)
+				int n = atoi(t + 6); char nm[9] = ""; uint32_t tg[12] = {0}; chans_rxg(n, nm, tg);
+				printf("%s=", nm); for (int i = 0; i < 12; i++) if (tg[i] && tg[i] != 0xFFFFFFFFu) printf("%u/", (unsigned)tg[i]);
+				printf("|"); continue;
+			}
 			if (!strncmp(t, "rxg:", 4)) {	// tests: receive list "n,name,tg/tg/..." written as the radio writes it
 				char nm[16] = "", l[128] = ""; int n = 0; sscanf(t + 4, "%d,%15[^,],%127s", &n, nm, l);
 				uint32_t tg[CH_RXG_N] = { 0 }; int k = 0; for (char *s = l; *s && k < CH_RXG_N; ) { tg[k++] = (uint32_t)strtoul(s, &s, 10); if (*s == '/') s++; else break; }	// (not strtok: the script's own loop uses it)
