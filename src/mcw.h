@@ -15,3 +15,4 @@ void mcw_stop(void);				// silence from here on: mcw_done()
 int mcw_done(void);				// the text and the silence after it are out
 int mcw_on(void);				// the microphone is replaced (until mcw_off)
 void mcw_off(void);				// the microphone again: only once the transmission is over
+void mcw_start_src(void (*fill)(int16_t *x, int n));	// the call sign ID: the microphone is replaced by what fill gives (mcw_fill calls it)

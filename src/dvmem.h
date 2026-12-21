@@ -11,6 +11,6 @@
 #else
 #define DVMEM_N 4256			// (D-STAR's: only M17's decoder needs the rest; each module checks that it fits)
 #endif
-enum { DV_NONE, DV_M17, DV_DSTAR, DV_P25 };
+enum { DV_NONE, DV_M17, DV_DSTAR, DV_P25, DV_CALLID };	// DV_CALLID: the call sign ID decodes its clips here while transmitting (callid.inc)
 __attribute__((weak, aligned(8))) uint8_t dvmem[DVMEM_N];
 __attribute__((weak)) uint8_t dvmem_owner;

@@ -18,7 +18,7 @@ build() {
 }
 build $less GAMES
 ALL=$(run $sim apps)
-check "every app in a full build" "$ALL" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEATERS FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB IMAGES MESSAGES |"
+check "every app in a full build" "$ALL" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEATERS FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB IMAGES MESSAGES CALL ID |"
 NOG=$(echo "$ALL" | sed 's/GAMES //')
 check "without the games: gone, the others in their order" "$(run $less apps)" "$NOG"
 check "  the apps after it open from their new place (page 2, 9: TOOLS)" "$(run $less "ok 0 9 app")" "$(run $sim "open:18 app")"
@@ -27,7 +27,7 @@ check "  in a full build they open" "$(run $sim "open:17 app")" "22|"
 T=$((1 << 18))			# bit 18: TOOLS
 hide $sim build/sim_h $T; check "hide mask, full build: TOOLS" "$(run build/sim_h apps)" "$(echo "$ALL" | sed 's/TOOLS //')"
 hide $less build/sim_h $T; check "  without the games: the same bit" "$(run build/sim_h apps)" "$(echo "$NOG" | sed 's/TOOLS //')"
-hide $less build/sim_h 8388607; check "  every app hidden: all are shown, not the games" "$(run build/sim_h apps)" "$NOG"
+hide $less build/sim_h 16777215; check "  every app hidden: all are shown, not the games" "$(run build/sim_h apps)" "$NOG"
 
 same() { check "$1" "$(run $less "$3")" "$(run $sim "$2")"; }	# the full build does with $2 what this one does with $3
 D8="down down down down down down down down"

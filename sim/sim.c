@@ -80,6 +80,9 @@ int main(int argc, char **argv)
 			if (t[0] == 'x' && i >= 0 && i < 255) saved.x[i] = (uint8_t)atoi(e + 1);
 			if (t[0] == 'f') saved.vfo = (uint8_t)atoi(e + 1);		// f=1: the radio starts on the VFO (with the offset and tone poked)
 			if (t[0] == 'd') saved.dmr_id = (uint32_t)atol(e + 1);	// d=3136001: the DMR ID (PTT keys up on DMR)
+			if (i >= 0 && i < NMEM && (t[0] == 'T' || t[0] == 'R' || t[0] == 'U')) {	// call sign ID tests: after m<i>: T<i>= its transmit Hz, R<i>= receive tone, U<i>= transmit tone (0.1 Hz)
+				mem_t *m = &saved.mem[i]; if (t[0] == 'T') m->tx = (uint32_t)atol(e + 1); else if (t[0] == 'R') m->rx_tone = (uint16_t)atoi(e + 1); else m->tx_tone = (uint16_t)atoi(e + 1);
+			}
 			if (t[0] == 'm' && i >= 0 && i < NMEM) {	// a memory: m3=146520000
 				mem_t *m = &saved.mem[i]; memset(m, 0, sizeof *m); sprintf(m->name, "M%d", i); m->rx = m->tx = (uint32_t)atol(e + 1); m->wide = 1; m->used = 1;
 			}
@@ -352,6 +355,24 @@ int main(int argc, char **argv)
 			}
 			if (!strncmp(t, "vfomode:", 8)) { radio_set_dmr(atoi(t + 8), 1, 1, 0); ui_redraw(); continue; }	// 1.5: tests: the VFO's mode (3 P25)
 			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
+			if (!strncmp(t, "cidcfg:", 7)) {	// call sign ID tests: cidcfg:<when 0-2>,<own>,<GMRS>,<temporary for this frequency> (- for none)
+				extern void ui_demo_cid(int, const char *, const char *, const char *);
+				char b[96], *f[4] = { "-", "-", "-", "-" }; strncpy(b, t + 7, sizeof b - 1); b[sizeof b - 1] = 0;
+				int n = 0; for (char *q = b; n < 4; ) { f[n++] = q; q = strchr(q, ','); if (!q) break; *q++ = 0; }	// (not strtok: the script is being split by it)
+				for (int i = 1; i < 4; i++) if (!strcmp(f[i], "-")) f[i] = "";
+				ui_demo_cid(atoi(f[0]), f[1], f[2], f[3]); continue;
+			}
+			if (!strcmp(t, "cid")) { extern int ui_cid(int); printf("%d %d %d|", ui_cid(0), ui_cid(1), ui_cid(2)); continue; }	// call sign ID: sounding (1) / ending (2), method (1 voice, 2 Morse), the Morse tone now
+			if (!strncmp(t, "chsel:", 6)) { int z = 0, i = 0; sscanf(t + 6, "%d,%d", &z, &i); radio_select(z, i); ui_redraw(); continue; }	// tests: channel i of zone z (0 WaveX's, 1 Memories)
+			if (!strcmp(t, "txhz")) { printf("%u|", (unsigned)radio_tx_hz()); continue; }	// tests: the frequency PTT transmits on (not the receive one)
+			if (!strncmp(t, "stallpcm:", 9)) { extern int sim_stall_pcm; sim_stall_pcm = atoi(t + 9); continue; }	// tests: the voice coder stops asking for samples
+			if (!strcmp(t, "cidok")) { extern int ui_cid(int); printf("%d|", ui_cid(5)); continue; }	// the last one was said whole
+			if (!strcmp(t, "cidms")) { extern int ui_cid(int); printf("%d|", ui_cid(3)); continue; }	// what it was planned to take (ms)
+			if (!strcmp(t, "cidleft")) { extern int ui_cid(int); printf("%d|", ui_cid(4)); continue; }	// ms until the clock is due, for the frequency in use
+			if (!strcmp(t, "cidwhy")) { extern const char *ui_cid_why(void); printf("%s|", ui_cid_why()); continue; }
+			if (!strcmp(t, "cidcall")) { extern const char *ui_cid_call(void); printf("%s|", ui_cid_call()); continue; }	// the call sign for a transmission on the frequency in use
+			if (!strncmp(t, "batt:", 5)) { rv.battery = (uint8_t)atoi(t + 5); rv.battery_mv = rv.battery ? 7400 : 0; continue; }	// tests: the battery in percent
+			if (!strncmp(t, "rawkey:", 7)) { ui_key_raw(atoi(t + 7)); continue; }	// tests: the key as the scanner sees it (also with the screen dark), 0 let go
 			if (!strcmp(t, "mcw")) { int mcw_on(void); printf("%d|", mcw_on()); continue; }	// tests: the Morse tone in the microphone's place
 			if (!strcmp(t, "phystall")) { void phy_abort(void); phy_abort(); continue; }	// tests: the physical layer stops during an over, as its watchdog does
 			if (!strcmp(t, "phyhz")) { extern uint32_t sim_phy_hz; printf("%u|", (unsigned)sim_phy_hz); continue; }	// tests: the frequency the last digital transmission was started on

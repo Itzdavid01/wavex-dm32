@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// ---- Call ID (WaveX Custom): the call sign said at the end of an over, or by a key. The logic is callid.c (host tested); this is
+// the app (Settings of it, a temporary call sign), the hooks in PTT and the keys, and the one place that keys the radio down.
+//  - After PTT is let go, when the clock of the call sign for the TRANSMIT frequency is due (10 minutes, 15 on GMRS; or at the
+//    end of every over, as chosen), the radio stays keyed and says the call sign: the 36 coded clips through the voice coder
+//    of a digital mode (mcw.c's place of the microphone), or Morse on an FM ham channel. Then it keys down.
+//  - It never keeps the radio keyed past callid.h's CID_CAP_MS. Any key or PTT stops it at once, a channel change, a battery
+//    below CID_LOW_PCT or the radio ending the transmission too. Whatever the cause, cid_finish() is the one way out.
+//  - A key (Settings > Keys > "Call sign ID") or # in the app sends it as a transmission of its own, on the frequency in use.
+// Kept in saved.x[51..59]: [51..55] the GMRS call sign (7 characters, 38 bits) and, in the top two bits of [55], when (0 off,
+// 1 when due, 2 every over); [56..59] the call sign of your own, 6 characters (empty: the one in Settings). Included by ui.c.
+
+#define CID_X 51
+static uint32_t cid_now, cid_end_ms;
+static uint8_t cid_air;			// 0 nothing, 1 sounding, 2 keyed down and waiting for the over to end (the microphone stays replaced)
+static uint8_t cid_meth, cid_live, cid_armed, cid_ptt_armed;	// how; a transmission of its own; a key pressed from now on stops it (not the one that started it); the same for PTT (with the PTT latch, the press that ends the over is still down as the ID starts)
+static int cid_last_tone, ptt_held;
+static char cid_tmp[CID_CALL_MAX + 1]; static uint8_t cid_tmp_g;	// the temporary call sign, and whether it is for GMRS: RAM only
+static const char *cid_msg = "", *cid_told;
+static uint8_t cid_row, cid_edit; static char cid_buf[CID_CALL_MAX + 1]; static int cid_tap = -1, cid_tapi; static uint32_t cid_tap_ms;
+
+static int cid_when(void) { int m = saved.x[CID_X + 4] >> 6; return m == 0 ? CID_OFF : m == 2 ? CID_EVERY : CID_CLOCK; }
+static void cid_get(char *ham, char *gmrs)	// ham: 7 chars room, gmrs: 8
+{
+	uint8_t b[5]; memcpy(b, saved.x + CID_X, 5); b[4] &= 0x3F;
+	cid_unpack(b, 5, gmrs, 7); cid_unpack(saved.x + CID_X + 5, 4, ham, 6);
+}
+static void cid_put(const char *ham, const char *gmrs, int when)
+{
+	uint8_t b[5]; cid_pack(gmrs, 7, b, 5); b[4] = (uint8_t)((b[4] & 0x3F) | when << 6);
+	memcpy(saved.x + CID_X, b, 5); cid_pack(ham, 6, saved.x + CID_X + 5, 4); settings_dirty();
+}
+static const char *cid_call_for(uint32_t hz)	// the call sign for a transmission on hz
+{
+	static char ham[8], gm[8], rad[CID_CALL_MAX + 1];
+	cid_get(ham, gm);
+	int n = 0; while (n < CID_CALL_MAX && saved.call[n] && n < (int)sizeof saved.call) { rad[n] = saved.call[n]; n++; }	// (an APRS call sign with a - or a / is not said: cid_speak says no)
+	rad[n] = 0;
+	return cid_pick(hz, rad, ham, gm, cid_tmp, cid_tmp_g);
+}
+static int cid_method_now(uint32_t hz, const char **why)
+{
+	int mode = radio_digital(), m = cid_method(mode, hz, radio_ham_tx(), why);
+	if (m != CID_VOICE) return m;
+	if (DVMEM_N < CID_DEC_BYTES) { *why = "No room for the voice in this build"; return CID_NONE; }
+	if ((mode == 1 || mode == 2 || mode == 4 || mode == 5 || mode == 6) && !codec_ready()) { *why = "No voice codec installed"; return CID_NONE; }	// (as the Morse app: those PTTs don't ask)
+	return m;
+}
+static int cid_begin(int live)		// start the player (before the radio is keyed, for a live one): 1 started, else cid_msg says why
+{
+	uint32_t hz = radio_tx_hz(); int mode = radio_digital(); const char *w = "";
+	const char *call = cid_call_for(hz);
+	cid_msg = "";
+	if (!call[0]) { cid_msg = cid_gmrs_hz(hz) ? "No GMRS call sign set" : "No call sign set"; return 0; }
+	int m = cid_method_now(hz, &w);
+	if (m == CID_NONE) { cid_msg = w; return 0; }
+	if (m == CID_VOICE) dvmem_owner = DV_CALLID;		// the receivers that share this RAM start clean after it (dvmem.h)
+	if (!cid_start(cid_now, call, m, hz, mode, rv.battery_mv ? (int)rv.battery : -1, m == CID_VOICE ? (void *)dvmem : 0, mode == 3 ? MCW_P25 : MCW_LEVEL, live ? CID_LEAD_LIVE_MS : CID_LEAD_MS)) { cid_msg = cid_why(); return 0; }
+	if (m == CID_VOICE) mcw_start_src(cid_fill);		// before PTT on a live one: not a moment of microphone
+	cid_air = 1; cid_meth = (uint8_t)m; cid_live = (uint8_t)live; cid_armed = !live; cid_ptt_armed = !ptt_held; cid_last_tone = 0; cid_end_ms = 0;
+	return 1;
+}
+static void cid_finish(void)		// the one way out: the tone off, the radio keyed down, the microphone back once the over is out
+{
+	const char *why = cid_why();
+	if (cid_meth == CID_CW) { c7_tone(0); cid_last_tone = 0; }
+	if (rv.tx) radio_ptt(0);
+	if (rv.tx && cid_meth == CID_VOICE) { cid_air = 2; cid_end_ms = 0; }	// the end of the over is still going out: silence, not the microphone
+	else { cid_air = 0; mcw_off(); }
+	if (!why[0] && cid_done_ok()) toast(cid_live ? "Call sign sent" : "ID sent");
+	else if (why[0]) { char t[64], *p = put_s(t, "ID stopped:\n"); put_s(p, why); toast(t); }
+	if (screen == S_HOME) home_live();
+}
+static void callid_stop(const char *why)	// a key, PTT: at once. (The key that started a live ID doesn't count until it is let go)
+{
+	if (cid_air != 1) return;
+	if (!cid_armed) return;
+	cid_abort(why); cid_finish();
+}
+static void callid_raw(int k) { if (cid_air != 1) return; if (k == K_NONE) cid_armed = 1; else if (k != K_PTT || cid_ptt_armed) callid_stop("Stopped"); }	// every change of the key in hand (also with the screen dark or the keys locked)
+static int cid_release(void)		// PTT let go (ui_ptt): 1 = an ID follows and the radio stays keyed
+{
+	int when = cid_when();
+	if (cid_air || when == CID_OFF) return 0;
+	if (!cid_is_due(cid_now, cid_gmrs_hz(radio_tx_hz()), when)) return 0;
+	if (!cid_begin(0)) { if (cid_msg[0] && cid_msg != cid_told) toast(cid_msg); cid_told = cid_msg; return 0; }	// (said once, not at every over)
+	cid_told = 0;
+	beep_quick(1000, 60);			// a short warning: the radio keeps sending a few seconds more
+	return 1;
+}
+static void cid_over_begins(void) { if (cid_when() != CID_OFF) cid_over_start(cid_now, cid_gmrs_hz(radio_tx_hz())); }	// PTT down
+static void callid_live(void)		// the key: the call sign now, on the frequency in use
+{
+	if (cid_air) return;
+	if (rv.tx) { toast("Let go of PTT first"); return; }
+	if (!cid_begin(1)) { toast(cid_msg); return; }
+	if (fm_on) fm_toggle();
+	scope_off_for_tx();
+	if (!radio_ptt(1)) { const char *w = radio_tx_why(); cid_abort("Not sent"); cid_air = 0; mcw_off(); toast(w); return; }
+	toast("Sending the call sign\nAny key stops it");
+	if (screen == S_HOME) home_live();
+}
+static void callid_draw(int full);
+static void cid_tick_ui(uint32_t ms)
+{
+	cid_now += ms; cid_tap_ms += ms;
+	if (cid_air == 2) {			// keyed down, the over still going out: ask again until it is out
+		if (!rv.tx) { mcw_off(); cid_air = 0; }
+		else if ((cid_end_ms += ms) >= 500) { cid_end_ms = 0; radio_ptt(0); }
+		return;
+	}
+	if (!cid_air) {
+		static uint32_t every; if (screen == S_APP && app_id == A_CALLID && (every += ms) >= 1000) { every = 0; if (!cid_edit) callid_draw(0); }
+		return;
+	}
+	if (raw_key == K_NONE) cid_armed = 1;
+	if (!ptt_held) cid_ptt_armed = 1;
+	cid_in_t in = { (uint8_t)(rv.tx != 0), (uint8_t)(cid_armed && raw_key != K_NONE && (raw_key != K_PTT || cid_ptt_armed)), (uint8_t)(cid_ptt_armed && ptt_held), (uint8_t)radio_digital(), radio_tx_hz(), (int8_t)(rv.battery_mv ? (int)rv.battery : -1) };
+	if (cid_tick(cid_now, &in) == CID_UNKEY) { cid_finish(); return; }
+	if (cid_meth == CID_CW) { int t = cid_tone(cid_now); if (t != cid_last_tone) { c7_tone((uint32_t)t); cid_last_tone = t; } }
+}
+void ui_demo_cid(int when, const char *ham, const char *gmrs, const char *tmp)	// tests: the settings of the app (tmp: a temporary one, for the kind of frequency in use)
+{
+	if (when >= 0) cid_put(ham, gmrs, when);
+	strncpy(cid_tmp, tmp, CID_CALL_MAX); cid_tmp[CID_CALL_MAX] = 0; cid_tmp_g = (uint8_t)cid_gmrs_hz(radio_tx_hz());
+}
+int ui_cid(int what)	// tests: 0 sounding (1) or ending (2), 1 the method, 2 the Morse tone now, 3 planned ms, 4 clock left (ms), 5 said whole
+{
+	switch (what) { case 0: return cid_air; case 1: return cid_meth; case 2: return cid_last_tone; case 3: return (int)cid_planned_ms();
+		case 4: return (int)cid_clock_left(cid_now, cid_gmrs_hz(radio_tx_hz())); default: return cid_done_ok(); }
+}
+const char *ui_cid_why(void) { return cid_why()[0] ? cid_why() : cid_msg; }	// tests
+const char *ui_cid_call(void) { return cid_call_for(radio_tx_hz()); }	// tests: the call sign for a transmission on this frequency
+
+// ---- the app ----
+static const char *const cid_whens[3] = { "Off", "When due", "Every over" };
+static void cid_time(char *p, uint32_t ms) { p = put_u(p, ms / 60000u, 1, ' '); *p++ = ':'; put_u(p, ms / 1000u % 60u, 2, '0'); }
+static void callid_draw(int full)
+{
+	char t[80], ham[8], gm[8], *p; uint32_t hz = radio_tx_hz();
+	cid_get(ham, gm);
+	if (cid_edit) {
+		p = put_s(t, cid_buf); put_s(p, "_");
+		app_title(cid_edit == 1 ? "Your call sign" : cid_edit == 2 ? "GMRS call sign" : "Temporary");
+		gfx_round(CARD_X, 70, CARD_W, 70, 14, C_CARD, C_BG);
+		gfx_text_c(&f_med, SAFE_W / 2, 94, t, C_TEXT, C_CARD);
+		if (cid_edit == 1) gfx_text_c(&f_tiny, SAFE_W / 2, 120, "empty: the one in Settings", C_DIM, C_CARD);
+		else if (cid_edit == 3) gfx_text_c(&f_tiny, SAFE_W / 2, 120, cid_gmrs_hz(hz) ? "for GMRS, until power off" : "for this band, until power off", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 262, "0-9: letters   #: delete", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: save   Back: leave it", C_DIM, C_BG);
+		return;
+	}
+	if (full) {
+		app_title("Call ID");
+		gfx_round(CARD_X, 52, CARD_W, 84, 14, C_CARD, C_BG);
+		gfx_round(CARD_X, 142, CARD_W, 98, 14, C_CARD, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 250, "Up Dn: row   OK P1 P2: change", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 266, "#: say it now   *: clear temporary", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 282, "any key or PTT stops it", C_DIM, C_BG);
+	}
+	static const char *const lab[4] = { "When", "Your call", "GMRS call", "Temporary" };
+	for (int i = 0; i < 4; i++) {
+		int y = 56 + i * 19, sel = i == cid_row; color_t bg = sel ? (SEL_ON ? C_SELBG : C_GROUP) : C_CARD;
+		gfx_fill(12, y, 198, 19, bg);
+		gfx_text(&f_small, 16, y, lab[i], SEL_TX(C_DIM, sel), bg);
+		if (i == 0) put_s(t, cid_whens[cid_when()]);
+		else if (i == 1) { if (ham[0]) put_s(t, ham); else { p = put_s(t, "Settings: "); put_s(p, saved.call[0] ? saved.call : "none"); } }
+		else if (i == 2) put_s(t, gm[0] ? gm : "not set");
+		else if (cid_tmp[0]) { p = put_s(t, cid_tmp); put_s(p, cid_tmp_g ? " (GMRS)" : " (ham)"); } else put_s(t, "none");
+		gfx_text_r(&f_small, 204, 56 + i * 19, t, SEL_TX(i == 0 && cid_when() ? C_GREEN : C_TEXT, sel), bg);
+	}
+	// what would be said now, on the frequency in use, and when
+	gfx_fill(12, 146, 198, 90, C_CARD);
+	const char *w = "", *call = cid_call_for(hz); int g = cid_gmrs_hz(hz);
+	int m = cid_method_now(hz, &w);
+	p = put_s(t, g ? "GMRS " : "Ham "); p = put_u(p, hz / 1000000u, 1, ' '); *p++ = '.'; p = put_u(p, hz % 1000000u / 1000u, 3, '0'); put_s(p, " MHz");
+	gfx_text(&f_small, 16, 150, t, C_DIM, C_CARD);
+	if (!call[0]) put_s(t, g ? "No GMRS call sign" : "No call sign");
+	else put_s(t, call);
+	gfx_text(&f_med, 16, 168, t, call[0] ? C_TEXT : C_ORANGE, C_CARD);
+	if (m == CID_NONE) { gfx_text(&f_tiny, 16, 196, w, C_ORANGE, C_CARD); }
+	else {
+		uint32_t pl = m == CID_VOICE ? cid_voice_ms(call, CID_LEAD_MS) : cid_cw_ms(call, CID_LEAD_MS);
+		p = put_s(t, m == CID_VOICE ? "Voice, " : "Morse, "); p = put_u(p, (pl + 500) / 1000u, 1, ' '); put_s(p, " s");
+		if (!pl) put_s(t, "Can't be said");
+		gfx_text(&f_small, 16, 192, t, pl ? C_TEXT : C_ORANGE, C_CARD);
+	}
+	if (cid_when() == CID_OFF) put_s(t, "Off");
+	else if (cid_when() == CID_EVERY) put_s(t, "After every over");
+	else { uint32_t left = cid_clock_left(cid_now, g); if (!(cid_is_due(cid_now, g, CID_CLOCK) || left)) put_s(t, "Clock starts at your next over"); else if (!left) put_s(t, "Due at the end of this over"); else { p = put_s(t, "Due in "); cid_time(p, left); } }
+	gfx_text(&f_small, 16, 214, t, C_DIM, C_CARD);
+}
+static void callid_edit_open(int what)
+{
+	char ham[8], gm[8]; cid_get(ham, gm);
+	cid_edit = (uint8_t)what; cid_tap = -1;
+	strcpy(cid_buf, what == 1 ? ham : what == 2 ? gm : cid_tmp);
+	callid_draw(1);
+}
+static void callid_edit_save(void)
+{
+	char ham[8], gm[8]; cid_get(ham, gm);
+	for (char *q = cid_buf; *q; q++) if (*q >= 'a' && *q <= 'z') *q = (char)(*q - 32);
+	if (cid_buf[0] && !cid_text_ok(cid_buf)) { toast("Letters and digits only"); return; }
+	if (cid_edit == 1) { strncpy(ham, cid_buf, 6); ham[6] = 0; }
+	else if (cid_edit == 2) { strncpy(gm, cid_buf, 7); gm[7] = 0; }
+	else { strcpy(cid_tmp, cid_buf); cid_tmp_g = (uint8_t)cid_gmrs_hz(radio_tx_hz()); }
+	if (cid_edit != 3) cid_put(ham, gm, cid_when());
+	cid_edit = 0; callid_draw(1);
+}
+static void callid_key(int k)
+{
+	if (cid_edit) {
+		int n = (int)strlen(cid_buf), lim = cid_edit == 1 ? 6 : cid_edit == 2 ? 7 : CID_CALL_MAX;
+		if (k >= K_0 && k <= K_9) {
+			static const char *const nt[10] = { "0", "1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
+			int d = k - K_0, m = (int)strlen(nt[d]);
+			if (d == cid_tap && cid_tap_ms < 1000 && n) { cid_tapi = (cid_tapi + 1) % m; cid_buf[n - 1] = nt[d][cid_tapi]; }
+			else if (n < lim) { cid_tapi = 0; cid_buf[n] = nt[d][0]; cid_buf[n + 1] = 0; }
+			cid_tap = d; cid_tap_ms = 0;
+		} else if (k == K_HASH) { if (n) cid_buf[n - 1] = 0; cid_tap = -1; }
+		else if (k == K_OK) { callid_edit_save(); return; }
+		else return;
+		callid_draw(1);
+		return;
+	}
+	if (k == K_UP || k == K_DOWN) { cid_row = (uint8_t)((cid_row + (k == K_DOWN ? 1 : 3)) & 3); callid_draw(0); return; }
+	if (k == K_HASH) { callid_live(); return; }
+	if (k == K_STAR) { cid_tmp[0] = 0; callid_draw(0); toast("Temporary call sign cleared"); return; }
+	if (k == K_OK || k == K_P1 || k == K_P2) {
+		if (cid_row == 0) {
+			int w = cid_when(); char ham[8], gm[8]; cid_get(ham, gm);
+			w = (w + (k == K_P1 ? 2 : 1)) % 3;
+			cid_put(ham, gm, w); cid_clock_reset(); callid_draw(0); return;
+		}
+		if (k == K_OK) callid_edit_open(cid_row);
+	}
+}
+static int callid_back(void) { if (!cid_edit) return 0; cid_edit = 0; callid_draw(1); return 1; }	// Back: a call sign half typed is left
+static void callid_open(void) { cid_edit = 0; cid_row = 0; cid_told = 0; callid_draw(1); }

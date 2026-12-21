@@ -19,6 +19,8 @@
 #include "icons.h"
 #include "radio.h"
 #include "mcw.h"
+#include "callid.h"
+#include "dvmem.h"
 #include "boot.h"
 #include "rf.h"
 #include "rds.h"
@@ -66,7 +68,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_PICKQ, A_QMENU, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_PICKQ, A_QMENU, A_CALLID, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 #define QGRP 13		// Quick settings (test build: 12, after the Quick menu group) (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
 #define QGRP2 14	// its "More settings": GPS, cable, power ... (the same for every mode)
@@ -183,13 +185,13 @@ static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
-#define KEYACT_N 26
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", "Call sign ID" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+#define KEYACT_N 27
 #define KEYACT_QMENU 21
 #define QMSLOT_N 24	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25)
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", "Call sign ID" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
 static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
@@ -1376,6 +1378,7 @@ static const app_t apps[] = {
 	{ "SIGNALS", IC_PAGER, C_ORANGE, A_SIGNALS }, { "HUNT", IC_SCAN, C_RED, A_HUNT }, { "GAMES", IC_GAME, C_GREEN, A_GAME }, { "TOOLS", IC_TOOLS, C_GRAY, A_TOOLS }, { "GPS", IC_GPS, C_BLUE, A_GPS }, { "CB", IC_RADIO, C_ORANGE, A_CB },
 	{ "IMAGES", IC_IMAGE, C_TEAL, A_IMAGES },	// last, so the website's hide mask keeps its bits (EA7JRS, PR #123: SSTV and SSDV)
 	{ "MESSAGES", IC_MAIL, C_GREEN, A_MSGS },	// EA7JRS: the inbox, APRS messages, the Pager, Text (after SSTV: the bits before keep theirs)
+	{ "CALL ID", IC_RADIO, C_ORANGE, A_CALLID },	// WaveX Custom: the call sign, said at the end of an over (callid.inc; after the others: the hide mask keeps its bits)
 };
 static const app_t dock[] = {
 	{ "CALL", IC_PHONE, C_GREEN, A_CALL }, { "TEXT", IC_CHAT, C_PURPLE, A_TEXT }, { "RADIO", IC_RADIO, C_BLUE, A_NONE },
@@ -2428,9 +2431,11 @@ static void keytest_draw(void)
 
 static uint32_t raw_ms;
 static void morse_air_end(const char *note);	// (extras.inc)
+static int callid_back(void);
+static void callid_stop(const char *why), callid_raw(int k), callid_live(void), callid_key(int k), callid_open(void), callid_draw(int full), cid_tick_ui(uint32_t ms);	// (callid.inc)
 void ui_key_raw(int k)
 {
-	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; if (k != K_NONE) morse_air_end("Stopped"); }	// (here: also with the screen dark)
+	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; callid_raw(k); if (k != K_NONE) morse_air_end("Stopped"); }	// (here: also with the screen dark)
 	if (screen != S_APP || app_id != A_KEYTEST) return;
 	if (k != key_now) { key_now = k; if (k) keys_seen |= 1u << k; keytest_draw(); }
 }
@@ -3784,6 +3789,7 @@ static void app_draw(void)
 	case A_RSSI: graph_draw(1); return;
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
+	case A_CALLID: callid_draw(1); return;
 	case A_REF: ref_draw(); return;
 	case A_CB: cb_draw(); return;
 	case A_CLONE: clone_draw(); return;
@@ -3861,6 +3867,7 @@ static void open_app(int id)
 	if (id == A_TOOLS) tools_list();
 	if (id == A_CB) cb_open();
 	if (id == A_TONE) tone_open();
+	if (id == A_CALLID) callid_open();
 	if (id == A_WEATHER) weather_open();
 	if (id == A_REPEAT) repeaters_open();
 	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; }
@@ -3979,6 +3986,7 @@ static void app_key(int k)
 		if (app_id == A_GW) { if (!gw_back()) dvapps_back(A_GW); return; }
 		if (app_id == A_SSDV || app_id == A_SSTV) { images_back(app_id); return; }	// EA7JRS (PR #123): back to IMAGES
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
+		if (app_id == A_CALLID && callid_back()) return;	// (callid.inc: a call sign half typed)
 		if (app_id == A_CHANNELS && zone_count() > 1) { open_app(A_ZONES); return; }
 		app_leave(); return;
 	}
@@ -4074,6 +4082,7 @@ static void app_key(int k)
 		if (k == K_UP || k == K_DOWN) { gr_win = (gr_win + (k == K_UP ? 1 : 4)) % 5; graph_draw(1); }
 		break;
 	case A_MORSE: morse_key(k); return;
+	case A_CALLID: callid_key(k); return;
 	case A_REF: ref_key(k); return;
 	case A_CLONE: clone_key(k); return;
 	case A_SMETER: if (k == K_OK) { sm_peak = -999; smeter_draw(0); }
@@ -4750,10 +4759,13 @@ void ui_redraw(void)
 static void fm_toggle(void);
 static void scope_off_for_tx(void);
 static void home_live(void);
+#include "callid.inc"	// WaveX Custom: the call sign ID (after the forward declarations it keys the radio with)
 // PTT latch (Settings): one press starts, the next stops; only with a TX limit set, so it never talks for ever
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)
 {
+	ptt_held = down; if (!down) cid_ptt_armed = 1;
+	if (cid_air) { if (down) { cid_armed = 1; callid_stop("Stopped"); } return; }	// the call sign ID: PTT stops it, press again to talk (never held back by it)
 	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on a digital mode: PTT stops it, press again to talk
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
@@ -4762,8 +4774,10 @@ void ui_ptt(int down)
 		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
 		scope_off_for_tx();
 		if (!radio_ptt(1)) { toast(radio_tx_why()); return; }
+		cid_over_begins();
 	} else {
 		if (!rv.tx) return;
+		if (cid_release()) return;	// the call sign is due: the radio stays keyed for it (callid.inc), never longer than its cap
 		radio_ptt(0);
 	}
 	if (screen == S_HOME) { home_live(); }
@@ -5084,6 +5098,7 @@ void ui_crash_screen(uint32_t vec, uint32_t pc)
 void ui_key(int k)
 {
 	idle_key_ms = 0; led_emerg_rx = 0;
+	if (cid_air) { callid_stop("Stopped"); return; }	// the call sign ID: any key stops it and does nothing else
 	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on a digital mode: any key stops it and does nothing else
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
@@ -5215,6 +5230,7 @@ void ui_demo_banner(void) { text_banner("HI FROM THE UV-32, HOW ARE YOU DOING TO
 
 void ui_tick(uint32_t ms)
 {
+	cid_tick_ui(ms);	// first of all: the call sign ID's time cap does not wait for anything below
 #ifndef WAVEX_NO_SAT
 	if (radio_sat_on() && !(screen == S_APP && app_id == A_SAT && sat_view >= 0 && sat_tuned)) radio_sat_end();	// left the satellite: the radio as it was
 #endif

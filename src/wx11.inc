@@ -56,6 +56,7 @@ static void key_action(int a)
 	case 16: quick_open(); return;	// (PR #153)
 	case 18: case 19: cy_step(a == 18 ? 1 : -1); return;	// Next / Previous contact (cycle.inc)
 	case 20: cy_pick_open(); return;
+	case 26: callid_live(); return;	// Call sign ID (callid.inc; 26: appended after the Pick screens, so saved choices keep their meaning)
 	}
 }
 static int pend_key, pend_fired, k11_bypass;
