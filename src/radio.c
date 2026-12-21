@@ -775,11 +775,15 @@ static void dpmr_cfg(dpmrtx_cfg_t *x)
 // frame (voice_gated, voice.h); a call that doesn't pass shows on the card but stays silent. The VFO lets all through
 int (*voice_gate)(void);
 static uint32_t dv_rx[CH_RXG_N]; static int dv_rx_n;	// the channel's receive list, loaded when it's tuned
+// "Hear only" of a receive list (1.7 Test): on (as upstream) the channel plays only its groups; off the list is only for cycling
+// (Next / Previous / Pick contact) and the channel hears its own talk group like one without a list. Bit l-1 of x[131..132] set = off
+int radio_rxg_hear(int l) { return l < 1 || l > 16 || !((saved.x[131] | saved.x[132] << 8) >> (l - 1) & 1); }
+void radio_rxg_set_hear(int l, int on) { if (l < 1 || l > 16) return; unsigned m = 1u << ((l - 1) & 7); uint8_t *b = &saved.x[l > 8 ? 132 : 131]; if (on) *b &= (uint8_t)~m; else *b |= (uint8_t)m; }
 static int dv_in_list(uint32_t tg) { for (int i = 0; i < dv_rx_n; i++) if (dv_rx[i] == tg) return 1; return 0; }
 static void dv_load(void)
 {
 	const chan_t *c = dch();
-	dv_rx_n = c && c->rxg && chm_has_rxg(c->digital) ? chans_rxg(c->rxg, 0, dv_rx) : 0;
+	dv_rx_n = c && c->rxg && chm_has_rxg(c->digital) && radio_rxg_hear(c->rxg) ? chans_rxg(c->rxg, 0, dv_rx) : 0;
 }
 // 1 plays, 0 not for this channel (its talk group, receive list or ID), -1 sent with another code (NAC, RAN, colour
 // code, DG-ID, CAN)
@@ -1154,7 +1158,7 @@ static void tune(void)
 		if (dmr_active()) dmr_stop();
 		mon_sync();
 		dmr_start(hz, cc, ts);
-		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); if (!vfo) dmr_rx_own(dmr_own_tg, dmr_own_id); }	// 1.1.3; no list: only the channel's own talk group, ID, slot and colour code
+		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg && radio_rxg_hear(zone_chan(zone, idx)->rxg) ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); if (!vfo) dmr_rx_own(dmr_own_tg, dmr_own_id); }	// 1.1.3; no list: only the channel's own talk group, ID, slot and colour code
 		dmr_set_repeater(radio_tx_hz() != hz);	// a split channel is a repeater's
 		rf.hz = hz;
 		view();
