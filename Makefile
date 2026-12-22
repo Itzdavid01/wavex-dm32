@@ -61,6 +61,9 @@ tnccd: | build
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: sim
+	# both home screens must compile (a Classic-only error went unseen once: 5cd8d8f): the other one next to the one the sim is built as
+	gcc -O1 -Wall -Wextra -Wno-unused-parameter -Werror=implicit-function-declaration -DWAVEX_CLASSIC_HOME -c -o build/ui_classic.o src/ui.c
+	gcc -O1 -Wall -Wextra -Wno-unused-parameter -Werror=implicit-function-declaration -UWAVEX_CLASSIC_HOME -c -o build/ui_tiles.o src/ui.c
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
 	# EA7JRS (PR #107): AX.25 S and U frames (15 bytes: SABM, UA, RR, DISC) through AX.25, FX.25 and IL2P
@@ -183,7 +186,7 @@ test: sim
 	sh tests/zonekey_test.sh
 	sh tests/contactkey_test.sh
 	sh tests/homezone_test.sh
-	sh tests/hkhome_test.sh
+	$(if $(findstring WAVEX_CLASSIC_HOME,$(EXTRA)),@echo "hkhome_test skipped (it checks the Tiles screen and this is a Classic build)",sh tests/hkhome_test.sh)
 	sh tests/keys_test.sh
 	sh tests/leftout_test.sh
 	sh tests/p25trunk_test.sh
@@ -196,7 +199,8 @@ test: sim
 	gcc -O1 -w -Isrc -o build/dpmr_loop tests/dpmr_loop.c src/dpmr.c src/dpmrtx.c src/mcw.c src/dpmrfec.c src/fsk4.c src/ambe.c src/conceal.c src/mini.c -lm
 	./build/dpmr_loop
 	sh tests/dpmrtx_test.sh
-	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
+	# -fno-tree-loop-distribute-patterns (this test only, not the radio images): GCC 13 turns the loop in src/mini.c's memset into a call to memset itself
+	gcc -O2 -w -fno-tree-loop-distribute-patterns -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	gcc -O2 -w -DYSFTX_TEST -Isrc -o build/wiresx_test tests/wiresx_test.c src/mcw.c src/ysftx.c src/ysf_gps.c src/ambe.c src/conceal.c src/p25fec.c -lm
 	./build/wiresx_test
 	./build/p25_air_test -c
