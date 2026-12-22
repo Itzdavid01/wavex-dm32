@@ -51,6 +51,7 @@ typedef struct { uint8_t tx, key, ptt; uint8_t mode; uint32_t hz; int8_t battery
 // decoder (CID_DEC_BYTES, 8-aligned; the voice method only). level: the loudest sample out (MCW_LEVEL / MCW_P25).
 #define CID_DEC_BYTES 11648
 int cid_start(uint32_t now, const char *call, int method, uint32_t tx_hz, int mode, int battery, void *dec, int level, uint32_t lead_ms);
+void cid_set_preview(void);			// right after cid_start: only played here (speaker); cid_tick then stops it when tx is up, never keeps anything keyed, and a finished one changes no clock
 int cid_tick(uint32_t now, const cid_in_t *in);	// every main-loop turn while cid_active(): CID_KEEP only while it is running well
 void cid_abort(const char *why);		// at once: any key, PTT, a channel change. The caller keys down.
 int cid_active(void);

@@ -100,7 +100,53 @@ static void callid_live(void)		// the key: the call sign now, on the frequency i
 	toast("Sending the call sign\nAny key stops it");
 	if (screen == S_HOME) home_live();
 }
+// ---- "hear it first" (0 in the app): the same call sign, the same way (the 36 clips on a digital mode, Morse on an FM ham channel),
+// through the speaker, the radio never keyed. It uses the player (callid.c, cid_set_preview): it never keys, starts no clock and
+// is never "sent". Any key or PTT stops it at once (PTT then works as usual), so do leaving the app, a channel change, a call coming
+// in (the speaker and the shared digital RAM are the receiver's) and the transmitter going up.
+static uint8_t cid_pv, cid_pv_armed, cid_pv_pttarm, cid_pv_meth; static uint32_t cid_pv_t0, cid_pv_pushed; static uint16_t cid_pv_ph;
 static void callid_draw(int full);
+static void cid_pv_end(const char *why, int cut)
+{
+	if (!cid_pv) return;
+	cid_abort(why); cid_pv = 0;
+	if (cut) voice_stop();
+	if (screen == S_APP && app_id == A_CALLID && !cid_edit) callid_draw(1);
+}
+static void cid_pv_start(void)
+{
+	if (cid_air || cid_pv) return;
+	if (rv.tx) { toast("Let go of PTT first"); return; }
+	if (rv.rx) { toast("A call is coming in"); return; }
+	uint32_t hz = radio_tx_hz(); const char *w = "", *call = cid_call_for(hz);
+	if (!call[0]) { toast(cid_gmrs_hz(hz) ? "No GMRS call sign set" : "No call sign set"); return; }
+	int m = cid_method_now(hz, &w);
+	if (m == CID_NONE) { toast(w); return; }
+	if (m == CID_VOICE) dvmem_owner = DV_CALLID;
+	if (!cid_start(cid_now, call, m, hz, radio_digital(), -1, m == CID_VOICE ? (void *)dvmem : 0, 20000, CID_LEAD_MS)) { toast(cid_why()); return; }
+	cid_set_preview(); voice_init();
+	cid_pv = 1; cid_pv_meth = (uint8_t)m; cid_pv_armed = 0; cid_pv_pttarm = !ptt_held; cid_pv_t0 = cid_now; cid_pv_pushed = 0; cid_pv_ph = 0;
+	toast("Playing here, not on air\nAny key stops it");
+}
+static void cid_pv_tick(void)
+{
+	if (!(screen == S_APP && app_id == A_CALLID)) { cid_pv_end("Stopped", 1); return; }
+	if (rv.rx) { cid_pv_end("A call came in", 1); return; }
+	if (raw_key == K_NONE) cid_pv_armed = 1;
+	if (!ptt_held) cid_pv_pttarm = 1;
+	cid_in_t in = { (uint8_t)(rv.tx != 0), (uint8_t)(cid_pv_armed && raw_key != K_NONE && (raw_key != K_PTT || cid_pv_pttarm)), (uint8_t)(cid_pv_pttarm && ptt_held), (uint8_t)radio_digital(), radio_tx_hz(), -1 };
+	if (cid_tick(cid_now, &in) == CID_UNKEY) { int whole = !cid_why()[0]; cid_pv = 0; if (!whole) voice_stop(); if (screen == S_APP && app_id == A_CALLID && !cid_edit) callid_draw(1); return; }
+	uint32_t due = (cid_now - cid_pv_t0) / 20u + 3u;		// frames of 20 ms, a little ahead of the clock
+	while (cid_pv_pushed < due && voice_room()) {
+		int16_t f[160];
+		if (cid_pv_meth == CID_VOICE) cid_fill(f, 160);
+		else {
+			int on = cid_tone(cid_pv_t0 + cid_pv_pushed * 20u + 10u) != 0;
+			for (int i = 0; i < 160; i++) { cid_pv_ph = (uint16_t)(cid_pv_ph + (uint16_t)(CID_CW_HZ * 65536u / 8000u)); int v = cid_pv_ph < 32768 ? cid_pv_ph - 16384 : 49152 - cid_pv_ph; f[i] = on ? (int16_t)(v / 4) : 0; }
+		}
+		voice_out(f); cid_pv_pushed++;
+	}
+}
 static void cid_tick_ui(uint32_t ms)
 {
 	cid_now += ms; cid_tap_ms += ms;
@@ -109,6 +155,7 @@ static void cid_tick_ui(uint32_t ms)
 		else if ((cid_end_ms += ms) >= 500) { cid_end_ms = 0; radio_ptt(0); }
 		return;
 	}
+	if (cid_pv) { cid_pv_tick(); return; }
 	if (!cid_air) {
 		static uint32_t every; if (screen == S_APP && app_id == A_CALLID && (every += ms) >= 1000) { every = 0; if (!cid_edit) callid_draw(0); }
 		return;
@@ -155,8 +202,8 @@ static void callid_draw(int full)
 		gfx_round(CARD_X, 52, CARD_W, 84, 14, C_CARD, C_BG);
 		gfx_round(CARD_X, 142, CARD_W, 98, 14, C_CARD, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 250, "Up Dn: row   OK P1 P2: change", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 266, "#: say it now   *: clear temporary", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 282, "any key or PTT stops it", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 266, "0: hear it here   #: send on air", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 282, "*: clear temporary  any key stops", C_DIM, C_BG);
 	}
 	static const char *const lab[4] = { "When", "Your call", "GMRS call", "Temporary" };
 	for (int i = 0; i < 4; i++) {
@@ -226,6 +273,7 @@ static void callid_key(int k)
 	}
 	if (k == K_UP || k == K_DOWN) { cid_row = (uint8_t)((cid_row + (k == K_DOWN ? 1 : 3)) & 3); callid_draw(0); return; }
 	if (k == K_HASH) { callid_live(); return; }
+	if (k == K_0) { cid_pv_start(); return; }
 	if (k == K_STAR) { cid_tmp[0] = 0; callid_draw(0); toast("Temporary call sign cleared"); return; }
 	if (k == K_OK || k == K_P1 || k == K_P2) {
 		if (cid_row == 0) {

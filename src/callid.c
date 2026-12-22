@@ -82,7 +82,7 @@ static struct {
 	int level;
 	uint32_t frame, frames;		// voice: the frame being made, the frames in all (lead, words, gaps, tail)
 	uint16_t fstart[CID_CALL_MAX + 1];	// the frame each word starts on
-	uint8_t fin;
+	uint8_t fin, pv;			// pv: played here through the speaker, the radio never keyed
 	uint32_t lead; int pos; int16_t buf[160];	// voice: the frame being given out, and where in it
 } P;
 static const char *why = "";
@@ -133,7 +133,7 @@ void cid_abort(const char *w) { if (P.st == P_RUN) stop(w, 0); }
 
 int cid_start(uint32_t now, const char *call, int method, uint32_t hz, int mode, int battery, void *dec, int level, uint32_t lead)
 {
-	P.st = P_IDLE; P.ok = 0; why = "";
+	P.st = P_IDLE; P.ok = 0; P.pv = 0; why = "";
 	if (!call || !call[0]) { why = "No call sign set"; return 0; }
 	if (battery >= 0 && battery <= CID_LOW_PCT) { why = "Battery low: no ID"; return 0; }
 	P.nclip = 0; P.nseg = 0; P.frame = P.frames = 0; P.fin = 0; P.dec = 0;
@@ -161,10 +161,19 @@ int cid_start(uint32_t now, const char *call, int method, uint32_t hz, int mode,
 	P.st = P_RUN;
 	return 1;
 }
+void cid_set_preview(void) { if (P.st == P_RUN) P.pv = 1; }	// right after cid_start: this one is only played here
+static void pv_stop(const char *w) { P.st = P_IDLE; P.ok = 0; why = w; P.fin = 0; }	// (a preview ends without touching either call sign's clock)
 int cid_tick(uint32_t now, const cid_in_t *in)
 {
 	if (P.st != P_RUN) return CID_UNKEY;			// nothing running: never keep the radio keyed
-	if ((int32_t)(now - P.deadline) >= 0) { stop("Time limit", 0); return CID_UNKEY; }
+	if ((int32_t)(now - P.deadline) >= 0) { if (P.pv) pv_stop("Time limit"); else stop("Time limit", 0); return CID_UNKEY; }
+	if (P.pv) {					// a preview: the radio must NOT be keyed (tx is a reason to stop), a key or PTT stops it
+		if (!in || in->tx) { pv_stop("Transmitting"); return CID_UNKEY; }
+		if (in->key || in->ptt) { pv_stop("Stopped"); return CID_UNKEY; }
+		if (in->hz != P.hz || in->mode != P.mode) { pv_stop("Channel changed"); return CID_UNKEY; }
+		if (P.method == CID_CW ? now - P.t0 >= P.planned : P.fin) { pv_stop(""); return CID_UNKEY; }	// played whole
+		return CID_KEEP;
+	}
 	if (!in || !in->tx) { stop("Transmission ended", 0); return CID_UNKEY; }
 	if (in->key || in->ptt) { stop("Stopped", 0); return CID_UNKEY; }
 	if (in->hz != P.hz || in->mode != P.mode) { stop("Channel changed", 0); return CID_UNKEY; }

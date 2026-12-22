@@ -2456,6 +2456,9 @@ static void callid_stop(const char *why), callid_raw(int k), callid_live(void), 
 #define cid_over_begins() ((void)0)
 #define cid_release() 0
 #define cid_air 0
+#define cid_pv 0
+#define cid_pv_armed 0
+#define cid_pv_end(why, cut) ((void)0)
 static uint8_t cid_armed, cid_ptt_armed; static int ptt_held;
 #endif	// (callid.inc)
 void ui_key_raw(int k)
@@ -4792,6 +4795,7 @@ static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v;
 void ui_ptt(int down)
 {
 	ptt_held = down; if (!down) cid_ptt_armed = 1;
+	if (down && cid_pv) cid_pv_end("Stopped", 1);	// a preview (callid.inc) ends and PTT goes on as usual
 	if (cid_air) { if (down) { cid_armed = 1; callid_stop("Stopped"); } return; }	// the call sign ID: PTT stops it, press again to talk (never held back by it)
 	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on a digital mode: PTT stops it, press again to talk
 	if (down) radio_wake();
@@ -5126,6 +5130,7 @@ void ui_key(int k)
 {
 	idle_key_ms = 0; led_emerg_rx = 0;
 	if (cid_air) { callid_stop("Stopped"); return; }	// the call sign ID: any key stops it and does nothing else
+	if (cid_pv) { if (cid_pv_armed) cid_pv_end("Stopped", 1); return; }	// a preview: the same (the key that started it doesn't count until it is let go)
 	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on a digital mode: any key stops it and does nothing else
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }

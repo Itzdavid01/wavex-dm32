@@ -381,6 +381,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "phystall")) { void phy_abort(void); phy_abort(); continue; }	// tests: the physical layer stops during an over, as its watchdog does
 			if (!strcmp(t, "phyhz")) { extern uint32_t sim_phy_hz; printf("%u|", (unsigned)sim_phy_hz); continue; }	// tests: the frequency the last digital transmission was started on
 			if (!strcmp(t, "msg")) { const char *ui_said(void); printf("%s|", ui_said()); continue; }	// tests: the last message shown
+			if (!strcmp(t, "pvstat")) { extern unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls; printf("%u %u %u %u %u|", sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls); continue; }	// tests: speaker frames, frames with sound, speaker stops, times the transmitter was keyed, times the chip's tone was started
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
 				extern int sim_mic_adc; sim_mic_adc = atoi(t + 4); const char *c = strchr(t + 4, ':');

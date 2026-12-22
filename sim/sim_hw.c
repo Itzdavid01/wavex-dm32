@@ -101,6 +101,7 @@ void *sim_load(const char *path, long *n) { (void)path; *n = 0; return 0; }	// t
 #else
 #include <stdio.h>
 #include <stdlib.h>
+unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls;	// tests: what went to the speaker, and whether the transmitter or the chip's tone was ever used
 void *sim_load(const char *path, long *n)
 {
 	FILE *f = fopen(path, "rb"); if (!f) return 0;
@@ -111,7 +112,7 @@ void *sim_load(const char *path, long *n)
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; return 1; } return 0; }
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_keyed++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
 int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
@@ -139,7 +140,7 @@ int c7_dcs_tail(void) { return 0; }
 int rf_tx_tail(void) { return 0; }
 void rf_sub_peek(void) {}
 uint8_t cal_sub_level(int dcs) { return (uint8_t)(dcs ? 0x2A : 0x42); }
-void c7_tone(uint32_t hz) {}
+void c7_tone(uint32_t hz) { if (hz) sim_tonecalls++; }
 void c7_tone_freq(uint32_t hz) {}
 // the channel area (1.1) is kept in memory, so editing channels works in the simulators
 static unsigned char sim_ch[0x30000]; static int sim_ch_init;
@@ -261,7 +262,7 @@ int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int 
 #include "../src/nxdn.h"
 nxdn_state_t nxdn;
 void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}
-void c7_tap(int on) {} void voice_init(void) {} void voice_stop(void) {}
+void c7_tap(int on) {} void voice_init(void) {} void voice_stop(void) { sim_vstop++; }
 void rf_dmr(int on, uint32_t hz) {}
 #include "../src/p25.h"
 p25_state_t p25;
@@ -309,7 +310,7 @@ void dpmrtx_start(const dpmrtx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = 1; 
 void dpmrtx_stop(void) { sim_tx = 0; } int dpmrtx_chunk(uint8_t o[36]) { return 0; }
 void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
-void voice_out(const int16_t *p) {}
+void voice_out(const int16_t *p) { sim_vframes++; for (int i = 0; i < 160; i++) if (p[i]) { sim_vnz++; break; } }
 int voice_room(void) { return 1; }
 void voice_idle_check(void) {}
 void voice_agc(int on) { (void)on; }

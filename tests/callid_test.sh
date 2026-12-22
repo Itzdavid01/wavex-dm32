@@ -74,4 +74,26 @@ check "live: no call sign: refused, not keyed" "$(run "vfo:146520000 t:300 $APP 
 check "live: while transmitting: not started" "$(run "$P25 cidcfg:0,-,-,- $APP PTT t:200 # t:100 cid txst")" "0 0 0|1|"
 check "live by a held key (P1 held on the home screen: Settings > Keys): sends" "$(run "$P25 cidcfg:0,-,-,- set:57,26 hold:p1 t:100 cid txst t:7000 cid txst cidok")" "1 1 0|1|0 1 0|0|1|"
 check "live: the voice codec is missing (DMR): refused, not keyed" "$(env SIM_FLASH=/nonexistent $sim "myid:2321234 mycall cidcfg:0,-,-,- vfo:438000000 vfomode:1 t:300 $APP # t:200 txst msg" /tmp/callid_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//')" "0|No voice codec installed|"
+# ---- hear it first (0 in the app): through the speaker, the radio never keyed ("pvstat": speaker frames, with sound, speaker stops,
+# times the transmitter was keyed, times the chip's tone was started)
+Q="quiet"
+pvok() { echo "$1" | awk -F'[ |]' '{ print ($1 > '"$2"' && $2 > '"$3"' && $3 == 0 && $4 == 0 && $5 == 0) ? "plays, never keyed" : "BAD: " $0 }'; }
+check "hear it, P25 voice: sound goes to the speaker, the transmitter is never keyed" "$(pvok "$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:6000 pvstat" | tr -d '|')" 150 100)" "plays, never keyed"
+check "hear it, FM ham band: Morse through the speaker, the chip's tone and the transmitter never used" "$(pvok "$(run "$Q $FM cidcfg:0,-,-,- $APP 0 t:6000 pvstat" | tr -d '|')" 100 50)" "plays, never keyed"
+check "hear it: not transmitting at any moment while it plays" "$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:200 txst t:1500 txst t:5000 txst")" "0|0|0|"
+check "hear it: no clock started, nothing said as sent (the clock left, said whole, the message)" "$(run "$Q $P25 cidcfg:1,-,-,- $APP 0 t:6000 cidleft cidok msg" | grep -ci "sent")" "0"
+check "hear it: it changes nothing: a live ID afterwards works as before" "$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:6000 # t:200 cid txst t:7000 cidok")" "1 1 0|1|1|"
+A() { echo "$1" | awk -F'[ |]' '{print $1}'; }
+check "hear it: a key stops it at once (no more frames)" "$(a=$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:600 5 t:50 pvstat t:3000 pvstat"); echo "$a" | awk -F'|' '{ split($1,x," "); split($2,y," "); print (x[1] == y[1] && x[3] >= 1) ? "stopped" : "BAD " $0 }')" "stopped"
+check "hear it: the key that started it (still down, repeating) doesn't stop it" "$(a=$(run "$Q $P25 cidcfg:0,-,-,- $APP rawkey:10 0 t:600 0 t:600 pvstat"); echo "$a" | awk -F'|' '{ split($1,x," "); print (x[1] > 30 && x[3] == 0) ? "kept playing" : "BAD " $0 }')" "kept playing"
+check "hear it: PTT stops it and then works as usual (the radio keys for PTT, not for the preview)" "$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:600 PTT t:300 txst pvstat PTTUP t:300 txst" | awk -F'|' '{ split($2,y," "); print $1 "|" y[3] ">=1 keyed " y[4] "|" $3 }')" "1|2>=1 keyed 0|0"
+check "hear it: Back stops it and stays in the app" "$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:600 back t:100 app" )" "55|"
+check "hear it: another channel stops it" "$(a=$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:600 modech:X,439000000,3 t:100 pvstat t:2000 pvstat"); echo "$a" | awk -F'|' '{ split($1,x," "); split($2,y," "); print (x[1] == y[1] && x[3] >= 1) ? "stopped" : "BAD " $0 }')" "stopped"
+check "hear it: a call coming in stops it" "$(a=$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:600 p25call:100 t:100 pvstat t:2000 pvstat"); echo "$a" | awk -F'|' '{ split($1,x," "); split($2,y," "); print (x[1] == y[1] && x[3] >= 1) ? "stopped" : "BAD " $0 }')" "stopped"
+check "hear it: not while a call is coming in" "$(run "$Q $P25 cidcfg:0,-,-,- $APP p25call:100 0 pvstat msg")" "0 0 0 0 0|A call is coming in|"
+check "hear it: not while transmitting (PTT held): nothing played, still transmitting" "$(run "$Q $P25 cidcfg:0,-,-,- $APP PTT t:200 0 t:300 pvstat txst" | awk -F'[ |]' '{ print $1 " " $2 " keyed " $4 " tx " $6 }')" "0 0 keyed 0 tx 1"
+check "hear it: where an ID can't be said it gives the same reason: GMRS on FM" "$(run "$Q mycall cidcfg:0,-,WRAB123,- vfo:462700000 t:300 $APP 0 t:200 pvstat msg")" "0 0 0 0 0|GMRS FM: no voice ID path yet|"
+check "hear it: no call sign" "$(run "$Q vfo:146520000 t:300 $APP 0 pvstat msg")" "0 0 0 0 0|No call sign set|"
+check "hear it: FM outside the ham bands" "$(run "$Q mycall cidcfg:0,-,-,- vfo:100000000 t:300 $APP 0 pvstat msg")" "0 0 0 0 0|FM ID: ham bands only|"
+check "hear it: leaving the app stops it" "$(a=$(run "$Q $P25 cidcfg:0,-,-,- $APP 0 t:600 open:3 t:100 pvstat t:2000 pvstat"); echo "$a" | awk -F'|' '{ split($1,x," "); split($2,y," "); print (x[1] == y[1] && x[3] >= 1) ? "stopped" : "BAD " $0 }')" "stopped"
 echo "$n checks, $fails failed"; [ $fails = 0 ]
