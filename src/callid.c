@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32: the call sign ID (callid.h). Pure logic: the host tests link this file with the clip table and the Codec 2 decoder.
+#ifndef WAVEX_NO_CALLID		// (left out of this build)
 #include "callid.h"
 #include "callid_clips.h"
 #include "c2/codec2_hifi_3200_dec.h"
@@ -205,3 +206,4 @@ void cid_fill(int16_t *x, int n)
 		if (P.pos >= 160 && P.frame >= P.frames) P.fin = 1;	// the last sample of the tail is out
 	}
 }
+#endif

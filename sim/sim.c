@@ -357,6 +357,7 @@ int main(int argc, char **argv)
 			}
 			if (!strncmp(t, "vfomode:", 8)) { radio_set_dmr(atoi(t + 8), 1, 1, 0); ui_redraw(); continue; }	// 1.5: tests: the VFO's mode (3 P25)
 			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
+#ifndef WAVEX_NO_CALLID	// the call sign ID commands
 			if (!strncmp(t, "cidcfg:", 7)) {	// call sign ID tests: cidcfg:<when 0-2>,<own>,<GMRS>,<temporary for this frequency> (- for none)
 				extern void ui_demo_cid(int, const char *, const char *, const char *);
 				char b[96], *f[4] = { "-", "-", "-", "-" }; strncpy(b, t + 7, sizeof b - 1); b[sizeof b - 1] = 0;
@@ -373,6 +374,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "cidleft")) { extern int ui_cid(int); printf("%d|", ui_cid(4)); continue; }	// ms until the clock is due, for the frequency in use
 			if (!strcmp(t, "cidwhy")) { extern const char *ui_cid_why(void); printf("%s|", ui_cid_why()); continue; }
 			if (!strcmp(t, "cidcall")) { extern const char *ui_cid_call(void); printf("%s|", ui_cid_call()); continue; }	// the call sign for a transmission on the frequency in use
+#endif
 			if (!strncmp(t, "batt:", 5)) { rv.battery = (uint8_t)atoi(t + 5); rv.battery_mv = rv.battery ? 7400 : 0; continue; }	// tests: the battery in percent
 			if (!strncmp(t, "rawkey:", 7)) { ui_key_raw(atoi(t + 7)); continue; }	// tests: the key as the scanner sees it (also with the screen dark), 0 let go
 			if (!strcmp(t, "mcw")) { int mcw_on(void); printf("%d|", mcw_on()); continue; }	// tests: the Morse tone in the microphone's place

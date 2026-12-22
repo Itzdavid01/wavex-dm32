@@ -183,15 +183,20 @@ static const char *const v_scanall[] = { "This zone", "My zones", "All zones" };
 static const char *const v_sleep[] = { "Off", "15 min", "30 min", "1 h", "2 h" };	// 1.7: hours as Auto off writes them
 static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every 1 min", "Every 5 min" };
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
+#ifdef WAVEX_NO_CALLID
+#define CALLID_KEYNAME "Not in this build"	// key action 26 keeps its place (a saved choice keeps its meaning) and does nothing
+#else
+#define CALLID_KEYNAME "Call sign ID"
+#endif
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", "Call sign ID" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
 #define KEYACT_N 27
 #define KEYACT_QMENU 21
 #define QMSLOT_N 24	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25)
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", "Call sign ID" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
 static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
@@ -1388,7 +1393,7 @@ static const app_t dock[] = {
 };
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
 // Features left out of a build, to make room (make EXTRA="-DWAVEX_NO_GAMES -DWAVEX_NO_VOR -DWAVEX_NO_SAT
-// -DWAVEX_NO_SSTV -DWAVEX_NO_M17", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
+// -DWAVEX_NO_SSTV -DWAVEX_NO_M17 -DWAVEX_NO_CALLID", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
 // image. Their apps keep their place in apps[] and their A_ number, so the hide mask below means the same in every build;
 // they are not on the app screen, and open_app says so when something else opens one
 static int app_out(int id)
@@ -1404,6 +1409,9 @@ static int app_out(int id)
 #endif
 #ifdef WAVEX_NO_SSTV
 	if (id == A_SSTV || id == A_SSDV || id == A_IMAGES) return 1;	// (1.7: both are in the IMAGES tile)
+#endif
+#ifdef WAVEX_NO_CALLID
+	if (id == A_CALLID) return 1;	// (Test: the call sign ID; apps[] entry 23, key action 26)
 #endif
 	return 0;
 }
@@ -2433,8 +2441,23 @@ static void keytest_draw(void)
 
 static uint32_t raw_ms;
 static void morse_air_end(const char *note);	// (extras.inc)
+#ifndef WAVEX_NO_CALLID
 static int callid_back(void);
-static void callid_stop(const char *why), callid_raw(int k), callid_live(void), callid_key(int k), callid_open(void), callid_draw(int full), cid_tick_ui(uint32_t ms);	// (callid.inc)
+static void callid_stop(const char *why), callid_raw(int k), callid_live(void), callid_key(int k), callid_open(void), callid_draw(int full), cid_tick_ui(uint32_t ms);
+#else	// left out of this build (WAVEX_NO_CALLID): what the rest of ui.c asks of it does nothing
+#define callid_back() 0
+#define callid_stop(why) ((void)0)
+#define callid_raw(k) ((void)0)
+#define callid_live() ((void)0)
+#define callid_key(k) ((void)0)
+#define callid_open() ((void)0)
+#define callid_draw(full) ((void)0)
+#define cid_tick_ui(ms) ((void)0)
+#define cid_over_begins() ((void)0)
+#define cid_release() 0
+#define cid_air 0
+static uint8_t cid_armed, cid_ptt_armed; static int ptt_held;
+#endif	// (callid.inc)
 void ui_key_raw(int k)
 {
 	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; callid_raw(k); if (k != K_NONE) morse_air_end("Stopped"); }	// (here: also with the screen dark)
@@ -4761,7 +4784,9 @@ void ui_redraw(void)
 static void fm_toggle(void);
 static void scope_off_for_tx(void);
 static void home_live(void);
+#ifndef WAVEX_NO_CALLID
 #include "callid.inc"	// WaveX Custom: the call sign ID (after the forward declarations it keys the radio with)
+#endif
 // PTT latch (Settings): one press starts, the next stops; only with a TX limit set, so it never talks for ever
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)

@@ -168,6 +168,7 @@ test: sim
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -Isrc -o build/callid_test tests/callid_test.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c -lm
 	./build/callid_test
 	sh tests/callid_test.sh
+	sh tests/callid_out_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
 	sh tests/dual_test.sh
