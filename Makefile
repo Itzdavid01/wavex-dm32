@@ -169,6 +169,8 @@ test: sim
 	./build/callid_test
 	sh tests/callid_test.sh
 	sh tests/callid_out_test.sh
+	@# the web emulator (wasm/build.sh) compiles sim/sim_hw.c too: a sim-only symbol used there broke it once (f179bfe) and nothing here built it
+	@if command -v clang >/dev/null 2>&1 && command -v wasm-ld >/dev/null 2>&1; then sh wasm/build.sh && echo "ok   web emulator builds (wasm/build.sh)"; else echo "SKIP web emulator build: no clang with wasm-ld here"; fi
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
 	sh tests/dual_test.sh

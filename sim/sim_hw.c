@@ -96,12 +96,12 @@ int keys_scan(void)
 	if (++sim_scan_n >= sim_scan_from + 20) { sim_scan_from = 0; return K_NONE; }
 	return sim_scan_n >= sim_scan_from ? K_OK : K_NONE;
 }
+unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls, sim_vcmax;	// tests: what went to the speaker, and whether the transmitter or the chip's tone was ever used
 #ifdef WASM
 void *sim_load(const char *path, long *n) { (void)path; *n = 0; return 0; }	// the web emulator: no codeplug (WaveX's own channels only)
 #else
 #include <stdio.h>
 #include <stdlib.h>
-unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls, sim_vcmax;	// tests: what went to the speaker, and whether the transmitter or the chip's tone was ever used
 void *sim_load(const char *path, long *n)
 {
 	FILE *f = fopen(path, "rb"); if (!f) return 0;
