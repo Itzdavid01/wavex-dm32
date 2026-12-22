@@ -17,7 +17,8 @@
 #define CID_GMRS_MS     900000u	// every 15 minutes
 #define CID_MARGIN_MS   60000u	// the ID comes at an over's end, so it is due this early: the first release after 9 / 14 minutes
 #define CID_LOW_PCT     10	// no ID on a battery this low (and one that falls below it stops it)
-#define CID_CW_WPM      22
+#define CID_CW_WPM      20	// 47 CFR 97.119: an automatic Morse ID goes out at 20 words a minute or slower, as sent
+#define CID_CW_DOT_MS   ((1200u + CID_CW_WPM - 1u) / CID_CW_WPM)	// rounded UP: a dot is never shorter, so the speed is never above CID_CW_WPM (22 gave 54 ms = 22.2 wpm)
 #define CID_CW_TAIL_MS  150u	// Morse: the carrier stays this long after the last dot (no coder holds anything)
 #define CID_CW_HZ       700
 #define CID_CALL_MAX    8

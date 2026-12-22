@@ -14,7 +14,7 @@ OVER="PTT t:200 PTTUP"				# an over: PTT down for 0.2 s, let go
 check "off: nothing after an over" "$(run "$P25 cidcfg:0,-,-,- $OVER t:600 cid txst")" "0 0 0|0|"
 check "every over (P25): says it, keyed all the while, then listens by itself" "$(run "$P25 cidcfg:2,-,-,- $OVER t:100 cid txst t:2000 cid txst t:3000 cid txst cidok cidwhy msg")" "1 1 0|1|1 1 0|1|0 1 0|0|1||ID sent|"
 check "  on DMR too" "$(run "$DMR cidcfg:2,-,-,- $OVER t:100 cid txst t:6000 cid txst cidok")" "1 1 0|1|0 1 0|0|1|"
-check "  on FM (a ham band): Morse, a 700 Hz tone in the gaps of nothing" "$(run "$FM cidcfg:2,-,-,- $OVER t:100 cid txst t:600 cid t:3000 cid txst cidok t:1500 cid txst cidok")" "1 2 0|1|1 2 700|1 2 700|1|0|0 2 0|0|1|"
+check "  on FM (a ham band): Morse, a 700 Hz tone in the gaps of nothing" "$(run "$FM cidcfg:2,-,-,- $OVER t:100 cid txst t:580 cid t:2800 cid txst cidok t:1500 cid txst cidok")" "1 2 0|1|1 2 700|1 2 700|1|0|0 2 0|0|1|"
 check "  planned: voice N0CALL 4 s, Morse under the cap" "$(run "$P25 cidcfg:2,-,-,- $OVER t:100 cidms")" "4040|"
 # the clock: due after 9 minutes (10 less the margin), by the first release after it
 check "when due: not at the first over" "$(run "$P25 cidcfg:1,-,-,- $OVER t:600 cid cidleft")" "0 0 0|539200|"

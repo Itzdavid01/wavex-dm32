@@ -109,7 +109,7 @@ uint32_t cid_voice_ms(const char *call, uint32_t lead)
 }
 static int cw_plan(const char *call, uint16_t *seg, int max, uint32_t *ms, uint32_t lead)
 {
-	uint32_t dot = 1200u / CID_CW_WPM, t = lead; int n = 0;
+	uint32_t dot = CID_CW_DOT_MS, t = lead; int n = 0;
 	for (int i = 0; call[i]; i++) {
 		int c = code_of(call[i]); if (!c) return 0;
 		const char *e = cw[c <= 26 ? c - 1 : 26 + c - 27];

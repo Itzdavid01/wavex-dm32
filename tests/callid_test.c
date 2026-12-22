@@ -260,11 +260,19 @@ static void t_cw(void)
 {
 	CHECK(cid_start(0, "E", CID_CW, 146520000, 0, 80, 0, 0, CID_LEAD_MS), "start E");
 	int on = 0; for (uint32_t t = 0; t < 2000; t++) if (cid_tone(t) == CID_CW_HZ) on++;
-	CHECK(on == 1200 / CID_CW_WPM, "one dot of tone: %d ms", on); cid_abort("x");
+	CHECK(on == (int)CID_CW_DOT_MS, "one dot of tone: %d ms", on); cid_abort("x");
 	CHECK(cid_tone(100) == 0, "no tone when not running");
 	CHECK(cid_start(0, "T", CID_CW, 146520000, 0, 80, 0, 0, CID_LEAD_MS), "start T");
 	on = 0; for (uint32_t t = 0; t < 2000; t++) if (cid_tone(t) == CID_CW_HZ) on++;
-	CHECK(on == 3 * (1200 / CID_CW_WPM), "a dash is 3 dots: %d ms", on); cid_abort("x");
+	CHECK(on == 3 * (int)CID_CW_DOT_MS, "a dash is 3 dots: %d ms", on);
+	// the speed as sent: 47 CFR 97.119 caps an automatic Morse ID at 20 wpm. PARIS is 50 dots with its word gap: 44 up to the end of the last dot's gap
+	CHECK(CID_CW_WPM <= 20 && CID_CW_DOT_MS * 20u >= 1200u, "a dot of %u ms is 20 wpm or slower", (unsigned)CID_CW_DOT_MS);
+	CHECK(cid_cw_ms("PARIS", 0) - CID_CW_TAIL_MS == 44u * CID_CW_DOT_MS, "PARIS is 44 dots to the last gap: %u ms", (unsigned)(cid_cw_ms("PARIS", 0) - CID_CW_TAIL_MS));
+	CHECK((60000u * 1000u) / (50u * CID_CW_DOT_MS) <= 20000u, "50 dots a word: %u.%03u wpm", (unsigned)(60000u / (50u * CID_CW_DOT_MS)), (unsigned)((60000u * 1000u / (50u * CID_CW_DOT_MS)) % 1000u));
+	// the longest ham call sign the app takes is 6 characters: sent as its own transmission (900 ms lead) it fits the 8 s cap with up to 3 digits as long as a 0
+	CHECK(cid_cw_ms("0Q0J0Y", CID_LEAD_LIVE_MS) <= CID_CAP_MS, "6 characters, 3 zeros, live: %u ms in %u", (unsigned)cid_cw_ms("0Q0J0Y", CID_LEAD_LIVE_MS), (unsigned)CID_CAP_MS);
+	CHECK(cid_cw_ms("WA6ABC", CID_LEAD_LIVE_MS) <= CID_CAP_MS && cid_cw_ms("VK2ABCD", CID_LEAD_LIVE_MS) <= CID_CAP_MS, "real call signs fit live (WA6ABC %u ms, VK2ABCD %u ms)", (unsigned)cid_cw_ms("WA6ABC", CID_LEAD_LIVE_MS), (unsigned)cid_cw_ms("VK2ABCD", CID_LEAD_LIVE_MS));
+	CHECK(!cid_start(0, "000000", CID_CW, 146520000, 0, 80, 0, 0, CID_LEAD_LIVE_MS) && cid_why()[0], "000000 live is too long for the cap: refused with a reason (%s), the cap stays", cid_why()); cid_abort("x");
 	CHECK(cid_tone(CID_LEAD_MS - 1) == 0, "starts after the lead");
 	CHECK(cid_cw_ms("W1ABC", CID_LEAD_MS) > 0 && cid_cw_ms("W1ABC", CID_LEAD_MS) < CID_CAP_MS && cid_cw_ms("WRAB123", CID_LEAD_MS) < CID_CAP_MS, "Morse of a call sign fits the cap (W1ABC %u ms, WRAB123 %u ms)", (unsigned)cid_cw_ms("W1ABC", CID_LEAD_MS), (unsigned)cid_cw_ms("WRAB123", CID_LEAD_MS));
 	CHECK(cid_cw_ms("W/1", CID_LEAD_MS) == 0, "can't send a slash");
