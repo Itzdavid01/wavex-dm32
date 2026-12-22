@@ -11,6 +11,7 @@
 // 1 when due, 2 every over); [56..59] the call sign of your own, 6 characters (empty: the one in Settings). Included by ui.c.
 
 #define CID_X 51
+#define CID_TONE_X 188	// the Morse pitch (callid.h cid_tone_hz): x[188], free on every branch; its high nibble is for the Morse / Voice choice
 static uint32_t cid_now, cid_end_ms;
 static uint8_t cid_air;			// 0 nothing, 1 sounding, 2 keyed down and waiting for the over to end (the microphone stays replaced)
 static uint8_t cid_meth, cid_live, cid_armed, cid_ptt_armed;	// how; a transmission of its own; a key pressed from now on stops it (not the one that started it); the same for PTT (with the PTT latch, the press that ends the over is still down as the ID starts)
@@ -50,6 +51,7 @@ static int cid_begin(int live)		// start the player (before the radio is keyed, 
 {
 	uint32_t hz = radio_tx_hz(); int mode = radio_digital(); const char *w = "";
 	const char *call = cid_call_for(hz);
+	cid_set_tone(cid_tone_hz(saved.x[CID_TONE_X]));
 	cid_msg = "";
 	if (!call[0]) { cid_msg = cid_gmrs_hz(hz) ? "No GMRS call sign set" : "No call sign set"; return 0; }
 	int m = cid_method_now(hz, &w);
@@ -123,6 +125,7 @@ static void cid_pv_start(void)
 	int m = cid_method_now(hz, &w);
 	if (m == CID_NONE) { toast(w); return; }
 	if (m == CID_VOICE) dvmem_owner = DV_CALLID;
+	cid_set_tone(cid_tone_hz(saved.x[CID_TONE_X]));
 	if (!cid_start(cid_now, call, m, hz, radio_digital(), -1, m == CID_VOICE ? (void *)dvmem : 0, 20000, CID_LEAD_MS)) { toast(cid_why()); return; }
 	cid_set_preview(); voice_init();
 	cid_pv = 1; cid_pv_meth = (uint8_t)m; cid_pv_armed = 0; cid_pv_pttarm = !ptt_held; cid_pv_t0 = cid_now; cid_pv_pushed = 0; cid_pv_ph = 0;
@@ -141,8 +144,8 @@ static void cid_pv_tick(void)
 		int16_t f[160];
 		if (cid_pv_meth == CID_VOICE) cid_fill(f, 160);
 		else {
-			int on = cid_tone(cid_pv_t0 + cid_pv_pushed * 20u + 10u) != 0;
-			for (int i = 0; i < 160; i++) { cid_pv_ph = (uint16_t)(cid_pv_ph + (uint16_t)(CID_CW_HZ * 65536u / 8000u)); int v = cid_pv_ph < 32768 ? cid_pv_ph - 16384 : 49152 - cid_pv_ph; f[i] = on ? (int16_t)(v / 4) : 0; }
+			int hz = cid_tone(cid_pv_t0 + cid_pv_pushed * 20u + 10u), on = hz != 0;	// the pitch set for it (cid_start took it)
+			for (int i = 0; i < 160; i++) { cid_pv_ph = (uint16_t)(cid_pv_ph + (uint16_t)((uint32_t)(on ? hz : CID_CW_HZ) * 65536u / 8000u)); int v = cid_pv_ph < 32768 ? cid_pv_ph - 16384 : 49152 - cid_pv_ph; f[i] = on ? (int16_t)(v / 4) : 0; }
 		}
 		voice_out(f); cid_pv_pushed++;
 	}
@@ -199,43 +202,44 @@ static void callid_draw(int full)
 	}
 	if (full) {
 		app_title("Call ID");
-		gfx_round(CARD_X, 52, CARD_W, 84, 14, C_CARD, C_BG);
-		gfx_round(CARD_X, 142, CARD_W, 98, 14, C_CARD, C_BG);
+		gfx_round(CARD_X, 52, CARD_W, 93, 14, C_CARD, C_BG);
+		gfx_round(CARD_X, 150, CARD_W, 92, 14, C_CARD, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 250, "Up Dn: row   OK P1 P2: change", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 266, "0: hear it here   #: send on air", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 282, "*: clear temporary  any key stops", C_DIM, C_BG);
 	}
-	static const char *const lab[4] = { "When", "Your call", "GMRS call", "Temporary" };
-	for (int i = 0; i < 4; i++) {
-		int y = 56 + i * 19, sel = i == cid_row; color_t bg = sel ? (SEL_ON ? C_SELBG : C_GROUP) : C_CARD;
-		gfx_fill(12, y, 198, 19, bg);
+	static const char *const lab[5] = { "When", "Your call", "GMRS call", "Temporary", "Morse tone" };
+	for (int i = 0; i < 5; i++) {
+		int y = 56 + i * 17, sel = i == cid_row; color_t bg = sel ? (SEL_ON ? C_SELBG : C_GROUP) : C_CARD;
+		gfx_fill(12, y, 198, 17, bg);
 		gfx_text(&f_small, 16, y, lab[i], SEL_TX(C_DIM, sel), bg);
 		if (i == 0) put_s(t, cid_whens[cid_when()]);
 		else if (i == 1) { if (ham[0]) put_s(t, ham); else { p = put_s(t, "Settings: "); put_s(p, saved.call[0] ? saved.call : "none"); } }
 		else if (i == 2) put_s(t, gm[0] ? gm : "not set");
+		else if (i == 4) { p = put_u(t, (uint32_t)cid_tone_hz(saved.x[CID_TONE_X]), 1, ' '); put_s(p, " Hz"); }
 		else if (cid_tmp[0]) { p = put_s(t, cid_tmp); put_s(p, cid_tmp_g ? " (GMRS)" : " (ham)"); } else put_s(t, "none");
-		gfx_text_r(&f_small, 204, 56 + i * 19, t, SEL_TX(i == 0 && cid_when() ? C_GREEN : C_TEXT, sel), bg);
+		gfx_text_r(&f_small, 204, y, t, SEL_TX(i == 0 && cid_when() ? C_GREEN : C_TEXT, sel), bg);
 	}
 	// what would be said now, on the frequency in use, and when
-	gfx_fill(12, 146, 198, 90, C_CARD);
+	gfx_fill(12, 154, 198, 84, C_CARD);
 	const char *w = "", *call = cid_call_for(hz); int g = cid_gmrs_hz(hz);
 	int m = cid_method_now(hz, &w);
 	p = put_s(t, g ? "GMRS " : "Ham "); p = put_u(p, hz / 1000000u, 1, ' '); *p++ = '.'; p = put_u(p, hz % 1000000u / 1000u, 3, '0'); put_s(p, " MHz");
-	gfx_text(&f_small, 16, 150, t, C_DIM, C_CARD);
+	gfx_text(&f_small, 16, 158, t, C_DIM, C_CARD);
 	if (!call[0]) put_s(t, g ? "No GMRS call sign" : "No call sign");
 	else put_s(t, call);
-	gfx_text(&f_med, 16, 168, t, call[0] ? C_TEXT : C_ORANGE, C_CARD);
-	if (m == CID_NONE) { gfx_text(&f_tiny, 16, 196, w, C_ORANGE, C_CARD); }
+	gfx_text(&f_med, 16, 176, t, call[0] ? C_TEXT : C_ORANGE, C_CARD);
+	if (m == CID_NONE) { gfx_text(&f_tiny, 16, 204, w, C_ORANGE, C_CARD); }
 	else {
 		uint32_t pl = m == CID_VOICE ? cid_voice_ms(call, CID_LEAD_MS) : cid_cw_ms(call, CID_LEAD_MS);
 		p = put_s(t, m == CID_VOICE ? "Voice, " : "Morse, "); p = put_u(p, (pl + 500) / 1000u, 1, ' '); put_s(p, " s");
 		if (!pl) put_s(t, "Can't be said");
-		gfx_text(&f_small, 16, 192, t, pl ? C_TEXT : C_ORANGE, C_CARD);
+		gfx_text(&f_small, 16, 200, t, pl ? C_TEXT : C_ORANGE, C_CARD);
 	}
 	if (cid_when() == CID_OFF) put_s(t, "Off");
 	else if (cid_when() == CID_EVERY) put_s(t, "After every over");
 	else { uint32_t left = cid_clock_left(cid_now, g); if (!(cid_is_due(cid_now, g, CID_CLOCK) || left)) put_s(t, "Clock starts at your next over"); else if (!left) put_s(t, "Due at the end of this over"); else { p = put_s(t, "Due in "); cid_time(p, left); } }
-	gfx_text(&f_small, 16, 214, t, C_DIM, C_CARD);
+	gfx_text(&f_small, 16, 222, t, C_DIM, C_CARD);
 }
 static void callid_edit_open(int what)
 {
@@ -271,7 +275,7 @@ static void callid_key(int k)
 		callid_draw(1);
 		return;
 	}
-	if (k == K_UP || k == K_DOWN) { cid_row = (uint8_t)((cid_row + (k == K_DOWN ? 1 : 3)) & 3); callid_draw(0); return; }
+	if (k == K_UP || k == K_DOWN) { cid_row = (uint8_t)((cid_row + (k == K_DOWN ? 1 : 4)) % 5); callid_draw(0); return; }
 	if (k == K_HASH) { callid_live(); return; }
 	if (k == K_0) { cid_pv_start(); return; }
 	if (k == K_STAR) { cid_tmp[0] = 0; callid_draw(0); toast("Temporary call sign cleared"); return; }
@@ -280,6 +284,11 @@ static void callid_key(int k)
 			int w = cid_when(); char ham[8], gm[8]; cid_get(ham, gm);
 			w = (w + (k == K_P1 ? 2 : 1)) % 3;
 			cid_put(ham, gm, w); cid_clock_reset(); callid_draw(0); return;
+		}
+		if (cid_row == 4) {		// the Morse pitch: 400..1000 Hz in 50 Hz steps, round at the ends; 0 plays it here
+			int hz = cid_tone_hz(saved.x[CID_TONE_X]) + (k == K_P1 ? -CID_TONE_STEP : CID_TONE_STEP);
+			if (hz > CID_TONE_MAX) hz = CID_TONE_MIN; else if (hz < CID_TONE_MIN) hz = CID_TONE_MAX;
+			saved.x[CID_TONE_X] = cid_tone_byte(saved.x[CID_TONE_X], hz); settings_dirty(); callid_draw(0); return;
 		}
 		if (k == K_OK) callid_edit_open(cid_row);
 	}

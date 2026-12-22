@@ -256,6 +256,26 @@ static void t_stress(void)
 	CHECK(!kept_too_long && !kept_after_unkey && !kept_with_cause, "stress: kept past the cap %d, kept after UNKEY %d, kept with a cause present %d", kept_too_long, kept_after_unkey, kept_with_cause);
 	printf("     stress: %d IDs started of 20000 tries, all unkeyed inside the cap\n", started);
 }
+static void t_tone(void)
+{
+	CHECK(cid_tone_hz(0) == 700, "an unset byte (or an older radio's) reads 700 Hz");
+	CHECK(cid_tone_hz(cid_tone_byte(0, 400)) == 400 && cid_tone_hz(cid_tone_byte(0, 1000)) == 1000, "the range ends, 400 and 1000, come back");
+	CHECK(cid_tone_hz(cid_tone_byte(0, 100)) == 400 && cid_tone_hz(cid_tone_byte(0, 5000)) == 1000, "past the ends it is held at them");
+	CHECK(cid_tone_byte(0x30, 700) == 0x30 && cid_tone_byte(0xA5, 700) == 0xA0, "700 is step 0; the high nibble (the Morse / Voice choice) is kept");
+	for (int hz = 400; hz <= 1000; hz += 50) CHECK(cid_tone_hz(cid_tone_byte(0, hz)) == hz, "each step comes back: %d", hz);
+	CHECK(cid_tone_hz(cid_tone_byte(0, 724)) == 700 && cid_tone_hz(cid_tone_byte(0, 726)) == 750, "between steps: the nearest");
+	CHECK(cid_tone_hz(7) == 700 && cid_tone_hz(8) == 700 && cid_tone_hz(9) == 700, "steps out of the range (+7, -8, -7) read 700");
+	CHECK(cid_tone_hz(0x16) == 1000 && cid_tone_hz(0xFA) == 400, "only the low nibble counts (the high one is kept for the other setting)");
+	cid_set_tone(400);
+	CHECK(cid_start(0, "E", CID_CW, 146520000, 0, 80, 0, 0, CID_LEAD_MS), "start E at 400");
+	int hz = 0; for (uint32_t t = 0; t < 2000; t++) if (cid_tone(t)) hz = cid_tone(t);
+	CHECK(hz == 400, "the tone is the pitch set: %d", hz);
+	cid_set_tone(1000);	// changed while it runs: the one running keeps its own
+	hz = 0; for (uint32_t t = 0; t < 2000; t++) if (cid_tone(t)) hz = cid_tone(t);
+	CHECK(hz == 400, "a running ID keeps the pitch it started with: %d", hz); cid_abort("x");
+	cid_set_tone(399); CHECK(cid_start(0, "E", CID_CW, 146520000, 0, 80, 0, 0, CID_LEAD_MS), "start"); hz = 0; for (uint32_t t = 0; t < 2000; t++) if (cid_tone(t)) hz = cid_tone(t);
+	CHECK(hz == 700, "out of range: 700"); cid_abort("x"); cid_set_tone(700);
+}
 static void t_cw(void)
 {
 	CHECK(cid_start(0, "E", CID_CW, 146520000, 0, 80, 0, 0, CID_LEAD_MS), "start E");
@@ -279,7 +299,7 @@ static void t_cw(void)
 }
 int main(void)
 {
-	t_gmrs(); t_method(); t_pack(); t_speak(); t_clips(); t_clock(); t_play(); t_chunks(); t_abort(); t_cap(); t_cw(); t_stress();
+	t_gmrs(); t_method(); t_pack(); t_speak(); t_clips(); t_clock(); t_play(); t_chunks(); t_abort(); t_cap(); t_tone(); t_cw(); t_stress();
 	printf("%d checks, %d failed\n", n, bad);
 	return bad != 0;
 }

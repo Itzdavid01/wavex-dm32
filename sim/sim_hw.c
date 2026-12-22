@@ -101,7 +101,7 @@ void *sim_load(const char *path, long *n) { (void)path; *n = 0; return 0; }	// t
 #else
 #include <stdio.h>
 #include <stdlib.h>
-unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls;	// tests: what went to the speaker, and whether the transmitter or the chip's tone was ever used
+unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls, sim_vcmax;	// tests: what went to the speaker, and whether the transmitter or the chip's tone was ever used
 void *sim_load(const char *path, long *n)
 {
 	FILE *f = fopen(path, "rb"); if (!f) return 0;
@@ -310,7 +310,7 @@ void dpmrtx_start(const dpmrtx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = 1; 
 void dpmrtx_stop(void) { sim_tx = 0; } int dpmrtx_chunk(uint8_t o[36]) { return 0; }
 void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
-void voice_out(const int16_t *p) { sim_vframes++; for (int i = 0; i < 160; i++) if (p[i]) { sim_vnz++; break; } }
+void voice_out(const int16_t *p) { sim_vframes++; unsigned c = 0; for (int i = 0; i < 160; i++) { if (i && (p[i] < 0) != (p[i - 1] < 0)) c++; } for (int i = 0; i < 160; i++) if (p[i]) { sim_vnz++; if (c > sim_vcmax) sim_vcmax = c; break; } }	// (sim_vcmax: most sign changes in a 20 ms frame: Hz = that x 25)
 int voice_room(void) { return 1; }
 void voice_idle_check(void) {}
 void voice_agc(int on) { (void)on; }

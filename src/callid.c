@@ -53,6 +53,21 @@ void cid_unpack(const uint8_t *in, int bytes, char *out, int n)
 }
 
 // ---------------------------------------------------------------- the clock (one for each call sign)
+static uint16_t cw_hz = CID_CW_HZ;
+int cid_tone_hz(uint8_t b)
+{
+	int s = b & 15; if (s >= 8) s -= 16;
+	int hz = CID_CW_HZ + s * CID_TONE_STEP;
+	return hz < CID_TONE_MIN || hz > CID_TONE_MAX ? CID_CW_HZ : hz;
+}
+uint8_t cid_tone_byte(uint8_t old, int hz)
+{
+	if (hz < CID_TONE_MIN) hz = CID_TONE_MIN;
+	if (hz > CID_TONE_MAX) hz = CID_TONE_MAX;
+	int s = (hz - CID_CW_HZ + (hz >= CID_CW_HZ ? CID_TONE_STEP / 2 : -CID_TONE_STEP / 2)) / CID_TONE_STEP;	// (to the nearest step)
+	return (uint8_t)((old & 0xF0) | (s & 15));
+}
+void cid_set_tone(int hz) { cw_hz = (uint16_t)(hz >= CID_TONE_MIN && hz <= CID_TONE_MAX ? hz : CID_CW_HZ); }
 static struct { uint8_t armed; uint32_t since; } clk[2];
 void cid_clock_reset(void) { clk[0].armed = clk[1].armed = 0; }
 void cid_over_start(uint32_t now, int g) { g = g != 0; if (!clk[g].armed) { clk[g].armed = 1; clk[g].since = now; } }
@@ -82,6 +97,7 @@ static struct {
 	int level;
 	uint32_t frame, frames;		// voice: the frame being made, the frames in all (lead, words, gaps, tail)
 	uint16_t fstart[CID_CALL_MAX + 1];	// the frame each word starts on
+	uint16_t tone;				// Morse: the pitch it was started with
 	uint8_t fin, pv;			// pv: played here through the speaker, the radio never keyed
 	uint32_t lead; int pos; int16_t buf[160];	// voice: the frame being given out, and where in it
 } P;
@@ -156,6 +172,7 @@ int cid_start(uint32_t now, const char *call, int method, uint32_t hz, int mode,
 	} else { why = "No ID here"; return 0; }
 	if (P.planned > CID_CAP_MS) { why = "Call sign too long to say in time"; return 0; }
 	P.method = (uint8_t)method; P.mode = (uint8_t)mode; P.hz = hz; P.level = level;
+	P.tone = cw_hz;
 	P.t0 = now; P.deadline = now + CID_CAP_MS; P.lead = lead; P.pos = 160;
 	P.gmrs = (uint8_t)cid_gmrs_hz(hz);
 	P.st = P_RUN;
@@ -187,7 +204,7 @@ int cid_tone(uint32_t now)
 	uint32_t t = now - P.t0;
 	if (t < P.lead) return 0;
 	t -= P.lead;
-	for (int i = 0; i < P.nseg; i++) { if (t < P.seg[i]) return i % 2 ? 0 : CID_CW_HZ; t -= P.seg[i]; }
+	for (int i = 0; i < P.nseg; i++) { if (t < P.seg[i]) return i % 2 ? 0 : P.tone; t -= P.seg[i]; }
 	return 0;
 }
 static void next_frame(void)		// the next 20 ms: silence (lead, gaps, tail) or a word's frame, decoded

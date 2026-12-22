@@ -20,7 +20,10 @@
 #define CID_CW_WPM      20	// 47 CFR 97.119: an automatic Morse ID goes out at 20 words a minute or slower, as sent
 #define CID_CW_DOT_MS   ((1200u + CID_CW_WPM - 1u) / CID_CW_WPM)	// rounded UP: a dot is never shorter, so the speed is never above CID_CW_WPM (22 gave 54 ms = 22.2 wpm)
 #define CID_CW_TAIL_MS  150u	// Morse: the carrier stays this long after the last dot (no coder holds anything)
-#define CID_CW_HZ       700
+#define CID_CW_HZ       700	// the Morse tone's pitch unless the app's setting says otherwise
+#define CID_TONE_MIN    400	// the setting's range: 400..1000 Hz in steps of 50 (the middle of the FM voice band: below it the radio's own high-pass and a small speaker eat it, above it it turns shrill)
+#define CID_TONE_MAX    1000
+#define CID_TONE_STEP   50
 #define CID_CALL_MAX    8
 
 enum { CID_OFF, CID_CLOCK, CID_EVERY };		// when: never by itself, when the clock is due, at the end of every over
@@ -52,6 +55,12 @@ typedef struct { uint8_t tx, key, ptt; uint8_t mode; uint32_t hz; int8_t battery
 // decoder (CID_DEC_BYTES, 8-aligned; the voice method only). level: the loudest sample out (MCW_LEVEL / MCW_P25).
 #define CID_DEC_BYTES 11648
 int cid_start(uint32_t now, const char *call, int method, uint32_t tx_hz, int mode, int battery, void *dec, int level, uint32_t lead_ms);
+// The Morse pitch setting, kept in one byte (callid.inc: saved.x[188]): the low nibble is the number of steps from 700 Hz as a
+// signed 4-bit number (0 = 700, so a radio that never set it, or an older one, reads 700), -6..+6 = 400..1000; the high nibble is not
+// this setting's (the Morse / Voice choice of the FM voice work is to use it): cid_tone_byte keeps it.
+int cid_tone_hz(uint8_t b);			// its pitch in Hz; a step out of the range reads as 700
+uint8_t cid_tone_byte(uint8_t old, int hz);	// the byte for hz (rounded to a step, held to the range), the old byte's high nibble kept
+void cid_set_tone(int hz);			// the pitch for the next cid_start (Morse): out of 400..1000 gives 700
 void cid_set_preview(void);			// right after cid_start: only played here (speaker); cid_tick then stops it when tx is up, never keeps anything keyed, and a finished one changes no clock
 int cid_tick(uint32_t now, const cid_in_t *in);	// every main-loop turn while cid_active(): CID_KEEP only while it is running well
 void cid_abort(const char *why);		// at once: any key, PTT, a channel change. The caller keys down.
