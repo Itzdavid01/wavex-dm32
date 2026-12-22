@@ -178,7 +178,16 @@ static void t_chunks(void)
 		CHECK(nb >= na && !memcmp(a, b, (size_t)na * 2), "%d at a time: same samples (%d vs %d)", sizes[i], nb, na);
 	}
 	// a transmission of its own: a longer lead, and still inside the cap with the whole of WRAB123
-	CHECK(cid_voice_ms("WRAB123", CID_LEAD_LIVE_MS) <= 6000 && cid_voice_ms("WRAB123", CID_LEAD_LIVE_MS) > cid_voice_ms("WRAB123", CID_LEAD_MS), "live ID of WRAB123: %u ms", (unsigned)cid_voice_ms("WRAB123", CID_LEAD_LIVE_MS));
+	CHECK(cid_voice_ms("WRAB123", CID_LEAD_LIVE_MS) <= 7000 && cid_voice_ms("WRAB123", CID_LEAD_LIVE_MS) > cid_voice_ms("WRAB123", CID_LEAD_MS), "live ID of WRAB123: %u ms", (unsigned)cid_voice_ms("WRAB123", CID_LEAD_LIVE_MS));
+	{	// the longest the app takes: the 8 longest clips as a temporary call sign (a woman's voice is slower than the first one), live
+		int order[CALLID_CLIPS]; for (int i = 0; i < CALLID_CLIPS; i++) order[i] = i;
+		for (int i = 0; i < CALLID_CLIPS; i++) for (int j = i + 1; j < CALLID_CLIPS; j++)
+			if (callid_off[order[j] + 1] - callid_off[order[j]] > callid_off[order[i] + 1] - callid_off[order[i]]) { int t = order[i]; order[i] = order[j]; order[j] = t; }
+		char w8[CID_CALL_MAX + 1], w6[7]; for (int i = 0; i < CID_CALL_MAX; i++) w8[i] = (char)(order[i] < 26 ? 'A' + order[i] : '0' + order[i] - 26); w8[CID_CALL_MAX] = 0;
+		memcpy(w6, w8, 6); w6[6] = 0;
+		CHECK(cid_voice_ms(w8, CID_LEAD_LIVE_MS) <= CID_CAP_MS, "the 8 longest clips (%s), live: %u ms in the %u ms cap", w8, (unsigned)cid_voice_ms(w8, CID_LEAD_LIVE_MS), (unsigned)CID_CAP_MS);
+		CHECK(cid_voice_ms(w6, CID_LEAD_LIVE_MS) <= CID_CAP_MS - 1000, "the 6 longest (a ham call sign), live: %u ms", (unsigned)cid_voice_ms(w6, CID_LEAD_LIVE_MS));
+	}
 	int nl = stream("WRAB123", 160, CID_LEAD_LIVE_MS, b, (int)(sizeof b / 2)); int sil = 1;
 	for (int i = 0; i < (int)(CID_LEAD_LIVE_MS * 8) - 160; i++) if (b[i]) sil = 0;
 	CHECK(nl > 0 && sil, "live lead is silent");
