@@ -567,6 +567,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 }
 static void settings_restore(void)	// at power-on: the saved values (if any) to every row
 {
+	settings_wx_sweep_keys();			// (an older CPS writes the knob and key rows at x[4..15], settings.c)
 	dcs_names();
 	settings[SET_DCS].values = settings[SET_RDCS].values = v_dcs;
 	// 1.3: the rows from "APRS path" on were kept at x[230..], inside waypoint 1 (x[254] 3: moved). 1.2 had one row
@@ -3404,6 +3405,7 @@ void ui_crypt_apply(void)
 // switch hardware or the cable under the PC's feet), the PIN (it asks a new one), the sleep timer (always off at start)
 void ui_reapply(void)
 {
+	settings_wx_sweep_keys();			// (an older CPS saved its knob and key rows at x[4..15])
 	for (int i = 0; i < NSET; i++) {
 		if (!settings[i].n || i == SET_GPS || i == SET_PORT || i == SET_TRUNK || i == SET_PIN || i == SET_SLEEP || i == SET_ABOUT) continue;
 #ifndef WAVEX_VOX

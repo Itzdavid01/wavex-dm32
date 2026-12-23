@@ -37,6 +37,7 @@ extern saved_t saved;
 // use as well: settings.c wx_migrate_legacy() moves what can be told apart
 #define WX_N 48
 extern uint8_t wxs[WX_N];
+void settings_wx_sweep_keys(void);	// keys a CPS wrote at saved.x[4..15] (where P25 systems live) move to wxs[WXS_KEYS..]
 enum {
 	WXS_CID = 0,		// [0..8] Call sign ID: the GMRS call sign (5 bytes, "when" in the top 2 bits of [4]), your own (4 bytes)
 	WXS_PITCH = 9,		// the Morse pitch (callid.h), low nibble steps, high nibble the Morse / Voice choice
