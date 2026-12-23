@@ -55,7 +55,7 @@ typedef struct { uint8_t tx, key, ptt; uint8_t mode; uint32_t hz; int8_t battery
 // decoder (CID_DEC_BYTES, 8-aligned; the voice method only). level: the loudest sample out (MCW_LEVEL / MCW_P25).
 #define CID_DEC_BYTES 11648
 int cid_start(uint32_t now, const char *call, int method, uint32_t tx_hz, int mode, int battery, void *dec, int level, uint32_t lead_ms);
-// The Morse pitch setting, kept in one byte (callid.inc: saved.x[188]): the low nibble is the number of steps from 700 Hz as a
+// The Morse pitch setting, kept in one byte (callid.inc: wxs[WXS_PITCH]): the low nibble is the number of steps from 700 Hz as a
 // signed 4-bit number (0 = 700, so a radio that never set it, or an older one, reads 700), -6..+6 = 400..1000; the high nibble is not
 // this setting's (the Morse / Voice choice of the FM voice work is to use it): cid_tone_byte keeps it.
 int cid_tone_hz(uint8_t b);			// its pitch in Hz; a step out of the range reads as 700

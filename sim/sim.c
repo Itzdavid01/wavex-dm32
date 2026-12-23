@@ -78,6 +78,7 @@ int main(int argc, char **argv)
 			int i = atoi(t + 1); char *e = strchr(t, '='); if (!e) continue;
 			if (t[0] == 'v' && i >= 0 && i < 24) saved.v[i] = (uint8_t)atoi(e + 1);
 			if (t[0] == 'x' && i >= 0 && i < 255) saved.x[i] = (uint8_t)atoi(e + 1);
+			if (t[0] == 'w' && i >= 0 && i < WX_N) wxs[i] = (uint8_t)atoi(e + 1);	// w12=5: a byte of the extras block
 			if (t[0] == 'f') saved.vfo = (uint8_t)atoi(e + 1);		// f=1: the radio starts on the VFO (with the offset and tone poked)
 			if (t[0] == 'd') saved.dmr_id = (uint32_t)atol(e + 1);	// d=3136001: the DMR ID (PTT keys up on DMR)
 			if (i >= 0 && i < NMEM && (t[0] == 'T' || t[0] == 'R' || t[0] == 'U')) {	// call sign ID tests: after m<i>: T<i>= its transmit Hz, R<i>= receive tone, U<i>= transmit tone (0.1 Hz)
@@ -282,6 +283,7 @@ int main(int argc, char **argv)
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
+			if (!strncmp(t, "wxs:", 4)) { int i = 0, v = 0; sscanf(t + 4, "%d,%d", &i, &v); if (i >= 0 && i < WX_N) wxs[i] = (uint8_t)v; continue; }	// tests: a byte of the extras block (settings.h)
 			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// tests: a byte of saved.x
 			if (!strncmp(t, "dgtype:", 7)) { radio_dgid_typed(atoi(t + 7)); continue; }	// tests: a DG-ID typed in Reflectors
 			if (!strcmp(t, "dgid")) { int f, d = radio_dgid_sent(&f); printf("%d %d %d|", d, f, radio_dgid_cmd()); continue; }	// tests: the DG-ID sent, from where, a command's
@@ -383,6 +385,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "msg")) { const char *ui_said(void); printf("%s|", ui_said()); continue; }	// tests: the last message shown
 			if (!strcmp(t, "pvstat")) { extern unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls, sim_vcmax; printf("%u %u %u %u %u|", sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls); continue; }	// tests: speaker frames, frames with sound, speaker stops, times the transmitter was keyed, times the chip's tone was started
 			if (!strcmp(t, "pvhz")) { extern unsigned sim_vcmax; printf("%u|", sim_vcmax * 25u); continue; }	// tests: the pitch the speaker got (Hz, from the sign changes in its fullest frame)
+			if (!strncmp(t, "wxget:", 6)) { int i = atoi(t + 6); printf("%d|", i >= 0 && i < WX_N ? wxs[i] : -1); continue; }	// tests: a byte of the extras block
 			if (!strncmp(t, "xget:", 5)) { int i = atoi(t + 5); printf("%d|", i >= 0 && i < 255 ? saved.x[i] : -1); continue; }	// tests: a saved byte
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
@@ -589,6 +592,7 @@ int main(int argc, char **argv)
 			int i = atoi(t + 1);
 			if (t[0] == 'v' && i >= 0 && i < 24) printf("v%d=%d\n", i, saved.v[i]);
 			if (t[0] == 'x' && i >= 0 && i < 255) printf("x%d=%d\n", i, saved.x[i]);
+			if (t[0] == 'w' && i >= 0 && i < WX_N) printf("w%d=%d\n", i, wxs[i]);
 		}
 	}
 	if (fl_on) printf("flicker: %ld pixels in %ld redraws\n", fl_px, fl_ticks);

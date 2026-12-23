@@ -29,6 +29,22 @@ typedef struct {
 } saved_t;
 
 extern saved_t saved;
+
+// WaveX's own settings bytes, kept OUTSIDE saved_t (so upstream's layout and checksum stay exactly as they are, and a radio
+// that goes to or from an upstream build keeps every upstream setting). They ride in the same flash record, after the
+// save count, with a magic and a check of their own; an upstream build ignores them (and drops them at its next save).
+// Before this (Test builds up to 940c539 / bdb5727) these lived inside saved.x, on bytes that upstream's rows and P25 systems
+// use as well: settings.c wx_migrate_legacy() moves what can be told apart
+#define WX_N 48
+extern uint8_t wxs[WX_N];
+enum {
+	WXS_CID = 0,		// [0..8] Call sign ID: the GMRS call sign (5 bytes, "when" in the top 2 bits of [4]), your own (4 bytes)
+	WXS_PITCH = 9,		// the Morse pitch (callid.h), low nibble steps, high nibble the Morse / Voice choice
+	WXS_HEAR = 10,		// [10..11] Hear only, a bit a receive list (set = off)
+	WXS_KEYS = 12,		// [12..23] the knob, P1, P2 and the quick menu's nine slots (Settings rows SET_KNOB..SET_QM9); 0xFF: never set
+	WXS_MIG = 24,		// 1: the 1.7 move (migrate17.inc) is done
+	WXS_LAY = 25		// 1: this block has been through the layout move
+};
 void settings_load(void);		// from flash, or the defaults
 void settings_dirty(void);		// something changed: saved a few seconds later
 void settings_tick(uint32_t ms);

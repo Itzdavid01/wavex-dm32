@@ -168,6 +168,10 @@ test: sim
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -Isrc -o build/callid_test tests/callid_test.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c -lm
 	./build/callid_test
 	sh tests/callid_test.sh
+	# the settings layout move: WaveX bytes outside saved_t, old records moved where they can be told apart; no row shares a byte
+	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxsettings_test tests/wxsettings_test.c src/settings.c
+	./build/wxsettings_test
+	python3 -I tests/wxclash_test.py
 	sh tests/callid_out_test.sh
 	@# the web emulator (wasm/build.sh) compiles sim/sim_hw.c too: a sim-only symbol used there broke it once (f179bfe) and nothing here built it
 	@if command -v clang >/dev/null 2>&1 && command -v wasm-ld >/dev/null 2>&1; then sh wasm/build.sh && echo "ok   web emulator builds (wasm/build.sh)"; else echo "SKIP web emulator build: no clang with wasm-ld here"; fi

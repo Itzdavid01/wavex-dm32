@@ -19,7 +19,7 @@ for i in range(len(chs)): struct.pack_into('<H', img, 4096 + 2 * i, i); img[3 * 
 open(sys.argv[1], 'wb').write(img)
 PY
 AT="open:4 down ok ok"
-run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/pick_test.bin SIM_POKE="v0=0,v1=4,x254=5,x19=1,x221=$2" $sim "quiet $AT t:300 $1" /tmp/pick_test.rgb565 | tr -d '\n'; }
+run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/pick_test.bin SIM_POKE="v0=0,v1=4,x254=5,w24=1,x221=$2" $sim "quiet $AT t:300 $1" /tmp/pick_test.rgb565 | tr -d '\n'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 TS=23; CC=24; RAN=25
 check "DMR channel as it is" "$(run "tg cc" $TS)" "2141/1|1|"

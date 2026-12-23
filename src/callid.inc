@@ -7,11 +7,10 @@
 //  - It never keeps the radio keyed past callid.h's CID_CAP_MS. Any key or PTT stops it at once, a channel change, a battery
 //    below CID_LOW_PCT or the radio ending the transmission too. Whatever the cause, cid_finish() is the one way out.
 //  - A key (Settings > Keys > "Call sign ID") or # in the app sends it as a transmission of its own, on the frequency in use.
-// Kept in saved.x[51..59]: [51..55] the GMRS call sign (7 characters, 38 bits) and, in the top two bits of [55], when (0 off,
-// 1 when due, 2 every over); [56..59] the call sign of your own, 6 characters (empty: the one in Settings). Included by ui.c.
+// Kept in wxs[WXS_CID..+8] (settings.h; before the move saved.x[51..59], on the Settings rows VOX to Start-up sound): [0..4] the GMRS call sign (7 characters, 38 bits) and, in the top two bits of [4], when (0 off,
+// 1 when due, 2 every over); [5..8] the call sign of your own, 6 characters (empty: the one in Settings). Included by ui.c.
 
-#define CID_X 51
-#define CID_TONE_X 188	// the Morse pitch (callid.h cid_tone_hz): x[188], free on every branch; its high nibble is for the Morse / Voice choice
+// (the Morse pitch, callid.h cid_tone_hz: wxs[WXS_PITCH]; its high nibble is for the Morse / Voice choice)
 static uint32_t cid_now, cid_end_ms;
 static uint8_t cid_air;			// 0 nothing, 1 sounding, 2 keyed down and waiting for the over to end (the microphone stays replaced)
 static uint8_t cid_meth, cid_live, cid_armed, cid_ptt_armed;	// how; a transmission of its own; a key pressed from now on stops it (not the one that started it); the same for PTT (with the PTT latch, the press that ends the over is still down as the ID starts)
@@ -20,16 +19,16 @@ static char cid_tmp[CID_CALL_MAX + 1]; static uint8_t cid_tmp_g;	// the temporar
 static const char *cid_msg = "", *cid_told;
 static uint8_t cid_row, cid_edit; static char cid_buf[CID_CALL_MAX + 1]; static int cid_tap = -1, cid_tapi; static uint32_t cid_tap_ms;
 
-static int cid_when(void) { int m = saved.x[CID_X + 4] >> 6; return m == 0 ? CID_OFF : m == 2 ? CID_EVERY : CID_CLOCK; }
+static int cid_when(void) { int m = wxs[WXS_CID + 4] >> 6; return m == 0 ? CID_OFF : m == 2 ? CID_EVERY : CID_CLOCK; }
 static void cid_get(char *ham, char *gmrs)	// ham: 7 chars room, gmrs: 8
 {
-	uint8_t b[5]; memcpy(b, saved.x + CID_X, 5); b[4] &= 0x3F;
-	cid_unpack(b, 5, gmrs, 7); cid_unpack(saved.x + CID_X + 5, 4, ham, 6);
+	uint8_t b[5]; memcpy(b, wxs + WXS_CID, 5); b[4] &= 0x3F;
+	cid_unpack(b, 5, gmrs, 7); cid_unpack(wxs + WXS_CID + 5, 4, ham, 6);
 }
 static void cid_put(const char *ham, const char *gmrs, int when)
 {
 	uint8_t b[5]; cid_pack(gmrs, 7, b, 5); b[4] = (uint8_t)((b[4] & 0x3F) | when << 6);
-	memcpy(saved.x + CID_X, b, 5); cid_pack(ham, 6, saved.x + CID_X + 5, 4); settings_dirty();
+	memcpy(wxs + WXS_CID, b, 5); cid_pack(ham, 6, wxs + WXS_CID + 5, 4); settings_dirty();
 }
 static const char *cid_call_for(uint32_t hz)	// the call sign for a transmission on hz
 {
@@ -51,7 +50,7 @@ static int cid_begin(int live)		// start the player (before the radio is keyed, 
 {
 	uint32_t hz = radio_tx_hz(); int mode = radio_digital(); const char *w = "";
 	const char *call = cid_call_for(hz);
-	cid_set_tone(cid_tone_hz(saved.x[CID_TONE_X]));
+	cid_set_tone(cid_tone_hz(wxs[WXS_PITCH]));
 	cid_msg = "";
 	if (!call[0]) { cid_msg = cid_gmrs_hz(hz) ? "No GMRS call sign set" : "No call sign set"; return 0; }
 	int m = cid_method_now(hz, &w);
@@ -125,7 +124,7 @@ static void cid_pv_start(void)
 	int m = cid_method_now(hz, &w);
 	if (m == CID_NONE) { toast(w); return; }
 	if (m == CID_VOICE) dvmem_owner = DV_CALLID;
-	cid_set_tone(cid_tone_hz(saved.x[CID_TONE_X]));
+	cid_set_tone(cid_tone_hz(wxs[WXS_PITCH]));
 	if (!cid_start(cid_now, call, m, hz, radio_digital(), -1, m == CID_VOICE ? (void *)dvmem : 0, 20000, CID_LEAD_MS)) { toast(cid_why()); return; }
 	cid_set_preview(); voice_init();
 	cid_pv = 1; cid_pv_meth = (uint8_t)m; cid_pv_armed = 0; cid_pv_pttarm = !ptt_held; cid_pv_t0 = cid_now; cid_pv_pushed = 0; cid_pv_ph = 0;
@@ -216,7 +215,7 @@ static void callid_draw(int full)
 		if (i == 0) put_s(t, cid_whens[cid_when()]);
 		else if (i == 1) { if (ham[0]) put_s(t, ham); else { p = put_s(t, "Settings: "); put_s(p, saved.call[0] ? saved.call : "none"); } }
 		else if (i == 2) put_s(t, gm[0] ? gm : "not set");
-		else if (i == 4) { p = put_u(t, (uint32_t)cid_tone_hz(saved.x[CID_TONE_X]), 1, ' '); put_s(p, " Hz"); }
+		else if (i == 4) { p = put_u(t, (uint32_t)cid_tone_hz(wxs[WXS_PITCH]), 1, ' '); put_s(p, " Hz"); }
 		else if (cid_tmp[0]) { p = put_s(t, cid_tmp); put_s(p, cid_tmp_g ? " (GMRS)" : " (ham)"); } else put_s(t, "none");
 		gfx_text_r(&f_small, 204, y, t, SEL_TX(i == 0 && cid_when() ? C_GREEN : C_TEXT, sel), bg);
 	}
@@ -286,9 +285,9 @@ static void callid_key(int k)
 			cid_put(ham, gm, w); cid_clock_reset(); callid_draw(0); return;
 		}
 		if (cid_row == 4) {		// the Morse pitch: 400..1000 Hz in 50 Hz steps, round at the ends; 0 plays it here
-			int hz = cid_tone_hz(saved.x[CID_TONE_X]) + (k == K_P1 ? -CID_TONE_STEP : CID_TONE_STEP);
+			int hz = cid_tone_hz(wxs[WXS_PITCH]) + (k == K_P1 ? -CID_TONE_STEP : CID_TONE_STEP);
 			if (hz > CID_TONE_MAX) hz = CID_TONE_MIN; else if (hz < CID_TONE_MIN) hz = CID_TONE_MAX;
-			saved.x[CID_TONE_X] = cid_tone_byte(saved.x[CID_TONE_X], hz); settings_dirty(); callid_draw(0); return;
+			wxs[WXS_PITCH] = cid_tone_byte(wxs[WXS_PITCH], hz); settings_dirty(); callid_draw(0); return;
 		}
 		if (k == K_OK) callid_edit_open(cid_row);
 	}

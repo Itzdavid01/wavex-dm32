@@ -776,9 +776,9 @@ static void dpmr_cfg(dpmrtx_cfg_t *x)
 int (*voice_gate)(void);
 static uint32_t dv_rx[CH_RXG_N]; static int dv_rx_n;	// the channel's receive list, loaded when it's tuned
 // "Hear only" of a receive list (1.7 Test): on (as upstream) the channel plays only its groups; off the list is only for cycling
-// (Next / Previous / Pick contact) and the channel hears its own talk group like one without a list. Bit l-1 of x[131..132] set = off
-int radio_rxg_hear(int l) { return l < 1 || l > 16 || !((saved.x[131] | saved.x[132] << 8) >> (l - 1) & 1); }
-void radio_rxg_set_hear(int l, int on) { if (l < 1 || l > 16) return; unsigned m = 1u << ((l - 1) & 7); uint8_t *b = &saved.x[l > 8 ? 132 : 131]; if (on) *b &= (uint8_t)~m; else *b |= (uint8_t)m; }
+// (Next / Previous / Pick contact) and the channel hears its own talk group like one without a list. Bit l-1 of wxs[WXS_HEAR..+1] set = off (settings.h; before the move x[131..132], inside the typed talk group)
+int radio_rxg_hear(int l) { return l < 1 || l > 16 || !((wxs[WXS_HEAR] | wxs[WXS_HEAR + 1] << 8) >> (l - 1) & 1); }
+void radio_rxg_set_hear(int l, int on) { if (l < 1 || l > 16) return; unsigned m = 1u << ((l - 1) & 7); uint8_t *b = &wxs[l > 8 ? WXS_HEAR + 1 : WXS_HEAR]; if (on) *b &= (uint8_t)~m; else *b |= (uint8_t)m; }
 static int dv_in_list(uint32_t tg) { for (int i = 0; i < dv_rx_n; i++) if (dv_rx[i] == tg) return 1; return 0; }
 static void dv_load(void)
 {

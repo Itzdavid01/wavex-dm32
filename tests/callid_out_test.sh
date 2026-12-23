@@ -11,7 +11,7 @@ build() { # $1 name, $2 EXTRA
 	sh /tmp/callid_out_$1.sh 2>&1 | grep -E " error|undefined reference" | head -3
 	[ -x build/$1 ] || { echo "FAIL $1 did not build"; fails=$((fails+1)); return 1; }
 }
-run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_POKE="v0=0,v1=4,x254=5,x19=1" build/$1 "quiet myid:2321234 mycall vfo:438000000 vfomode:3 t:300 $2" /tmp/callid_out.rgb565 | tr -d '\n'; }
+run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_POKE="v0=0,v1=4,x254=5,w24=1" build/$1 "quiet myid:2321234 mycall vfo:438000000 vfomode:3 t:300 $2" /tmp/callid_out.rgb565 | tr -d '\n'; }
 for v in "tiles:-DWAVEX_NO_CALLID" "classic:-DWAVEX_NO_CALLID -DWAVEX_CLASSIC_HOME"; do
 	name=sim_nocid_${v%%:*}; extra=${v#*:}
 	rm -f build/$name; build $name "$extra" || continue
