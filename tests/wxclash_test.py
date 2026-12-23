@@ -21,7 +21,7 @@ for i in range(101):
     d = changed(base, run("set:%d,1" % i))
     xs = [k for k in d if k < 255]; ws = [k - 255 for k in d if k >= 255]
     if 86 <= i <= 97:		# SET_KNOB .. SET_QM9
-        check(not xs and ws == [12 + i - 86], "row %d (knob / key): writes only wxs[%d], got x%s w%s" % (i, 12 + i - 86, xs, ws))
+        check(xs == [4 + i - 86] and ws == [12 + i - 86], "row %d (knob / key): writes wxs[%d] and its mirror x[%d] (the CPS reads it there), got x%s w%s" % (i, 12 + i - 86, 4 + i - 86, xs, ws))
     else:
         check(not ws, "row %d writes the extras block: %s" % (i, ws))
         check(not [k for k in xs if 4 <= k <= 19 or 130 <= k <= 133], "row %d writes a P25 system or the typed talk group: %s" % (i, xs))

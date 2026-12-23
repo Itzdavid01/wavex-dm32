@@ -43,11 +43,11 @@ int main(void)
 	  old_record(&s); settings_load();
 	  CHECK(wxs[WXS_KEYS] == 1 && wxs[WXS_KEYS + 1] == 26 && wxs[WXS_KEYS + 2] == 0 && wxs[WXS_KEYS + 3] == 3, "keys of group 0 moved");
 	  CHECK(wxs[WXS_KEYS + 4] == 0xFF && saved.x[8] == 0x1B, "a real system next to keys: stays, its key rows unset");
-	  CHECK(wxs[WXS_KEYS + 8] == 4 && wxs[WXS_KEYS + 11] == 7 && saved.x[12] == 0 && saved.x[4] == 0, "keys of group 2 moved, the bytes cleared"); }
+	  CHECK(wxs[WXS_KEYS + 8] == 4 && wxs[WXS_KEYS + 11] == 7 && saved.x[12] == 4 && saved.x[4] == 1, "keys of group 2 moved, and shown again at x[4..15] (the CPS reads them there)"); }
 	// the sweep at any time (an older CPS saves its key rows at x[4..15]): keys moved, a system next to them kept, all zero left
 	{ saved_t s = base(); old_record(&s); settings_load(); be(saved.x + 4, 0x00010203u); be(saved.x + 8, 462562500); be(saved.x + 12, 0); wxs[WXS_KEYS + 8] = 77;
 	  settings_wx_sweep_keys();
-	  CHECK(wxs[WXS_KEYS] == 0 && wxs[WXS_KEYS + 1] == 1 && wxs[WXS_KEYS + 3] == 3 && saved.x[5] == 0 && saved.x[7] == 0, "sweep: a group of small bytes moves");
+	  CHECK(wxs[WXS_KEYS + 1] == 1 && wxs[WXS_KEYS + 3] == 3 && saved.x[5] == 1 && saved.x[7] == 3, "sweep: a group of small bytes moves, and stays shown");
 	  CHECK(saved.x[8] == 0x1B && wxs[WXS_KEYS + 4] == 0xFF, "sweep: a system stays");
 	  CHECK(wxs[WXS_KEYS + 8] == 77, "sweep: all zero is left (set earlier stays)"); }
 	// ---- the marker x[19] = 1: taken out; a real fourth system is kept

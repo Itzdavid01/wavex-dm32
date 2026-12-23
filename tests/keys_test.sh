@@ -54,9 +54,9 @@ check "  the knob row saved as Zone" "$(run "$Z poke:4,1 reapply knob+ msg")" "Z
 check "  a row changed on the radio afterwards keeps the others" "$(run "$Z poke:206,8 reapply set:86,1 sk2 msg knob+ msg")" "Zone C|Zone WaveX|"
 # ---- where the rows are kept: the CPS (rowAt) and the radio must agree. Row 86 on: x[4 + row - 86]; SK2 (41): x[206]
 dump() { SIM_FLASH=/nonexistent SIM_DUMP="$2" $sim "quiet $1" /tmp/keys_test.rgb565 | tr '\n' ' ' | sed 's/ $//'; }
-check "rows kept in the extras block (settings.h): knob w12, P1 w13, P2 w14, quick menu 1 w15 and 9 w23; SK2 x206; x[4..15] (P25 systems) untouched" "$(dump "set:86,1 set:87,9 set:88,8 set:89,17 set:97,20 set:41,8" "w12,w13,w14,w15,w23,x206,x4,x5,x15")" "w12=1 w13=9 w14=8 w15=17 w23=20 x206=8 x4=0 x5=0 x15=0"
+check "rows kept in the extras block (settings.h): knob w12, P1 w13, P2 w14, quick menu 1 w15 and 9 w23; SK2 x206; x[4..15] shows them (the CPS reads them there)" "$(dump "set:86,1 set:87,9 set:88,8 set:89,17 set:97,20 set:41,8" "w12,w13,w14,w15,w23,x206,x4,x5,x15")" "w12=1 w13=9 w14=8 w15=17 w23=20 x206=8 x4=1 x5=9 x15=20"
 # an older CPS writes the knob and key rows at x[4..15]: taken into the extras block and cleared, at power-on and after its save
 check "  an older CPS (knob x4, P1 x5, P2 x6, quick menu 1 x7 at x[4..15]): moved to the extras block after its save" "$(run "$Z poke:4,1 poke:5,9 poke:6,8 poke:7,5 reapply knob+ msg")" "Zone C|"
-check "  ... and cleared from x[4..7]" "$(SIM_FLASH=/nonexistent SIM_POKE="v0=0,x4=1,x5=9,x6=8,x7=5" SIM_DUMP="w12,w13,w14,w15,x4,x5,x6,x7" $sim "quiet t:200" /tmp/keys_test.rgb565 | tr '\n' ' ' | sed 's/ $//')" "w12=1 w13=9 w14=8 w15=5 x4=0 x5=0 x6=0 x7=0"
+check "  ... and shown again at x[4..7]" "$(SIM_FLASH=/nonexistent SIM_POKE="v0=0,x4=1,x5=9,x6=8,x7=5" SIM_DUMP="w12,w13,w14,w15,x4,x5,x6,x7" $sim "quiet t:200" /tmp/keys_test.rgb565 | tr '\n' ' ' | sed 's/ $//')" "w12=1 w13=9 w14=8 w15=5 x4=1 x5=9 x6=8 x7=5"
 check "  a new radio: all of them 0 (defaults)" "$(SIM_FLASH=/nonexistent SIM_POKE="v0=0" SIM_DUMP="w12,w13,w14,w15,w16,w17,w18,w19,w20,w21,w22,w23" $sim "quiet t:200" /tmp/keys_test.rgb565 | tr '\n' ' ' | sed 's/ $//')" "w12=0 w13=0 w14=0 w15=0 w16=0 w17=0 w18=0 w19=0 w20=0 w21=0 w22=0 w23=0"
 [ $fails = 0 ] && echo "keys: all passed" || { echo "keys: $fails failed"; exit 1; }

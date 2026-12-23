@@ -585,6 +585,8 @@ static void settings_restore(void)	// at power-on: the saved values (if any) to 
 	}
 	if (saved.v[0] != 0xFF)
 		for (int i = 0; i < NSET; i++) if (settings[i].n && *slot(i) < settings[i].n) settings[i].v = *slot(i);
+	for (int i = SET_KNOB; i <= SET_QM9; i++) if (*slot(i) == 0xFF) *slot(i) = settings[i].v;	// a key row never set shows its default (the CPS reads it at x[4..15]: 0 there means the first choice)
+	settings_wx_sweep_keys();
 	settings[SET_SLEEP].v = 0;			// the sleep timer starts off at every power-on
 	// 1.1.3: squelch 4 is the start now (2 before, and the level counts from this radio's quiet reading since 1.1.3):
 	// a radio still on the old start moves up once (x[254] 1: done)
@@ -4299,10 +4301,11 @@ static void app_key(int k)
 		}
 		if ((k == K_2 || k == K_3) && rv.mode == 2) {	// the systems to scan: add this control channel / clear
 			uint32_t sys[4]; int n = 0;
-			for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (h) sys[n++] = h; }
+			for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (settings_p25_sys(h)) sys[n++] = h; }
 			if (k == K_3) n = 0;
 			else if (n < 4) { int dup = 0; for (int i = 0; i < n; i++) dup |= sys[i] == rv.hz; if (!dup) sys[n++] = rv.hz; }
 			for (int i = 0; i < 4; i++) for (int b = 0; b < 4; b++) saved.x[4 + 4 * i + b] = (uint8_t)(i < n ? sys[i] >> (24 - 8 * b) : 0);
+			settings_wx_forget();		// (the keys shown in the groups that are free again come back from wxs, not as zeros)
 			settings_dirty();
 			radio_trunk_systems(sys, n);
 			char t[80], *p = put_s(t, "Systems: "); put_u(p, (uint32_t)n, 1, ' ');
@@ -4748,7 +4751,7 @@ void ui_init(void)
 	sats_init();
 	fm_khz = saved.fm_khz >= 65000 && saved.fm_khz <= 108000 ? saved.fm_khz : 100000;
 	{ uint32_t sys[4]; int n = 0;			// P25 trunking: the systems to scan
-	  for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (h) sys[n++] = h; }
+	  for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (settings_p25_sys(h)) sys[n++] = h; }
 	  radio_trunk_systems(sys, n); }
 	if (saved.v[0] != 0xFF && (saved.v[20] | saved.v[21] | saved.v[22] | saved.v[23]))	// P25 transmit: NAC, talk group
 		radio_set_p25((uint16_t)(saved.v[20] << 8 | saved.v[21]), (uint16_t)(saved.v[22] << 8 | saved.v[23]));

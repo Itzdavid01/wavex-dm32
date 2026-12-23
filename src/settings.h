@@ -37,6 +37,8 @@ extern saved_t saved;
 // use as well: settings.c wx_migrate_legacy() moves what can be told apart
 #define WX_N 48
 extern uint8_t wxs[WX_N];
+void settings_wx_forget(void);		// x[4..15] was rewritten by the radio (P25 systems): the next sweep takes nothing from it
+int settings_p25_sys(uint32_t h);	// a 4-byte group of x[4..19] is a P25 scan system (not a knob / key row mirror)
 void settings_wx_sweep_keys(void);	// keys a CPS wrote at saved.x[4..15] (where P25 systems live) move to wxs[WXS_KEYS..]
 enum {
 	WXS_CID = 0,		// [0..8] Call sign ID: the GMRS call sign (5 bytes, "when" in the top 2 bits of [4]), your own (4 bytes)

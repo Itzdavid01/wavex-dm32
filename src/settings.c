@@ -45,17 +45,26 @@ static int is_sys(uint32_t h) { return h >= 100000000u && h <= 1300000000u && h 
 // A record with no extras block: a radio from upstream, or from a Test build before the move (940c539, bdb5727 and older).
 // What those Test builds put inside saved.x on bytes that belong to something else is moved here when it can be told apart
 // from what really lives there; what can't is left (the rule is in each step). Only on a radio that has saved before.
-// The knob, P1, P2 and quick menu rows were kept at x[4..15], over the P25 scan systems (x[4..19], 4 bytes each), and the CPS
-// (wavex-cps, test features) writes them there. A group of 4 that is a frequency is a system; one with every byte 47 or under
-// (a key choice never goes higher), not all zero, is keys: moved into wxs and cleared. All zero is left (a CPS writing zeros to
-// a whole group can't tell "none" from "unset"). Run at power-on and after a CPS save, so an older CPS keeps working
+// The knob, P1, P2 and quick menu rows are kept in wxs (WXS_KEYS), but the CPS reads and writes them at x[4..15], over the
+// P25 scan systems (x[4..19], 4 bytes each), and checks after a save that the radio kept what it wrote. So x[4..15] is a
+// mirror of wxs for every group of 4 that is not a P25 system (a system: a frequency on the 6.25 kHz grid, or any byte over 47:
+// a key choice never goes higher). A group that is a system is left alone, and the keys of that group are not shown on the
+// cable (the CPS shows the system's bytes and writes them back unchanged; saving it changes nothing). Run whenever the
+// settings change (settings_dirty) and after a CPS save: a byte of x that differs from what was last shown is the CPS's
+// (or an older Test build's) write and goes into wxs, then x shows wxs again. A row never set (0xFF) shows 0
+static uint16_t keys_pub[12];			// what x[4..15] showed last; 0xFFFF: not shown (the group is a system)
+int settings_p25_sys(uint32_t h) { return h && (is_sys(h) || (h >> 24) > 47 || ((h >> 16) & 255) > 47 || ((h >> 8) & 255) > 47 || (h & 255) > 47); }
+void settings_wx_forget(void) { for (int i = 0; i < 12; i++) keys_pub[i] = 0xFFFF; }	// x[4..15] was rewritten here (P25 systems): nothing in it is the CPS's
 void settings_wx_sweep_keys(void)
 {
 	for (int g = 0; g < 3; g++) {
-		uint8_t *p = saved.x + 4 + 4 * g; uint32_t h = be32(p);
-		if (!h || is_sys(h) || p[0] > 47 || p[1] > 47 || p[2] > 47 || p[3] > 47) continue;
-		for (int j = 0; j < 4; j++) { wxs[WXS_KEYS + 4 * g + j] = p[j]; p[j] = 0; }
-		settings_dirty();
+		uint8_t *p = saved.x + 4 + 4 * g;
+		if (settings_p25_sys(be32(p))) { for (int j = 0; j < 4; j++) keys_pub[4 * g + j] = 0xFFFF; continue; }
+		for (int j = 0; j < 4; j++) {
+			int i = 4 * g + j; uint8_t *w = wxs + WXS_KEYS + i;
+			if (keys_pub[i] != 0xFFFF && p[j] != keys_pub[i]) { *w = p[j]; dirty = 1; }
+			p[j] = *w == 0xFF ? 0 : *w; keys_pub[i] = p[j];
+		}
 	}
 }
 #define wx_sweep_keys settings_wx_sweep_keys
@@ -66,6 +75,7 @@ static void wx_migrate_legacy(int had)
 	wxs[WXS_LAY] = 1;
 	if (!had) return;
 	uint8_t *x = saved.x;
+	for (int i = 0; i < 12; i++) keys_pub[i] = be32(x + 4 + (i & ~3)) ? 0x100 : 0;	// (nothing shown yet: a group with anything in it is taken whole, zeros too)
 	wx_sweep_keys();
 	// the "moved to 1.7" marker was x[19] = 1, the last byte of the fourth system: 1 is not on the grid, so a system there is
 	// real; otherwise the marker is taken out and the group cleared
@@ -84,7 +94,11 @@ static void wx_migrate_legacy(int had)
 }
 static void wx_take(const rec_t *r, int had)
 {
-	if (r->ext.magic == WXMAGIC && r->ext.check == ext_sum(&r->ext)) { memcpy(wxs, r->ext.b, WX_N); return; }
+	if (r->ext.magic == WXMAGIC && r->ext.check == ext_sum(&r->ext)) {
+		memcpy(wxs, r->ext.b, WX_N);
+		for (int i = 0; i < 12; i++) keys_pub[i] = saved.x[4 + i];		// what the saved x[4..15] shows is not a CPS write: show wxs there now
+		wx_sweep_keys(); return;
+	}
 	wx_migrate_legacy(had);
 }
 static int load_from(uint32_t addr, rec_t *r, int with_seq)
@@ -123,7 +137,7 @@ void settings_load(void)
 	saved.ssid = 7;			// 7: a handheld
 	saved.last_lat = saved.last_lon = 0x7FFFFFFF;
 }
-void settings_dirty(void) { dirty = 1; wait_ms = 0; }
+void settings_dirty(void) { dirty = 1; wait_ms = 0; settings_wx_sweep_keys(); }
 void settings_flush(void)
 {
 	if (!dirty) return;

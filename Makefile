@@ -171,6 +171,8 @@ test: sim
 	# the settings layout move: WaveX bytes outside saved_t, old records moved where they can be told apart; no row shares a byte
 	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxsettings_test tests/wxsettings_test.c src/settings.c
 	./build/wxsettings_test
+	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxkeys_test tests/wxkeys_test.c src/settings.c
+	./build/wxkeys_test
 	python3 -I tests/wxclash_test.py
 	sh tests/callid_out_test.sh
 	@# the web emulator (wasm/build.sh) compiles sim/sim_hw.c too: a sim-only symbol used there broke it once (f179bfe) and nothing here built it
