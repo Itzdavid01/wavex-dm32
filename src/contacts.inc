@@ -222,10 +222,10 @@ static const char *ct_page_hint(void)
 	if (ct_tab == CT_FM) return "P1 P2: page   OK: change";
 	if (ct_tab == CT_DMR) {
 		int kk, kind = ct_kind_of(lst_i, &kk);
-		if (kind == CK_ONE) return "OK: use 0: text 7: list #: edit *: del";
-		if (kind == CK_LAST) return "OK: use  0: text  7: list  #: keep";
+		if (kind == CK_ONE) return "OK: use  0: text  7: list  #: edit  *: del  P1 P2: page";
+		if (kind == CK_LAST) return "OK: use  0: text  7: list  #: keep  P1 P2: page";
 	}
-	return ct_tab == CT_RXL || ct_tab == CT_FM ? "P1 P2: page  OK: use  #: edit  *: delete" : "OK: use  7: list  #: edit  *: delete";
+	return "OK: use  7: list  #: edit  *: delete  P1 P2: page";		// (every page says how to change page)
 }
 static void contacts_draw(void)
 {
@@ -248,9 +248,10 @@ static void contacts_draw(void)
 	case CV_LIST:
 		p = put_s(t, "List "); p = put_u(p, (uint32_t)ct_what, 1, ' ');
 		if (ct_rxname[0]) { p = put_s(p, ": "); p = put_s(p, ct_rxname); }
-		if (!radio_rxg_hear(ct_what)) put_s(p, "  (cycle only)");
-		if (!ct_rxn) { app_title(t); empty_card_at(LIST_Y, IC_CONTACTS, C_BLUE, "No talk groups yet", "#: add one", "0: name the list"); return; }
-		list_draw(t, "#: add  *: delete  0: name  8: hear only");
+		{ int hear = radio_rxg_hear(ct_what);		// "Hear only" is always on screen, with the key that switches it, also for an empty list
+		  const char *h = hear ? "Hear only: On  (8: switch)  #: add  *: delete  0: name" : "Hear only: Off  (8: switch)  #: add  *: delete  0: name";
+		  if (!ct_rxn) { app_title(t); empty_card_at(LIST_Y, IC_CONTACTS, C_BLUE, "No talk groups yet", "#: add one   0: name the list", 0); list_hint(hear ? "Hear only: On  (8: switch)" : "Hear only: Off  (8: switch)"); return; }
+		  list_draw(t, h); }
 		return;
 	case CV_ADDTO: list_draw("Add to which list", "OK: add it   Back: cancel"); return;
 	case CV_SET: list_draw(ct_setrow[ct_tab], "OK: change   Back: contacts"); return;
@@ -521,7 +522,7 @@ static void contacts_key(int k)
 		if (k == K_0) { ct_v = CV_LNAME; mt_tap = -1; contacts_draw(); return; }
 		if (k == K_8) {			// Hear only (default: a channel with this list plays only its groups) or only for cycling
 			int on = !radio_rxg_hear(ct_what); radio_rxg_set_hear(ct_what, on); settings_dirty(); radio_retune();
-			contacts_draw(); toast(on ? "Hear only: a channel plays\nonly this list's groups" : "Cycle only: a channel plays\nits own group, this list is\nfor Next / Previous contact"); return;
+			contacts_draw(); toast(on ? "Hear only: On\nthe channel plays this list" : "Hear only: Off\nthe channel plays its own TG"); return;
 		}
 		if (k == K_STAR && ct_rxn) {
 			if (!ct_del_twice("Press * again to take it out")) return;

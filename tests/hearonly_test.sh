@@ -13,4 +13,6 @@ check "8 in the list: cycle only" "$(run "$L 8 hear:1")" "0|"
 check "  the channel plays only its own group, not the list's" "$(run "$L 8 back back t:300 p25call:91 gate p25call:555 gate p25call:100 gate")" "0|0|1|"
 check "  8 again: Hear only again, the list plays" "$(run "$L 8 8 hear:1 back back t:300 p25call:91 gate")" "1|1|"
 check "  it is a list's own: list 2 stays Hear only" "$(run "$L 8 hear:2")" "1|"
+check "8 works in an empty list too (list 2 has no groups)" "$(run "open:203 p2 p2 p2 p2 p2 down ok 8 hear:2")" "0|"
+check "  and back" "$(run "open:203 p2 p2 p2 p2 p2 down ok 8 8 hear:2")" "1|"
 [ $fails = 0 ] && echo "hearonly: all passed" || { echo "hearonly: $fails failed"; exit 1; }
