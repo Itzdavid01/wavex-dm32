@@ -47,6 +47,8 @@ extern radio_view_t rv;
 void ui_init(void);
 int ui_seed_rtc_local(const uint8_t rtc[7]);
 void ui_key(int key);
+void ui_txlock_set(int on, int keep);	// the transmit lock now; keep: also the choice kept for the next start (Settings > Transmit lock, the key action)
+void ui_screen_report(uint8_t *o64);	// the PC link's screen report (port.c 'g')
 void ui_refresh(void);			// redraw the screen (a change made from the cable)		// a key press
 int ui_cat_mode(int v);			// CAT: the VFO's mode (0 FM, 9 SSB, 10 AM)
 void ui_knob(int dir);		// the channel knob: +1 one step clockwise, -1 back

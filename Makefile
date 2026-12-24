@@ -12,7 +12,31 @@ SIZE    = $(TC)size
 CFLAGS  = $(EXTRA) -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
           -ffreestanding -fno-builtin -std=gnu11
 LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=build/wavex-dm32.map -T src/link.ld
-SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/codec.c src/ambe.c src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/crypt.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mbe/mbe2400.c src/mbe/mbe2400_frame.c src/mbe/mbe2400_tab.c src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/golay.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/mcw.c src/callid.c
+SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/codec.c src/ambe.c src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/crypt.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mbe/mbe2400.c src/mbe/mbe2400_frame.c src/mbe/mbe2400_tab.c src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/golay.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/mcw.c src/callid_app.c $(CALLID_SRC) src/landmap_app.c $(LANDMAP_SRC)
+# the call sign ID's logic (callid.h): in Rust, or its twin in C with "make CALLID=c" (after a make clean)
+ifneq ($(findstring WAVEX_NO_CALLID,$(EXTRA)),)
+CALLID_SRC =
+else ifeq ($(CALLID),c)
+CALLID_SRC = src/callid.c
+else
+CALLID_SRC  = src/callid_voice.c
+CALLID_CSKY = build/rust/csky/callid.o
+CALLID_PC   = build/rust/pc/callid.o
+endif
+# the land map's logic (landmap.h): the same, "make LANDMAP=c"
+ifneq ($(findstring WAVEX_NO_MAP,$(EXTRA)),)
+LANDMAP_SRC =
+else ifeq ($(LANDMAP),c)
+LANDMAP_SRC = src/landmap.c
+else
+LANDMAP_CSKY = build/rust/csky/landmap.o
+LANDMAP_PC   = build/rust/pc/landmap.o
+endif
+# the restart over the cable (port.c 'j'): Rust only; "make RESTART=no" leaves it and its command out (after a make clean)
+ifneq ($(RESTART),no)
+RESTART_CSKY = build/rust/csky/restart.o
+override CFLAGS += -DWAVEX_RESTART
+endif
 IMBE    = $(wildcard src/imbe/*.c)
 # EA7JRS: the signal path built for speed (-O2) and the rest for size (-Os). The demodulators, the FEC and the
 # vocoders run all the time in the digital modes (Radio check's DSP %: half the CPU on P25), and the flash has room
@@ -28,6 +52,7 @@ FASTOBJ = $(patsubst src/%.c,build/fast/%.o,$(FAST))
 SRC    += src/dpmrfec.c src/dpmrtx.c
 
 all: build/wavex-dm32.bin build/wavex-dm32-baofeng.bin
+include src/rust/rust.mk
 
 # the IMBE vocoder (third-party, GPL-3.0): its own object, warnings off
 build/imbe.o: $(IMBE) src/imbe/*.h | build
@@ -39,8 +64,8 @@ build/fast/%.o: src/%.c src/*.h | build
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -O2 -fno-tree-loop-distribute-patterns -Wno-maybe-uninitialized -c -o $@ $<
 
-build/wavex-dm32.elf: $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o src/*.h src/*.inc | build
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o -lgcc
+build/wavex-dm32.elf: $(RESTART_CSKY:.o=.ok) $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o $(CALLID_CSKY) $(LANDMAP_CSKY) $(RESTART_CSKY) src/*.h src/*.inc | build
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o $(CALLID_CSKY) $(LANDMAP_CSKY) $(RESTART_CSKY) -lgcc
 	$(SIZE) $@
 
 build/wavex-dm32.bin: build/wavex-dm32.elf
@@ -51,8 +76,8 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
 
-sim: | build
-	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
+sim: $(CALLID_PC) $(LANDMAP_PC) | build
+	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid_app.c $(CALLID_SRC) src/landmap_app.c $(LANDMAP_SRC) $(CALLID_PC) $(LANDMAP_PC) src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -140,6 +165,10 @@ test: sim
 	sh tests/contactpos_test.sh
 	sh tests/hearonly_test.sh
 	python3 -I tests/contacts_hint_test.py
+	# the land map's logic: Rust and its C twin beside each other on the same maps
+	$(if $(findstring WAVEX_NO_MAP,$(EXTRA)),,sh tests/landmap_test.sh)
+	$(if $(findstring WAVEX_NO_MAP,$(EXTRA)),,python3 -I tests/map_test.py)
+	python3 -I tests/txlock_test.py
 	gcc -O1 -w -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/mcw.c -lm
 	./build/dmr_host
 	gcc -O1 -w -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c src/ambe.c src/mini.c
@@ -168,14 +197,21 @@ test: sim
 	# the call sign ID: its logic on the PC (with the sanitizers), then through the radio's keys and screens in the simulator
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -Isrc -o build/callid_test tests/callid_test.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c -lm
 	./build/callid_test
-	sh tests/callid_test.sh
+	$(if $(CALLID_PC),gcc -O2 -Wall -Wextra -Wno-unused-parameter -fsanitize=address$(comma)undefined -Isrc -o build/callid_test_rs tests/callid_test.c $(CALLID_SRC) $(CALLID_PC) src/c2/codec2_hifi_3200_dec.c src/c2/pack.c -lm)
+	$(if $(CALLID_PC),./build/callid_test_rs)
+	$(if $(CALLID_PC),sh tests/callid_rs_test.sh)
+	$(if $(findstring WAVEX_NO_CALLID,$(EXTRA)),,sh tests/callid_test.sh)
 	# the settings layout move: WaveX bytes outside saved_t, old records moved where they can be told apart; no row shares a byte
 	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxsettings_test tests/wxsettings_test.c src/settings.c
 	./build/wxsettings_test
 	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxkeys_test tests/wxkeys_test.c src/settings.c
 	./build/wxkeys_test
 	python3 -I tests/wxclash_test.py
-	sh tests/callid_out_test.sh
+	sh tests/port_link_test.sh
+	sh tests/restart_seq_test.sh
+	$(if $(findstring WAVEX_NO_,$(EXTRA)),@echo "callid_out_test skipped (it starts from a full build)",sh tests/callid_out_test.sh)
+	# a module that never lets the transmitter go: the firmware does
+	$(if $(findstring WAVEX_NO_,$(EXTRA)),@echo "modtx_test skipped (it starts from a full build)",sh tests/modtx_test.sh)
 	@# the web emulator (wasm/build.sh) compiles sim/sim_hw.c too: a sim-only symbol used there broke it once (f179bfe) and nothing here built it
 	@if command -v clang >/dev/null 2>&1 && command -v wasm-ld >/dev/null 2>&1; then sh wasm/build.sh && echo "ok   web emulator builds (wasm/build.sh)"; else echo "SKIP web emulator build: no clang with wasm-ld here"; fi
 	sh tests/scan_test.sh
@@ -198,7 +234,7 @@ test: sim
 	sh tests/homezone_test.sh
 	$(if $(findstring WAVEX_CLASSIC_HOME,$(EXTRA)),@echo "hkhome_test skipped (it checks the Tiles screen and this is a Classic build)",sh tests/hkhome_test.sh)
 	sh tests/keys_test.sh
-	sh tests/leftout_test.sh
+	$(if $(findstring WAVEX_NO_,$(EXTRA)),@echo "leftout_test skipped (it starts from a full build)",sh tests/leftout_test.sh)
 	sh tests/p25trunk_test.sh
 	sh tests/dstar_refl_test.sh
 	sh tests/sat_test.sh
@@ -223,6 +259,7 @@ demo: wasm
 	@echo "Local demo: http://127.0.0.1:$(DEMO_PORT)/local-demo/"
 	python3 -u -m http.server $(DEMO_PORT) --bind 127.0.0.1
 
+comma := ,
 build:
 	mkdir -p build
 

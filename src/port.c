@@ -24,6 +24,7 @@
 #include "sats.h"
 #include "pcread.h"
 #include "contacts.h"
+#include "cal.h"
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
@@ -162,6 +163,9 @@ static void reply(uint8_t cmd, const uint8_t *p, int n)
 	port_write(o, n + 6);
 	drop_echo();
 }
+#ifdef PORT_HOST_TEST
+extern void host_reboot_done(void);
+#endif
 static void reboot(void)
 {
 	settings_flush();
@@ -171,9 +175,33 @@ static void reboot(void)
 	REG(WDT + 0x0C) = 0x03F80000u;
 	REG(WDT + 0x14) = 0x55AADD22u;
 	REG(WDT + 0x10) = 1;
+	// the longer load straight after, WITHOUT a feed (RadioFoundry's hrc_restart, measured on an HR_C7000 radio: a watchdog reset keeps the
+	// loads and EN; with the 1 ms load alone the chip resets every ~23 ms inside the boot ROM until a power cycle; with this load the reset
+	// comes ~23 ms later and the next count is 32 s, so the boot ROM's serial window (greeting 0.6-2.7 s after the reset) and then the
+	// firmware, which turns the watchdog off in board_init, get their time). Untried on this radio
+	REG(WDT + 0x04) = (uint32_t)((((1ull << 35) - 24000ull * 32000u)) >> 32) & 7u;
+	REG(WDT + 0x08) = (uint32_t)((1ull << 35) - 24000ull * 32000u);
 	REG(WDT + 0x00) = 0;
+#ifdef PORT_HOST_TEST
+	host_reboot_done(); return;
+#endif
 	for (;;) {}
 }
+#ifdef WAVEX_RESTART
+// 'j': the chip restarted as the PC's installer does it, by a routine in RAM (rust/restart.rs). Not while the
+// radio transmits; asked again when the time comes, a key may have been pressed in between
+extern void restart_chip(void) __attribute__((noreturn));
+static uint8_t restart_ram;
+static int on_air(void) { return rv.tx || rf_transmitting() || dmr_transmitting(); }
+static void restart(void)
+{
+	restart_ram = 0; reboot_ms = -1;
+	if (on_air()) return;
+	track_flush(); settings_flush();	// (both wait until the data flash is done)
+	(void)irq_off();
+	restart_chip();
+}
+#endif
 static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 {
 	uint8_t a[64];
@@ -354,7 +382,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		uint32_t ids = iddb_count(); int rp = radio_repeaters_web();
 		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
-		o[13] = 31;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints)
+		o[13] = 127 | 128;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints); bit 5 'a' (factory calibration, read only), bit 6 'x' (WaveX's extra settings, read only); bit 7: the transmit lock (Settings > Transmit lock, key action 27; S byte 60 reads it)
 		reply(cmd, o, 16);
 		return;
 	}
@@ -406,6 +434,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		s[43] = gps.fix; s[44] = gps.used; memcpy(s + 45, &gps.lat_e5, 4); memcpy(s + 49, &gps.lon_e5, 4);
 		s[53] = rv.sq; s[54] = rv.wide; memcpy(s + 55, &rv.tx_hz, 4);
 		s[59] = (uint8_t)(wxt.seq + dmr_msg_seq);	// a new text came: the page asks for them ('G')
+		s[60] = (uint8_t)rf_tx_locked();	// 1: the transmit lock is on ('l'); older firmware leaves this 0
 		reply(cmd, s, 64);
 		return;
 	}
@@ -433,8 +462,26 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		reply(cmd, o, 72);
 		return;
 	}
+	case 'l': if (n) ui_txlock_set(p[0] != 0, 0); a[0] = (uint8_t)rf_tx_locked(); reply(cmd, a, 1); return;	// transmit lock (1 on, 0 off, empty: just asks); the answer is the lock as it is now
+	case 'g': { static uint8_t o[64]; ui_screen_report(o); reply(cmd, o, 64); return; }	// what the screen shows, as text state (ui.c ui_screen_report)
 	case 'M': if (n && p[0] < PORT_N) port_set_mode(p[0]); a[0] = (uint8_t)port_mode(); reply(cmd, a, 1); return;
+	case 'x': reply(cmd, wxs, WX_N); return;	// WaveX's own settings bytes (wxs: Call sign ID, Morse pitch, Hear only, keys...), kept outside saved_t so 'R' never returns them; read only
+	case 'a': {					// the factory calibration page, READ ONLY (flash_read only; nothing here can write it)
+		// no payload: page address (u32, 0 = none found), radio ID (u32, CRC-32 of the working image), working image size (u32), 0 (u32)
+		// offset (u16), length (u16 <= 512): that part of the 4 KB page (offset + length <= 0x1000)
+		uint32_t pg = cal_page();
+		if (n == 0) { uint32_t v[4] = { pg, cal_radio_id(), 0x16D, 0 }; memcpy(a, v, 16); reply(cmd, a, 16); return; }
+		if (n != 4 || !pg) break;
+		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(p[2] | p[3] << 8);
+		if (!len || len > 512 || off + len > 0x1000) break;
+		if (!flash_read(pg + off, sect, len)) break;
+		reply(cmd, sect, (int)len);
+		return;
+	}
 	case 'X': a[0] = 1; reply(cmd, a, 1); reboot_ms = 100; return;
+#ifdef WAVEX_RESTART
+	case 'j': a[0] = (uint8_t)!on_air(); reply(cmd, a, 1); if (a[0]) { restart_ram = 1; reboot_ms = 100; } return;	// 1: it restarts, 0: not now, it transmits
+#endif
 	}
 	a[0] = 0; reply(cmd, a, 1);			// refused
 }
@@ -458,7 +505,17 @@ void port_poll(void)
 	static uint32_t last;
 	rx_watch();				// on every pass, in every cable mode: the PTT gate reads it too
 	uint32_t now = board_ticks();
-	if (reboot_ms >= 0) { uint32_t d = (now - last) / TICK_MS; if (d) { last = now; reboot_ms -= (int)d; if (reboot_ms <= 0) reboot(); } return; }
+	if (reboot_ms >= 0) {
+		uint32_t d = (now - last) / TICK_MS;
+		if (d) { last = now; reboot_ms -= (int)d; }
+		if (d && reboot_ms <= 0) {
+#ifdef WAVEX_RESTART
+			if (restart_ram) { restart(); return; }
+#endif
+			reboot();
+		}
+		return;
+	}
 	last = now;
 	int m = port_mode();
 	if (m == PORT_HOTSPOT) { hotspot_poll(); return; }

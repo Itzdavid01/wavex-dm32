@@ -56,9 +56,8 @@ static void key_action(int a)
 	case 16: quick_open(); return;	// (PR #153)
 	case 18: case 19: cy_step(a == 18 ? 1 : -1); return;	// Next / Previous contact (cycle.inc)
 	case 20: cy_pick_open(); return;
-#ifndef WAVEX_NO_CALLID
-	case 26: callid_live(); return;	// Call sign ID (callid.inc; 26: appended after the Pick screens, so saved choices keep their meaning)
-#endif	// (left out with WAVEX_NO_CALLID: a key set to 26 then does nothing)
+	case 27: ui_txlock_set(!rf_tx_locked(), 1); toast(rf_tx_locked() ? "Transmit lock ON\nnothing transmits" : "Transmit lock OFF\nthe radio can transmit"); if (screen == S_HOME) home_pills(); return;	// Transmit lock (27: appended after Call sign ID, so saved choices keep their meaning)
+	default: mods_action(a); return;	// a module's (mod.inc; not in this build: nothing)
 	}
 }
 static int pend_key, pend_fired, k11_bypass;

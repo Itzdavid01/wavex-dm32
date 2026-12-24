@@ -18,7 +18,7 @@ build() {
 }
 build $less GAMES
 ALL=$(run $sim apps)
-check "every app in a full build" "$ALL" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEATERS FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB IMAGES MESSAGES CALL ID |"
+check "every app in a full build" "$ALL" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEATERS FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB IMAGES MESSAGES CALL ID MAP |"
 NOG=$(echo "$ALL" | sed 's/GAMES //')
 check "without the games: gone, the others in their order" "$(run $less apps)" "$NOG"
 check "  the apps after it open from their new place (page 2, 9: TOOLS)" "$(run $less "ok 0 9 app")" "$(run $sim "open:18 app")"
@@ -27,7 +27,7 @@ check "  in a full build they open" "$(run $sim "open:17 app")" "22|"
 T=$((1 << 18))			# bit 18: TOOLS
 hide $sim build/sim_h $T; check "hide mask, full build: TOOLS" "$(run build/sim_h apps)" "$(echo "$ALL" | sed 's/TOOLS //')"
 hide $less build/sim_h $T; check "  without the games: the same bit" "$(run build/sim_h apps)" "$(echo "$NOG" | sed 's/TOOLS //')"
-hide $less build/sim_h 16777215; check "  every app hidden: all are shown, not the games" "$(run build/sim_h apps)" "$NOG"
+hide $less build/sim_h 33554431; check "  every app hidden: all are shown, not the games" "$(run build/sim_h apps)" "$NOG"
 
 same() { check "$1" "$(run $less "$3")" "$(run $sim "$2")"; }	# the full build does with $2 what this one does with $3
 D8="down down down down down down down down"
@@ -61,10 +61,19 @@ E="open:205 # down down down"
 check "  the channel editor: left alone it stays M17" "$(run $less "$CH $E back msg mode")" "Saved|7/7|"
 check "  and a D-STAR channel steps back to YSF" "$(run $less "modech:Dee,146520000,8 $E p1 back msg t:500 mode" | sed 's|[0-9]*/|/|')" "Saved|/6|"
 
+build $less MAP
+check "without the map: MAP gone" "$(run $less apps)" "$(echo "$ALL" | sed 's/MAP //')"
+check "  opened some other way: the message" "$(run $less "open:256 msg app")" "Not in this firmware|home|"
+same "  the APRS app is there, its list and its own map of distances too" "open:207 0 app 0 back app" "open:207 0 app 0 back app"
+check "  nothing of it is left in the program" "$(nm $less | grep -cE ' (lm_|landmap|map_area_pr)')" "0"
+
 build $less GAMES VOR M17 SAT SSTV
 check "without all five" "$(run $less apps)" "$(echo "$ALL" | sed 's/GAMES //; s/SAT //; s/IMAGES //')"
 same "  the dock's TEXT opened by its number, then Back and P2 twice: as in a full build" "open:24 back app p2 p2 ok app" "open:24 back app p2 p2 ok app"
 check "  M17 refused too" "$(run $less "$CH PTT msg txst")" "M17 is not in this firmware|0|"
 check "  and FM transmits" "$(run $less "modech:Eff,146520000,0 PTT txst PTTUP")" "1|"
+build $less GAMES VOR M17 SAT SSTV CALLID MAP
+check "without all seven" "$(run $less apps)" "$(echo "$ALL" | sed 's/GAMES //; s/SAT //; s/IMAGES //; s/CALL ID //; s/MAP //')"
+check "  FM transmits" "$(run $less "modech:Eff,146520000,0 PTT txst PTTUP")" "1|"
 rm -f build/sim_h
 [ $fails = 0 ] && echo "features left out: all passed" || { echo "features left out: $fails failed"; exit 1; }

@@ -71,6 +71,7 @@ int main(int argc, char **argv)
 	disp_init();
 	settings_load();
 #ifndef WASM
+	if (getenv("SIM_SETLOAD")) { FILE *sf = fopen(getenv("SIM_SETLOAD"), "rb"); if (sf) { if (fread(&saved, sizeof saved, 1, sf) != 1 || fread(wxs, 1, WX_N, sf) != WX_N) fprintf(stderr, "SIM_SETLOAD: short file\n"); fclose(sf); } }	// tests: the settings of the run before (the driver's restart)
 	fl_on = getenv("SIM_FLICKER") ? atoi(getenv("SIM_FLICKER")) : 0;
 	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
 		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
@@ -136,7 +137,11 @@ int main(int argc, char **argv)
 	  } }
 #endif
 	if (argc > 1) {
-		char *buf = strdup(argv[1]);	// (a script of any length: 1023 characters were all that ran before)
+	int repl = !strcmp(argv[1], "--repl");	// for a test program: script lines on stdin, each answered by what it printed and a line "\x04"
+	for (;;) {
+		char *buf, line[8192];
+		if (repl) { if (!fgets(line, sizeof line, stdin)) break; line[strcspn(line, "\r\n")] = 0; buf = strdup(line); }
+		else buf = strdup(argv[1]);	// (a script of any length: 1023 characters were all that ran before)
 		for (char *t = strtok(buf, " "); t; t = strtok(0, " ")) {
 			if (!strcmp(t, "gps") || !strcmp(t, "gps2d")) {	// a fix in New York, ten satellites
 				// APRS+: four constellations, GSA with the satellites of the fix (gps2d: a poor 2D fix)
@@ -283,6 +288,10 @@ int main(int argc, char **argv)
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
+			if (!strncmp(t, "saveset:", 8)) { FILE *sf = fopen(t + 8, "wb"); if (sf) { fwrite(&saved, sizeof saved, 1, sf); fwrite(wxs, 1, WX_N, sf); fclose(sf); } continue; }	// the driver's restart: the settings kept in a file (loaded again by SIM_SETLOAD)
+			if (!strncmp(t, "txlock:", 7)) { int rf_tx_locked(void); void ui_txlock_set(int, int); if (t[7] != '?') ui_txlock_set(atoi(t + 7) != 0, 0); printf("%d|", rf_tx_locked()); continue; }	// the PC link's transmit lock
+			if (!strcmp(t, "scrhex")) { void ui_screen_report(uint8_t *); uint8_t o[64]; ui_screen_report(o); for (int i = 0; i < 64; i++) printf("%02x", o[i]); printf("|"); continue; }	// the 64 bytes of the PC link's 'g' answer, in hex
+			if (!strcmp(t, "scr")) { void ui_screen_report(uint8_t *); uint8_t o[64]; ui_screen_report(o); printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d|%.31s|%.15s|", o[1], o[2] == 255 ? -1 : o[2], o[3] == 255 ? -1 : o[3], o[4], o[5], o[6], o[7], o[8] | o[9] << 8, o[10], o[11], o[12], o[13], (char *)o + 16, (char *)o + 48); continue; }	// the PC link's screen report: screen,app,group,row,top,rows,flags,setting,value,values,app_i,mode|title|name
 			if (!strncmp(t, "wxs:", 4)) { int i = 0, v = 0; sscanf(t + 4, "%d,%d", &i, &v); if (i >= 0 && i < WX_N) wxs[i] = (uint8_t)v; continue; }	// tests: a byte of the extras block (settings.h)
 			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// tests: a byte of saved.x
 			if (!strncmp(t, "dgtype:", 7)) { radio_dgid_typed(atoi(t + 7)); continue; }	// tests: a DG-ID typed in Reflectors
@@ -548,6 +557,10 @@ int main(int argc, char **argv)
 			// with no key down, so that "sk1 sk1 sk1" is three presses as on the radio and not one held key
 			if (k == K_SK1 || k == K_SK2 || k == K_P1 || k == K_P2) { radio_tick(10); ui_tick(10); }
 		}
+		free(buf);
+		if (!repl) break;
+		printf("\n\x04\n"); fflush(stdout);
+	}
 	}
 	FILE *f = fopen(argc > 2 ? argv[2] : "out.rgb565", "wb");
 	fwrite(fb, sizeof fb, 1, f);

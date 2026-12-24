@@ -46,7 +46,8 @@ enum {
 	WXS_HEAR = 10,		// [10..11] Hear only, a bit a receive list (set = off)
 	WXS_KEYS = 12,		// [12..23] the knob, P1, P2 and the quick menu's nine slots (Settings rows SET_KNOB..SET_QM9); 0xFF: never set
 	WXS_MIG = 24,		// 1: the 1.7 move (migrate17.inc) is done
-	WXS_LAY = 25		// 1: this block has been through the layout move
+	WXS_LAY = 25,		// 1: this block has been through the layout move
+	WXS_TXLOCK = 26		// 1: the transmit lock is on (Settings > Transmit lock, the key action); 0 or anything else: off
 };
 void settings_load(void);		// from flash, or the defaults
 void settings_dirty(void);		// something changed: saved a few seconds later

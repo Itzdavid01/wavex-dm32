@@ -14,6 +14,7 @@ static uint32_t tap_ms;
 enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT, AV_SYM, AV_GROUP, AV_BEACON };	// AV_BEACON (1.5): My beacon
 static int aprs_v, aprs_back = AV_LIST;	// the view; where AV_EDIT goes back to
 static int aprs_map_team;		// the map with only the group's stations: the GM radar
+static uint8_t aprs_map_ret, aprs_map_tile;	// the land map: 1 a station card came from it (Back returns to it); 1 it was opened by the MAP tile (Back leaves the app)
 static int aprs_map, aprs_range;	// 1.1.3: the map (0); aprs_range: index into map_km (0: automatic)
 static int aprs_info_i;			// the station on the card
 static char aprs_to[10], aprs_comp[68];
@@ -158,6 +159,30 @@ static void aprs_map_draw(void)
 	} else if (!shown) gfx_text_c(&f_small, SAFE_W / 2, 270, "No positions heard yet", C_DIM, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 292, aprs_range ? "P1 P2: station  Up Dn: range  0: list" : "P1 P2: station  Up Dn: range (auto)", C_DIM, C_BG);
 }
+
+// ---- the land map (the MAP tile; the APRS app opened on it) is a module: landmap_app.c. Here: what it asks of this app ----
+static void aprs_draw(void); static void aprs_list_set(void);
+#ifdef WAVEX_NO_MAP
+static void aprs_open_map(void) {}	// (left out of this build: open_app says so)
+#define MAP_ON 0
+#else
+#define MAP_ON (aprs_map == 2)
+static void aprs_open_map(void)
+{
+	aprs_map = 2; aprs_map_tile = 1; aprs_map_ret = 0;
+	if (nstations && lst_i >= nstations) lst_i = 0;
+	landmap_module.open();
+}
+int mod_station(void) { return lst_i; }
+void mod_station_choose(int i) { lst_i = i; }
+void mod_station_card(void) { aprs_info_i = lst_i; aprs_map = 0; aprs_map_ret = 1; aprs_v = AV_INFO; aprs_draw(); }
+void mod_station_list(void) { aprs_map = 0; aprs_map_tile = 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
+void mod_circle(int x, int y, int d, color_t c) { circle(x, y, d, c, C_BG); }
+void mod_line(int x0, int y0, int x1, int y1, int w, color_t c) { line(x0, y0, x1, y1, w, c); }
+int mod_units(void) { return ui_units(); }
+const char *mod_unit(int u) { return unit_dist[u]; }
+char *mod_put_dist(char *p, int32_t lat, int32_t lon) { return put_dist10(p, miles10(lat, lon) * 1609 / 1000); }
+#endif
 
 // ---- a station's card ----
 static void aprs_info_line(int *y, const char *a, const char *b)
@@ -669,6 +694,7 @@ static void aprs_draw(void)
 		gfx_text_c(&f_small, SAFE_W / 2, 226, "OK: done", C_DIM, C_BG);
 		return;
 	}
+	if (MAP_ON) { landmap_module.draw(1); return; }	// the land map (landmap_app.c)
 	if (aprs_map) { aprs_map_draw(); return; }	// 1.1.3
 	if (aprs_v == AV_INFO) { aprs_info_draw(); return; }
 	if (aprs_v == AV_MSGS) { aprs_msgs_draw(1); return; }
@@ -720,6 +746,8 @@ static void aprs_show_card(int i)	// a station's card, from elsewhere (the Weath
 static void aprs_open(void)
 {
 	call_edit = 0; aprs_v = AV_LIST;
+	if (aprs_map == 2) aprs_map = 0;
+	aprs_map_tile = aprs_map_ret = 0;
 	if (rf.hz != radio_aprs_hz()) {			// the APRS frequency (Settings > APRS frequency)
 		if (!aprs_moved) { aprs_moved = 1; aprs_pv = radio_is_vfo(); aprs_pz = radio_zone(); aprs_pi = radio_index(); aprs_ph = rv.hz; }
 		radio_vfo(radio_aprs_hz());
@@ -752,6 +780,8 @@ static int aprs_back_key(void)		// Back inside the app: 1 if it stayed in the ap
 	}
 	if (aprs_v == AV_SYM) { aprs_v = AV_SETUP; list_set(N_ASU, ASU_SYM, asu_row); lst_small = 1; aprs_draw(); return 1; }
 	if (aprs_v == AV_SETUP) { aprs_cfg_dirty(); aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); return 1; }
+	if (aprs_map == 2) { aprs_map = 0; if (aprs_map_tile) return 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); return 1; }	// the land map: Back leaves it (the MAP tile: the app)
+	if (aprs_v == AV_INFO && aprs_map_ret) { aprs_map_ret = 0; aprs_map = 2; aprs_v = AV_LIST; aprs_draw(); return 1; }	// a station's card opened from the land map: back to it
 	if (aprs_map && aprs_map_team) { aprs_map = 0; aprs_map_team = 0; aprs_v = AV_GROUP; aprs_draw(); return 1; }
 	if (aprs_v != AV_LIST || aprs_map) { aprs_v = AV_LIST; aprs_map = 0; aprs_list_set(); aprs_draw(); return 1; }
 	return 0;
@@ -777,6 +807,7 @@ static void aprs_key(int k)
 		}
 		return;
 	}
+	if (MAP_ON) { landmap_module.key(k); return; }
 	if (aprs_map) {
 		if (k == K_0 || k == K_BACK) { aprs_map = 0; if (aprs_map_team) { aprs_map_team = 0; aprs_v = AV_GROUP; } else aprs_list_set(); aprs_draw(); return; }
 		if (k == K_UP || k == K_DOWN) { int n = (int)(sizeof map_km / sizeof map_km[0]); aprs_range = (aprs_range + (k == K_UP ? 1 : n - 1)) % n; aprs_draw(); return; }

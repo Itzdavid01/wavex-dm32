@@ -1,0 +1,16 @@
+{
+  "llvm-target": "csky-unknown-none-elfv2",
+  "arch": "csky",
+  "cpu": "ck803s",
+  "abi": "abiv2",
+  "data-layout": "e-m:e-S32-p:32:32-i32:32:32-i64:32:32-f32:32:32-f64:32:32-v64:32:32-v128:32:32-a:0:32-Fi32-n32",
+  "target-endian": "little",
+  "target-pointer-width": "32",
+  "target-c-int-width": 32,
+  "os": "none",
+  "max-atomic-width": 32,
+  "panic-strategy": "abort",
+  "relocation-model": "static",
+  "linker-flavor": "gnu-cc",
+  "executables": true
+}

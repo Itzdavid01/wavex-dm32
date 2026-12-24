@@ -603,8 +603,22 @@ int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unk
 // a -DWAVEX_TX220 build, as before.) And never in 406.0-406.1 MHz, the Cospas-Sarsat distress beacons' band (ITU RR
 // 5.266 / 5.267; the FCC grant lists 400-406 and 406.1-470 MHz)
 int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u && !(hz >= 406000000u && hz <= 406100000u)) || IN_220(hz); }
+// The transmit lock (Settings > Transmit lock, the key action "Transmit lock", the PC link's 'l'): while it is on nothing transmits,
+// whatever key, app or command asked. Every transmission passes tx_policy_ok (rf_tx_on for FM, phy_tx_begin for the digital modes
+// and texts). The setting is kept (ui.c, wxs[WXS_TXLOCK]) and comes back at the next start; the PC link's 'l' is not kept.
+// A test build (-DWAVEX_TX_LOCK_AT_START) is locked from the first instruction of every start, whatever was saved: a
+// restart (power-on, watchdog, the PC link's 'X', a freeze) cannot leave it open, and an APRS beacon or a timer cannot key the
+// transmitter before anyone has looked. Other builds start as the setting says (off on a new radio)
+#ifdef WAVEX_TX_LOCK_AT_START
+static uint8_t tx_lock = 1;
+#else
+static uint8_t tx_lock;
+#endif
+void rf_tx_lock(int on) { tx_lock = on != 0; }
+int rf_tx_locked(void) { return tx_lock; }
 int tx_policy_ok(uint32_t hz, int digital)
 {
+	if (tx_lock) return 0;		// the PC link says: no transmitting
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
 	int m = tx_policy();
 	if (m == 2) return 1;
@@ -621,6 +635,7 @@ int tx_policy_ok(uint32_t hz, int digital)
 const char *rf_tx_why(uint32_t hz, int digital)
 {
 	if (section == '-') return "Radio chip not locked";
+	if (tx_lock) return "Transmit lock is on\nSettings or its key: off";
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
 	if (!tx_hw_ok(hz)) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
 	int m = tx_policy();

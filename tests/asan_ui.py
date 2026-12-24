@@ -14,7 +14,7 @@ WORK = tempfile.mkdtemp(prefix='wx-asan-')
 SIM = os.path.join(WORK, 'sim_asan')
 
 def build():
-    mk = open(os.path.join(TOP, 'Makefile')).read()
+    mk = subprocess.run(['make', '-n', '--no-print-directory', 'sim'], cwd=TOP, check=True, capture_output=True, text=True).stdout
     m = re.search(r'-o build/sim (.*)', mk)
     srcs = m.group(1).split()
     cmd = ['gcc'] + EXTRA + ['-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer', '-w', '-o', SIM] + srcs

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// ---- The modules (mod.h): the list, the firmware's calls to them, and the services they use. Included by ui.c.
+static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// its app, its key action (0 none), the module
+#ifndef WAVEX_NO_CALLID
+	{ A_CALLID, 26, &callid_module },	// (action 26 is after the Pick screens, so saved choices keep their meaning)
+#endif
+	{ A_NONE, 0, 0 } };
+#define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
+
+// ---- the firmware's side ----
+static const module_t *mod_of(int app) { for (int i = 0; mods[i].m; i++) if (mods[i].app == app) return mods[i].m; return 0; }
+static void mods_action(int a) { EACH_MOD(i, action) if (mods[i].action == a) mods[i].m->action(); }
+static void mods_key_raw(int k) { EACH_MOD(i, key_raw) mods[i].m->key_raw(k); }
+static int mods_key_first(void) { EACH_MOD(i, key_first) if (mods[i].m->key_first()) return 1; return 0; }
+static int mods_ptt(int down) { int took = 0; EACH_MOD(i, ptt) took |= mods[i].m->ptt(down); return took; }	// (all of them hear it)
+static void mods_tx_begin(void) { EACH_MOD(i, tx_begin) mods[i].m->tx_begin(); }
+static uint32_t mod_tx_ms; static uint8_t mod_tx;	// a module holds the transmitter, and for how long
+static int mods_tx_end(void) { EACH_MOD(i, tx_end) if (mods[i].m->tx_end()) { mod_tx = 1; mod_tx_ms = 0; return 1; } return 0; }
+static void mods_tick(uint32_t ms)
+{
+	if (mod_tx && !rv.tx) mod_tx = 0;
+	if (mod_tx && (mod_tx_ms += ms) >= MOD_TX_MAX_MS) { mod_tx_ms -= 500; radio_ptt(0); }	// too long: keyed down here, asked again until the over is out
+	EACH_MOD(i, tick) mods[i].m->tick(ms);
+}
+
+// ---- the modules' side ----
+static void fm_toggle(void);
+static void scope_off_for_tx(void);
+static void home_live(void);
+static void app_title(const char *t);
+const char *mod_tx_start(void)
+{
+	if (fm_on) fm_toggle();
+	scope_off_for_tx();
+	if (!radio_ptt(1)) return radio_tx_why();
+	mod_tx = 1; mod_tx_ms = 0;
+	return 0;
+}
+void mod_tx_stop(void) { radio_ptt(0); }
+const font_t *const mod_tiny = &f_tiny, *const mod_small = &f_small, *const mod_med = &f_med;
+void mod_title(const char *s) { app_title(s); }
+int mod_app_open(const module_t *m) { return screen == S_APP && mod_of(app_id) == m; }
+void mod_home_refresh(void) { if (screen == S_HOME) home_live(); }
+char *mod_put_s(char *p, const char *s) { return put_s(p, s); }
+char *mod_put_u(char *p, uint32_t v, int digits, char pad) { return put_u(p, v, digits, pad); }
+int mod_key_down(void) { return raw_key; }

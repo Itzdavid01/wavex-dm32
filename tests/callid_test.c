@@ -62,6 +62,7 @@ static void t_pack(void)
 static void t_speak(void)
 {
 	uint8_t k[8];
+#ifndef IMAGE_TEST	// (inlined in the radio image: cid_voice_ms and cid_start go through it there)
 	CHECK(cid_speak("WRAB123", k, 8) == 7 && k[0] == 22 && k[1] == 17 && k[2] == 0 && k[3] == 1 && k[4] == 27 && k[5] == 28 && k[6] == 29, "WRAB123 -> Whiskey Romeo Alpha Bravo One Two Three");
 	CHECK(cid_speak("w1abc", k, 8) == 5 && k[0] == 22 && k[1] == 27, "lower case");
 	CHECK(cid_speak("W0Z9", k, 8) == 4 && k[1] == 26 && k[3] == 35, "zero and nine");
@@ -69,6 +70,7 @@ static void t_speak(void)
 	CHECK(cid_speak("W1ABC-9", k, 8) == -1, "an SSID can't be said");
 	CHECK(cid_speak("ABCDEFGHI", k, 8) == -1, "too long");
 	CHECK(cid_speak("", k, 8) == 0, "empty");
+#endif
 	static const char *const w[] = { "Whiskey", "Romeo" };
 	CHECK(!strcmp(callid_word[22], w[0]) && !strcmp(callid_word[17], w[1]) && !strcmp(callid_word[26], "Zero") && !strcmp(callid_word[35], "Niner"), "word table order");
 }
@@ -233,13 +235,16 @@ static void t_cap(void)
 	// the cap is the cap of the player, no matter how it was planned
 	CHECK(CID_CAP_MS <= 8000, "cap");
 }
+#ifndef STRESS
+#define STRESS 20000	// (fewer where it runs on translated machine code: tests/image)
+#endif
 static void t_stress(void)
 {
-	// random call signs, methods and interference, 20000 runs: the invariants of the one promise
+	// random call signs, methods and interference, STRESS runs: the invariants of the one promise
 	srand(7);
 	static const char al[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 	int started = 0, kept_too_long = 0, kept_after_unkey = 0, kept_with_cause = 0;
-	for (int it = 0; it < 20000; it++) {
+	for (int it = 0; it < STRESS; it++) {
 		char call[9]; int len = 1 + rand() % 8; for (int i = 0; i < len; i++) call[i] = al[rand() % 36]; call[len] = 0;
 		int method = rand() % 2 ? CID_VOICE : CID_CW; uint32_t hz = rand() % 2 ? 467700000u : 146520000u, t0 = (uint32_t)rand() * 7919u + (uint32_t)rand();
 		if (!cid_start(t0, call, method, hz, 3, 20 + rand() % 80, dec, 10000, CID_LEAD_MS)) continue;
@@ -261,9 +266,9 @@ static void t_stress(void)
 		if (!unkeyed) { kept_too_long++; cid_abort("test"); }
 		CHECK(!cid_active(), "not active after UNKEY");
 	}
-	CHECK(started > 5000, "stress started %d", started);
+	CHECK(started > STRESS / 4, "stress started %d", started);
 	CHECK(!kept_too_long && !kept_after_unkey && !kept_with_cause, "stress: kept past the cap %d, kept after UNKEY %d, kept with a cause present %d", kept_too_long, kept_after_unkey, kept_with_cause);
-	printf("     stress: %d IDs started of 20000 tries, all unkeyed inside the cap\n", started);
+	printf("     stress: %d IDs started of %d tries, all unkeyed inside the cap\n", started, STRESS);
 }
 static void t_tone(void)
 {

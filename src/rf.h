@@ -40,6 +40,8 @@ void rf_sub_peek(void);			// 1.2.1: a look at the tone / code flags between rf_p
 // full factory range. Digital modes are ham-only in mode 0 (they aren't allowed on GMRS).
 int tx_policy(void);
 int tx_policy_ok(uint32_t hz, int digital);
+void rf_tx_lock(int on);		// the PC link: no transmitting at all while on (not saved)
+int rf_tx_locked(void);
 void rf_tx_off(void);
 const char *rf_tx_why(uint32_t hz, int digital);	// why a transmission there is refused, in words (two lines)
 int rf_transmitting(void);

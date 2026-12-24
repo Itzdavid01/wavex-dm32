@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Settings bytes that two things used to share (found on Test 940c539). Every Settings row is changed in turn and the saved
 # bytes compared: a row writes only its own byte of saved.x (never the P25 systems x[4..19], the typed talk group x[130..133]);
-# the knob / P1 / P2 / quick menu rows write only the extras block (settings.h wxs); the Call sign ID writes only wxs and not
+# the knob / P1 / P2 / quick menu rows write only the extras block (settings.h wxs); the Call sign ID and the Transmit lock write only wxs and not
 # a byte of saved.x. Needs build/sim.   python3 -I tests/wxclash_test.py
 import subprocess, sys, os
 sim = os.environ.get("SIM", "build/sim")
@@ -27,8 +27,10 @@ for i in range(101):
         check(not [k for k in xs if 4 <= k <= 19 or 130 <= k <= 133], "row %d writes a P25 system or the typed talk group: %s" % (i, xs))
         if 19 <= i <= 27: check(set(xs) <= {51 + i - 19, 113}, "row %d: only its own byte x[%d]: %s" % (i, 51 + i - 19, xs))
         if i == 28: check(xs in ([188], []), "the Theme row owns x[188]: %s" % xs)
+d = changed(base, run("set:101,1"))
+check([k for k in d if k < 255] == [] and [k - 255 for k in d if k >= 255] == [26], "Transmit lock (row 101): writes only wxs[26], never saved.x (so not the CPS's and no clash): %s" % d)
 d = changed(base, run("open:255 cidcfg:2,KB1ABC,N0CALL,-"))
-check([k for k in d if k < 255] == [] and [k - 255 for k in d if k >= 255], "Call sign ID: only wxs changes, never saved.x: %s" % d)
+if "WAVEX_NO_CALLID" not in os.environ.get("EXTRA", ""): check([k for k in d if k < 255] == [] and [k - 255 for k in d if k >= 255], "Call sign ID: only wxs changes, never saved.x: %s" % d)
 d = changed(base, run("open:255 p1 p1"))
 check([k for k in d if k < 255] == [], "the Morse pitch keys don't write saved.x: %s" % d)
 print("wxclash_test: %d checks, %d failed" % (checks, fails)); sys.exit(1 if fails else 0)

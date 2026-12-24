@@ -64,7 +64,8 @@ check "PTT latch: the press that ends the over doesn't stop its ID; the next pre
 
 # ---- by a key (live): a transmission of its own
 APP="open:255"	# 200 + A_CALLID (Test: after Pick screens and the quick menu)
-check "the app is on the apps screen, last (the website's hide mask keeps its bits)" "$(run "apps")" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEATERS FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB IMAGES MESSAGES CALL ID |"
+case "$EXTRA" in *WAVEX_NO_MAP*) M= ;; *) M="MAP " ;; esac
+check "the app is on the apps screen, last (the website's hide mask keeps its bits; MAP, the APRS map, after CALL ID)" "$(run "apps")" "DIGITAL SCOPE SCAN CONTACTS ZONES CHANNELS RECENT APRS SAT WEATHER REPEATERS FM PAGER DUAL CLOCK SIGNALS HUNT GAMES TOOLS GPS CB IMAGES MESSAGES CALL ID $M|"
 check "live (the app's #), P25: sends the call sign and lets go" "$(run "$P25 cidcfg:0,-,-,- $APP # t:200 cid txst t:7000 cid txst cidok")" "1 1 0|1|0 1 0|0|1|"
 check "live, FM ham band: Morse" "$(run "$FM cidcfg:0,-,-,- $APP # t:2000 cid t:5000 txst cidok")" "1 2 700|0|1|"
 check "live: PTT stops it" "$(run "$P25 cidcfg:0,-,-,- $APP # t:300 PTT t:100 PTTUP t:800 cid txst")" "0 1 0|0|"
