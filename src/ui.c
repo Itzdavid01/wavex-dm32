@@ -190,13 +190,13 @@ static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before"
 #endif
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
-#define KEYACT_N 28
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+#define KEYACT_N 29
 #define KEYACT_QMENU 21
 #define QMSLOT_N 24	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25)
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
 static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",

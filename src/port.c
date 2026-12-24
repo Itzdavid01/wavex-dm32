@@ -383,6 +383,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
 		o[13] = 127 | 128;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints); bit 5 'a' (factory calibration, read only), bit 6 'x' (WaveX's extra settings, read only); bit 7: the transmit lock (Settings > Transmit lock, key action 27; S byte 60 reads it)
+		o[14] = 1;			// more, byte 13 being full: bit 0: key action 28 "Set NAC"
 		reply(cmd, o, 16);
 		return;
 	}

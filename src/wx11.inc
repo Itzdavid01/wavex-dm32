@@ -38,6 +38,9 @@ static void key_action(int a)
 		radio_select(z, 0); { char t[80], *p = put_s(t, "Zone "); strncpy(p, zone_name(z), 16); p[16] = 0; toast(t); }
 		if (screen == S_HOME) home_draw();
 		return; }
+	case 28: {	// Set NAC: opens the P25 app's NAC entry for the channel or VFO in use
+		if (radio_digital() != 3) { toast("Set NAC: on a P25 channel\nor the VFO set to P25"); return; }
+		open_app(A_P25); p25_edit(2); p25_draw(1); return; }
 	case 21: qm_open(); return;	// test build: the quick menu
 	case 23: pk_open(PK_TS); return;	// test build: Pick time slot, color code, RAN (pickq.inc)
 	case 24: pk_open(PK_CC); return;

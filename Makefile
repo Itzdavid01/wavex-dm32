@@ -161,6 +161,7 @@ test: sim
 	sh tests/migrate17_test.sh
 	sh tests/monitor_test.sh
 	sh tests/pick_test.sh
+	sh tests/nac_key_test.sh
 	sh tests/contactlist_test.sh
 	sh tests/contactpos_test.sh
 	sh tests/hearonly_test.sh

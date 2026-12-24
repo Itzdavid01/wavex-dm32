@@ -68,6 +68,7 @@ int main(int argc, char **argv)
 	ask('l', 0, 0, 0); CHECK(reply_ok('l', &pl, &pn) && pl[0] == 1, "'l' asks again: still on");
 	ask('S', 0, 0, 0); CHECK(reply_ok('S', &pl, &pn) && pn == 64 && pl[60] == 1, "'S' status byte 60 is 1 with the lock on");
 	ask('N', 0, 0, 0); CHECK(reply_ok('N', &pl, &pn) && pn == 16 && (pl[13] & 128) && (pl[13] & 31) == 31, "'N' byte 13 bit 7: this firmware has the transmit lock setting and key 27 (the older bits stay)");
+	CHECK(pl[14] == 1, "'N' byte 14 bit 0: this firmware has key action 28, Set NAC");
 	ask('g', 0, 0, 0);
 	CHECK(reply_ok('g', &pl, &pn) && pn == 64 && pl[0] == 1 && pl[1] == 2 && pl[4] == 5 && !strcmp((const char *)pl + 16, "Settings") && !strcmp((const char *)pl + 48, "Squelch"), "'g' returns the 64-byte screen report");
 	uint8_t key[1] = { 13 }; nkeys = 0; ask('P', key, 1, 0); CHECK(reply_ok('P', &pl, &pn) && nkeys == 1 && keys[0] == 13, "'P' 13 presses OK");
