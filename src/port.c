@@ -24,6 +24,7 @@
 #include "sats.h"
 #include "pcread.h"
 #include "contacts.h"
+#include "cal.h"
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
@@ -171,6 +172,12 @@ static void reboot(void)
 	REG(WDT + 0x0C) = 0x03F80000u;
 	REG(WDT + 0x14) = 0x55AADD22u;
 	REG(WDT + 0x10) = 1;
+	// the longer load straight after, WITHOUT a feed (RadioFoundry's hrc_restart, measured on an HR_C7000 radio: a watchdog reset keeps the
+	// loads and EN; with the 1 ms load alone the chip resets every ~23 ms inside the boot ROM until a power cycle; with this load the reset
+	// comes ~23 ms later and the next count is 32 s, so the boot ROM's serial window (greeting 0.6-2.7 s after the reset) and then the
+	// firmware, which turns the watchdog off in board_init, get their time). Untried on this radio
+	REG(WDT + 0x04) = (uint32_t)((((1ull << 35) - 24000ull * 32000u)) >> 32) & 7u;
+	REG(WDT + 0x08) = (uint32_t)((1ull << 35) - 24000ull * 32000u);
 	REG(WDT + 0x00) = 0;
 	for (;;) {}
 }
@@ -354,8 +361,8 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		uint32_t ids = iddb_count(); int rp = radio_repeaters_web();
 		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
-		o[13] = 31;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints)
-		o[14] = 1;			// more knowledge, bit 0: key action 28 "Set NAC" exists (byte 13 is full once the private builds' 'a' and 'x' and the transmit lock's bit 7 are in)
+		o[13] = 127 | 128;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints); bit 5 'a' (factory calibration, read only), bit 6 'x' (WaveX's extra settings, read only); bit 7: the transmit lock (Settings > Transmit lock, key action 27; S byte 60 reads it)
+		o[14] = 1;			// more knowledge, bit 0: key action 28 "Set NAC" exists (byte 13 is full: bits 0-4 the standard ones, 5 'a', 6 'x', 7 the transmit lock)
 		reply(cmd, o, 16);
 		return;
 	}
@@ -407,6 +414,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		s[43] = gps.fix; s[44] = gps.used; memcpy(s + 45, &gps.lat_e5, 4); memcpy(s + 49, &gps.lon_e5, 4);
 		s[53] = rv.sq; s[54] = rv.wide; memcpy(s + 55, &rv.tx_hz, 4);
 		s[59] = (uint8_t)(wxt.seq + dmr_msg_seq);	// a new text came: the page asks for them ('G')
+		s[60] = (uint8_t)rf_tx_locked();	// 1: the transmit lock is on ('l'); older firmware leaves this 0
 		reply(cmd, s, 64);
 		return;
 	}
@@ -434,7 +442,22 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		reply(cmd, o, 72);
 		return;
 	}
+	case 'l': if (n) ui_txlock_set(p[0] != 0, 0); a[0] = (uint8_t)rf_tx_locked(); reply(cmd, a, 1); return;	// PC test link: transmit lock (1 on, 0 off, empty: just asks); the answer is the lock as it is now
+	case 'g': { static uint8_t o[64]; ui_screen_report(o); reply(cmd, o, 64); return; }	// PC test link: what the screen shows, as text state (ui.c ui_screen_report)
 	case 'M': if (n && p[0] < PORT_N) port_set_mode(p[0]); a[0] = (uint8_t)port_mode(); reply(cmd, a, 1); return;
+	case 'x': reply(cmd, wxs, WX_N); return;	// WaveX's own settings bytes (wxs: Call sign ID, Morse pitch, Hear only, keys...), kept outside saved_t so 'R' never returns them; read only
+	case 'a': {					// the factory calibration page, READ ONLY (flash_read only; nothing here can write it)
+		// no payload: page address (u32, 0 = none found), radio ID (u32, CRC-32 of the working image), working image size (u32), 0 (u32)
+		// offset (u16), length (u16 <= 512): that part of the 4 KB page (offset + length <= 0x1000)
+		uint32_t pg = cal_page();
+		if (n == 0) { uint32_t v[4] = { pg, cal_radio_id(), 0x16D, 0 }; memcpy(a, v, 16); reply(cmd, a, 16); return; }
+		if (n != 4 || !pg) break;
+		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(p[2] | p[3] << 8);
+		if (!len || len > 512 || off + len > 0x1000) break;
+		if (!flash_read(pg + off, sect, len)) break;
+		reply(cmd, sect, (int)len);
+		return;
+	}
 	case 'X': a[0] = 1; reply(cmd, a, 1); reboot_ms = 100; return;
 	}
 	a[0] = 0; reply(cmd, a, 1);			// refused

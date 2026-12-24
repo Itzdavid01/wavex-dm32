@@ -114,9 +114,16 @@ static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_keyed++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
-int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+#ifdef WAVEX_TX_LOCK_AT_START
+static uint8_t sim_tx_lock = 1;
+#else
+static uint8_t sim_tx_lock;
+#endif
+void rf_tx_lock(int on) { sim_tx_lock = on != 0; } int rf_tx_locked(void) { return sim_tx_lock; }	// as rf.c: while locked nothing transmits (the PC test link)
+int tx_policy_ok(uint32_t hz, int digital) { if (sim_tx_lock) return 0; return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 {
+	if (sim_tx_lock) return "Transmit lock is on\nSettings or its key: off";
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
 	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
 	if (!tx_policy_ok(hz, digital)) {
@@ -213,7 +220,8 @@ void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 static int sim_dmrtx;
 uint32_t sim_gw_dst; int sim_gw_grp;	// APRS+: the last destination sent (gateway tests)
-int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; }
+int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { if (on && !tx_policy_ok(a, 1)) return 0;	// as dmr.c: the same door as every transmission (tx_policy_ok)
+	sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; }
 #ifndef WASM
 	if (on && getenv("SIM_DMRFAIL")) sim_dmrtx = 0;	// EA7JRS: tests: the repeater doesn't answer the wake-up
 #endif
@@ -292,7 +300,7 @@ void dmr_rx_own(uint32_t (*tg)(void), uint32_t (*id)(void)) { (void)tg; (void)id
 uint8_t dmr_mon, dmr_mon_both;
 
 uint32_t sim_phy_hz;	// the frequency of the last digital transmission (tests: "phyhz")
-int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_phy_hz = hz; sim_tx = 1; return 1; }
+int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { if (sim_tx_lock) return 0; sim_phy_hz = hz; sim_tx = 1; return 1; }
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 int sim_stall_pcm;	// tests: the voice coder stops asking for samples (a stuck source)
 void phy_poll(void) { int16_t x[80]; if (sim_tx && mcw_on() && !sim_stall_pcm) mcw_fill(x, 80); }	// (10 ms of the Morse tone a turn)

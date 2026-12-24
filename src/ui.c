@@ -37,6 +37,7 @@
 #include "voice.h"
 #include "inbox.h"
 #include "aprs.h"
+#include "map.h"
 #include "pocsag.h"
 #include "sstv.h"
 #include "sstvtx.h"
@@ -68,7 +69,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_PICKQ, A_QMENU, A_CALLID, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_PICKQ, A_QMENU, A_CALLID, A_MAP, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 #define QGRP 13		// Quick settings (test build: 12, after the Quick menu group) (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
 #define QGRP2 14	// its "More settings": GPS, cable, power ... (the same for every mode)
@@ -190,13 +191,13 @@ static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before"
 #endif
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Not in this build", "Set NAC" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
 #define KEYACT_N 29
 #define KEYACT_QMENU 21
 #define QMSLOT_N 24	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25)
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Not in this build", "Set NAC" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
 static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
@@ -301,7 +302,7 @@ enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, 
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
        SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_ABOUT, SET_BEEPLVL, SET_KISSF, 
-       SET_KNOB, SET_P1K, SET_P2K, SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9, SET_MONW, SET_MONB, SET_MONS, NSET };	// test build: the knob, P1 / P2 short, the quick menu's slots (x[4..15])	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_KNOB, SET_P1K, SET_P2K, SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9, SET_MONW, SET_MONB, SET_MONS, SET_TXLOCK, NSET };	// test build: the knob, P1 / P2 short, the quick menu's slots (x[4..15])	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -405,6 +406,7 @@ static setting_t settings[NSET] = {
 	[SET_QM9] = { "Key 9", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
 	[SET_MONW] = { "How wide", IC_RADIO, C_ORANGE, 2, v_monw, 0 },	// Monitor (hold *, or a key): shared by every digital mode (x[45] bit 6)
 	[SET_MONB] = { "Both slots", IC_P25, C_ORANGE, 2, v_onoff, 0 },	// DMR: Monitor follows whichever timeslot calls (x[45] bit 7)
+	[SET_TXLOCK] = { "Transmit lock", IC_RADIO, C_RED, 2, v_onoff, 0 },	// on: nothing transmits (rf.c tx_lock); kept in wxs[WXS_TXLOCK], not in saved.x
 	[SET_MONS] = { "Stays on", IC_RADIO, C_ORANGE, 2, v_onoff, 0 },	// Monitor stays on over a channel change (x[50] bit 6); off: it clears
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
@@ -430,10 +432,11 @@ _Static_assert(SET_KNOB <= 102, "no room for another Settings row: x[151..187] i
 // 1.5.1: the FM presets (fmpre.h) right after the rows, the weather codes after them (weather.inc: x[178..187]). Rows 65 and
 // up take x[151 + (row - 65)] and the last row (About) is never kept: a new row needs room found first
 _Static_assert(FMP_N == 8, "the FM app says 8 presets (full, two columns of four)");
-_Static_assert(SET_ABOUT == NSET - 18 && SET_BEEPLVL == NSET - 17 && SET_KISSF == NSET - 16 && SET_KNOB == SET_KISSF + 1 && SET_MONS == NSET - 1 && SET_MONW == SET_QM9 + 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (the test build's rows are in x[4..15])");
+_Static_assert(SET_ABOUT == NSET - 19 && SET_BEEPLVL == NSET - 18 && SET_KISSF == NSET - 17 && SET_KNOB == SET_KISSF + 1 && SET_MONS == NSET - 2 && SET_TXLOCK == NSET - 1 && SET_MONW == SET_QM9 + 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (the test build's rows are in x[4..15])");
 _Static_assert(FMP_AT + FMP_BYTES <= 178, "the FM presets run into the weather codes");
-static uint8_t beep_row, kiss_row, monw_row, monb_row, mons_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row), 1.7 KISS on in bit 5: their slots are these stand-ins (settings_apply, settings_restore)
-static uint8_t *slot(int i) { return i == SET_MONW ? &monw_row : i == SET_MONB ? &monb_row : i == SET_MONS ? &mons_row : i >= SET_KNOB ? &wxs[WXS_KEYS + i - SET_KNOB] : i == SET_BEEPLVL ? &beep_row : i == SET_KISSF ? &kiss_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
+static void status_bar(void);
+static uint8_t beep_row, kiss_row, monw_row, monb_row, mons_row, txlock_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row), 1.7 KISS on in bit 5: their slots are these stand-ins (settings_apply, settings_restore)
+static uint8_t *slot(int i) { return i == SET_TXLOCK ? &txlock_row : i == SET_MONW ? &monw_row : i == SET_MONB ? &monb_row : i == SET_MONS ? &mons_row : i >= SET_KNOB ? &wxs[WXS_KEYS + i - SET_KNOB] : i == SET_BEEPLVL ? &beep_row : i == SET_KISSF ? &kiss_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
 // 1.5: the new features' few bytes, packed (saved.x has 41 left): x[41..50] and, from x[187] down, x[166..187]. The
 // Settings rows take x[156..] going up (row 70 on), so a list kept from the top meets them last. A field is n bits from
 // bit b of x[at] on (little-endian bit order)
@@ -534,6 +537,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_MONW: case SET_MONB: case SET_MONS:	// Monitor's own rows: kept in x[45] bits 6-7 and x[50] bit 6
 		if (!restoring) { xbits_set(45, 6, 1, settings[SET_MONW].v); xbits_set(45, 7, 1, settings[SET_MONB].v); xbits_set(50, 6, 1, settings[SET_MONS].v); settings_dirty(); }
 		radio_mon_cfg(settings[SET_MONW].v, settings[SET_MONB].v, settings[SET_MONS].v); break;
+	case SET_TXLOCK: wxs[WXS_TXLOCK] = (uint8_t)(v == 1); rf_tx_lock(v == 1); if (v == 1 && (rv.tx || rf_transmitting())) { radio_ptt(0); rf_tx_off(); } if (!restoring) { settings_dirty(); status_bar(); } break;	// the row (the key action and the PC link's 'l' come through ui_txlock_set)
 	case SET_ROGER: radio_set_roger(v); break;
 	case SET_HIPOW: cal_set_high_full(v == 0); break;	// 1.5 (PR #86, EA7JRS): 0 Full (as stock), 1 5 W
 	case SET_FMRXG: rf_fm_rx_db(fmrx_db[v % 5]); break;	// 1.5 (#76)
@@ -610,6 +614,12 @@ static void settings_restore(void)	// at power-on: the saved values (if any) to 
 	settings[SET_BEEPLVL].v = (uint8_t)(xbits(45, 1, 2) % 3);
 	settings[SET_MONW].v = (uint8_t)xbits(45, 6, 1); settings[SET_MONB].v = (uint8_t)xbits(45, 7, 1); settings[SET_MONS].v = (uint8_t)xbits(50, 6, 1);
 	radio_mon_cfg(settings[SET_MONW].v, settings[SET_MONB].v, settings[SET_MONS].v);
+#ifdef WAVEX_TX_LOCK_AT_START
+	settings[SET_TXLOCK].v = 1;			// a private test build: on at every start, whatever was kept (rf.c)
+#else
+	settings[SET_TXLOCK].v = wxs[WXS_TXLOCK] == 1;	// as it was left (a new radio: off)
+#endif
+	rf_tx_lock(settings[SET_TXLOCK].v);
 	settings[SET_KISSF].v = (uint8_t)xbits(45, 5, 1);	// (1.7, PR #107: cleared with the rest of x[45] by step 5: APRS to start)
 #ifndef WAVEX_VOX
 	// 1.5: VOX is out of this build: a level kept from 1.4.1 is cleared, so a later build with VOX starts it Off (a
@@ -665,14 +675,22 @@ static const uint8_t bat_digit[10][7] = {	// 5 x 7 digits for the percentage ins
 	{ 14, 17, 17, 17, 17, 17, 14 }, { 4, 12, 4, 4, 4, 4, 14 }, { 14, 17, 1, 2, 4, 8, 31 }, { 30, 1, 1, 14, 1, 1, 30 }, { 2, 6, 10, 18, 31, 2, 2 },
 	{ 31, 16, 30, 1, 1, 17, 14 }, { 6, 8, 16, 30, 17, 17, 14 }, { 31, 1, 2, 4, 8, 8, 8 }, { 14, 17, 17, 14, 17, 17, 14 }, { 14, 17, 17, 15, 1, 2, 12 },
 };
+void ui_txlock_set(int on, int keep)		// the transmit lock on or off now (the key action, the PC link's 'l'); keep: it is the choice that comes back at the next start
+{
+	settings[SET_TXLOCK].v = on ? 1 : 0;
+	if (keep) { restoring = 0; settings_apply(SET_TXLOCK); return; }
+	rf_tx_lock(on); if (on && (rv.tx || rf_transmitting())) { radio_ptt(0); rf_tx_off(); }
+	status_bar();
+}
 static void status_bar(void)
 {
 	char t[80];
 	time_text(t);
 	// issue #74: the clock (and LOCKED) in one go, not cleared first: it changes every minute. 1.5: VOX when it listens
 	// (green; red while it transmits), as the UV-32's top bar has it
-	gfx_item_t it[3] = { { &f_med, 10, 0, C_TEXT, t } };
+	gfx_item_t it[4] = { { &f_med, 10, 0, C_TEXT, t } };
 	int n = 1, x = 74;
+	if (rf_tx_locked()) { it[n++] = (gfx_item_t){ &f_tiny, x, 4, C_RED, "NO TX" }; x += gfx_text_w(&f_tiny, "NO TX") + 5; }	// the transmit lock is on (Settings > Transmit lock): shown on every screen
 #ifdef WAVEX_VOX
 	if (radio_vox_on()) { it[n++] = (gfx_item_t){ &f_tiny, x, 4, rv.vox ? C_RED : C_GREEN, "VOX" }; x += gfx_text_w(&f_tiny, "VOX") + 5; }
 #endif
@@ -1389,6 +1407,7 @@ static const app_t apps[] = {
 	{ "IMAGES", IC_IMAGE, C_TEAL, A_IMAGES },	// last, so the website's hide mask keeps its bits (EA7JRS, PR #123: SSTV and SSDV)
 	{ "MESSAGES", IC_MAIL, C_GREEN, A_MSGS },	// EA7JRS: the inbox, APRS messages, the Pager, Text (after SSTV: the bits before keep theirs)
 	{ "CALL ID", IC_RADIO, C_ORANGE, A_CALLID },	// WaveX Custom: the call sign, said at the end of an over (callid.inc; after the others: the hide mask keeps its bits)
+	{ "MAP", IC_GPS, C_TEAL, A_MAP },	// WaveX Custom: the APRS stations on a land map (aprs_ui.inc: the APRS app, opened on the map; after the others: the hide mask keeps its bits)
 };
 static const app_t dock[] = {
 	{ "CALL", IC_PHONE, C_GREEN, A_CALL }, { "TEXT", IC_CHAT, C_PURPLE, A_TEXT }, { "RADIO", IC_RADIO, C_BLUE, A_NONE },
@@ -1396,7 +1415,7 @@ static const app_t dock[] = {
 };
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
 // Features left out of a build, to make room (make EXTRA="-DWAVEX_NO_GAMES -DWAVEX_NO_VOR -DWAVEX_NO_SAT
-// -DWAVEX_NO_SSTV -DWAVEX_NO_M17 -DWAVEX_NO_CALLID", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
+// -DWAVEX_NO_SSTV -DWAVEX_NO_M17 -DWAVEX_NO_CALLID -DWAVEX_NO_MAP", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
 // image. Their apps keep their place in apps[] and their A_ number, so the hide mask below means the same in every build;
 // they are not on the app screen, and open_app says so when something else opens one
 static int app_out(int id)
@@ -1415,6 +1434,9 @@ static int app_out(int id)
 #endif
 #ifdef WAVEX_NO_CALLID
 	if (id == A_CALLID) return 1;	// (Test: the call sign ID; apps[] entry 23, key action 26)
+#endif
+#ifdef WAVEX_NO_MAP
+	if (id == A_MAP) return 1;
 #endif
 	return 0;
 }
@@ -1575,8 +1597,10 @@ static void apps_key(int k)
 // ---- an app's page: the status bar, a title, a body ----
 static uint8_t redraw_soft;		// an app drawn again over itself (its parts paint their own background): no clear first
 static int hint_y = -1;			// the list's line of keys on this screen (list_hint), -1 none: a toast going clears round it
+static char last_title[32];		// the last title drawn (the PC link's screen report, port.c 'g')
 static void app_title(const char *t)
 {
+	strncpy(last_title, t, sizeof last_title - 1);
 	if (!redraw_soft) { gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG); hint_y = -1; }
 	status_bar();
 	if (gfx_text_w(&f_big, t) <= SAFE_W - 8) gfx_text_c(&f_big, SAFE_W / 2, 19, t, C_TEXT, C_BG);
@@ -3409,7 +3433,7 @@ void ui_reapply(void)
 {
 	settings_wx_sweep_keys();			// (an older CPS saved its knob and key rows at x[4..15])
 	for (int i = 0; i < NSET; i++) {
-		if (!settings[i].n || i == SET_GPS || i == SET_PORT || i == SET_TRUNK || i == SET_PIN || i == SET_SLEEP || i == SET_ABOUT) continue;
+		if (!settings[i].n || i == SET_GPS || i == SET_PORT || i == SET_TRUNK || i == SET_PIN || i == SET_SLEEP || i == SET_ABOUT || i == SET_TXLOCK) continue;	// (the transmit lock is not the CPS's to change)
 #ifndef WAVEX_VOX
 		if (i == SET_VOX) continue;
 #endif
@@ -3876,6 +3900,9 @@ static void app_draw(void)
 
 static void open_app(int id)
 {
+	int to_map = id == A_MAP;		// the MAP tile is the APRS app, opened on its land map (it needs the APRS frequency and decoder all the same)
+	if (to_map && app_out(A_MAP)) { toast("Not in this firmware"); return; }	// (-DWAVEX_NO_MAP)
+	if (to_map) id = A_APRS;
 	if (app_out(id)) { toast("Not in this firmware"); return; }
 	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
 	p25_editing = 0;			// (a number half typed in the P25 app, left by any way)
@@ -3902,7 +3929,7 @@ static void open_app(int id)
 	if (id == A_CALLID) callid_open();
 	if (id == A_WEATHER) weather_open();
 	if (id == A_REPEAT) repeaters_open();
-	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; }
+	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; if (to_map) aprs_open_map(); }
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
 	if (id == A_CONTACTS) contacts_open();
@@ -4417,7 +4444,7 @@ static const int8_t grp_rows[][18] = {
 #endif
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, -1 },
-	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
+	{ SET_TXLOCK, SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK,
 #ifndef WAVEX_NO_SAT
 	  SET_SATALARM,
@@ -5131,6 +5158,31 @@ void ui_crash_screen(uint32_t vec, uint32_t pc)
 	gfx_text_c(&f_tiny, SAFE_W / 2, 257, "us fix it: wavexradio.com", dim, bk);
 }
 
+// The PC link's screen report (port.c 'g', sim "scr"): 64 bytes, text state instead of a picture. [0] version 1, [1] screen
+// (0 home, 1 apps, 2 settings, 3 about, 4 app, 5 PIN, 6 PC), [2] app id (255 none), [3] settings group (255 none, the first page),
+// [4] selected row, [5] first row shown, [6] rows in the list, [7] flags (bit 0 a toast is showing, bit 1 transmitting now, bit 2 the transmit lock is on), [8..9] the selected
+// setting's number, [10] its value, [11] how many values it has, [12] selected app on the grid, [13] radio mode (rv.mode),
+// [16..47] the last title drawn (0-ended), [48..63] the selected row's name or the group's (0-ended)
+void ui_screen_report(uint8_t *o)
+{
+	memset(o, 0, 64);
+	o[0] = 1; o[1] = (uint8_t)screen; o[2] = screen != S_APP || app_id == A_NONE ? 255 : (uint8_t)app_id; o[3] = set_grp < 0 ? 255 : (uint8_t)set_grp;
+	o[4] = (uint8_t)set_i; o[5] = (uint8_t)set_top; o[7] = (uint8_t)((toast_ms ? 1 : 0) | (rv.tx ? 2 : 0) | (rf_tx_locked() ? 4 : 0)); o[12] = (uint8_t)app_i; o[13] = (uint8_t)rv.mode;
+	memcpy(o + 16, last_title, sizeof last_title);
+	if (screen == S_APPS) {		// the app grid: the tile selected (and the dock's four: RADIO, Settings ...)
+		o[6] = (uint8_t)NV;
+		const char *nm = app_i < NV ? APP(app_i).name : app_i - NV < 4 ? dock[app_i - NV].name : "";
+		if (nm) strncpy((char *)o + 48, nm, 15);
+	}
+	if (screen == S_SETTINGS) {
+		int n = set_n(); o[6] = (uint8_t)n;
+		if (set_grp < 0) { if (set_i >= 0 && set_i < NGRP) strncpy((char *)o + 48, grp_name[set_i], 15); }
+		else if (set_i >= 0 && set_i < n) {
+			int id = set_id(set_i); o[8] = (uint8_t)id; o[9] = (uint8_t)(id >> 8); o[10] = settings[id].v; o[11] = settings[id].n;
+			if (settings[id].name) strncpy((char *)o + 48, settings[id].name, 15);
+		}
+	}
+}
 void ui_key(int k)
 {
 	idle_key_ms = 0; led_emerg_rx = 0;

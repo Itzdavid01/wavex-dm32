@@ -21,5 +21,5 @@ for v in "tiles:-DWAVEX_NO_CALLID" "classic:-DWAVEX_NO_CALLID -DWAVEX_CLASSIC_HO
 	rm -f build/$name
 done
 # the usual build still has it
-check "with the app: it opens" "$(run sim "open:255 app")" "55|"
+case "$EXTRA" in *WAVEX_NO_CALLID*) ;; *) check "with the app: it opens" "$(run sim "open:255 app")" "55|";; esac
 [ $fails = 0 ] && echo "callid_out: all passed" || { echo "callid_out: $fails failed"; exit 1; }

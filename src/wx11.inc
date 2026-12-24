@@ -38,7 +38,7 @@ static void key_action(int a)
 		radio_select(z, 0); { char t[80], *p = put_s(t, "Zone "); strncpy(p, zone_name(z), 16); p[16] = 0; toast(t); }
 		if (screen == S_HOME) home_draw();
 		return; }
-	case 28: {	// Set NAC (27 is the transmit lock, on another branch: here it does nothing): opens the P25 app's NAC entry for the channel or VFO in use
+	case 28: {	// Set NAC (28; 27 is the transmit lock): opens the P25 app's NAC entry for the channel or VFO in use
 		if (radio_digital() != 3) { toast("Set NAC: on a P25 channel\nor the VFO set to P25"); return; }
 		open_app(A_P25); p25_edit(2); p25_draw(1); return; }
 	case 21: qm_open(); return;	// test build: the quick menu
@@ -62,6 +62,7 @@ static void key_action(int a)
 #ifndef WAVEX_NO_CALLID
 	case 26: callid_live(); return;	// Call sign ID (callid.inc; 26: appended after the Pick screens, so saved choices keep their meaning)
 #endif	// (left out with WAVEX_NO_CALLID: a key set to 26 then does nothing)
+	case 27: ui_txlock_set(!rf_tx_locked(), 1); toast(rf_tx_locked() ? "Transmit lock ON\nnothing transmits" : "Transmit lock OFF\nthe radio can transmit"); if (screen == S_HOME) home_pills(); return;	// Transmit lock (27: appended after Call sign ID, so saved choices keep their meaning)
 	}
 }
 static int pend_key, pend_fired, k11_bypass;
