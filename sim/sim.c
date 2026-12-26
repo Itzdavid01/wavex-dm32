@@ -396,6 +396,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "pvhz")) { extern unsigned sim_vcmax; printf("%u|", sim_vcmax * 25u); continue; }	// tests: the pitch the speaker got (Hz, from the sign changes in its fullest frame)
 			if (!strncmp(t, "wxget:", 6)) { int i = atoi(t + 6); printf("%d|", i >= 0 && i < WX_N ? wxs[i] : -1); continue; }	// tests: a byte of the extras block
 			if (!strncmp(t, "xget:", 5)) { int i = atoi(t + 5); printf("%d|", i >= 0 && i < 255 ? saved.x[i] : -1); continue; }	// tests: a saved byte
+			if (!strncmp(t, "vget:", 5)) { int i = atoi(t + 5); printf("%d|", i >= 0 && i < 24 ? saved.v[i] : -1); continue; }	// tests: a byte of the settings rows block (saved.v)
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
 				extern int sim_mic_adc; sim_mic_adc = atoi(t + 4); const char *c = strchr(t + 4, ':');

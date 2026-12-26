@@ -51,7 +51,11 @@ FASTOBJ = $(patsubst src/%.c,build/fast/%.o,$(FAST))
 # 1.7: dPMR transmit, and the channel coding it shares with the receiver
 SRC    += src/dpmrfec.c src/dpmrtx.c
 
-all: build/wavex-dm32.bin build/wavex-dm32-baofeng.bin
+# settings.list names every saved setting; the build stops if two overlap (tools/settings_check.py)
+settings-check:
+	python3 -I tools/settings_check.py settings.list .
+
+all: settings-check build/wavex-dm32.bin build/wavex-dm32-baofeng.bin
 include src/rust/rust.mk
 
 # the IMBE vocoder (third-party, GPL-3.0): its own object, warnings off
@@ -76,7 +80,7 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
 
-sim: $(CALLID_PC) $(LANDMAP_PC) | build
+sim: settings-check $(CALLID_PC) $(LANDMAP_PC) | build
 	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid_app.c $(CALLID_SRC) src/landmap_app.c $(LANDMAP_SRC) $(CALLID_PC) $(LANDMAP_PC) src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
@@ -208,6 +212,7 @@ test: sim
 	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxkeys_test tests/wxkeys_test.c src/settings.c
 	./build/wxkeys_test
 	python3 -I tests/wxclash_test.py
+	python3 -I tests/settings_names_test.py
 	sh tests/port_link_test.sh
 	sh tests/restart_seq_test.sh
 	$(if $(findstring WAVEX_NO_,$(EXTRA)),@echo "callid_out_test skipped (it starts from a full build)",sh tests/callid_out_test.sh)
@@ -266,7 +271,7 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: all sim test demo asan clean tnccd
+.PHONY: settings-check all sim test demo asan clean tnccd
 
 # the whole interface under the sanitizers, in full (a few minutes); "make test" runs the short form
 asan:

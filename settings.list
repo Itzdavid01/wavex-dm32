@@ -1,0 +1,167 @@
+# WaveX: every setting the radio keeps across power-off, one line each. C and Rust read this one file.
+# The build runs tools/settings_check.py on it and stops if two lines overlap (make sim, make, make test).
+#
+#   AREA AT SIZE NAME [bits=a-b] [shares=NAME] [row=N]     then "  # note"
+#   AREA: v = saved.v[24] (the first Settings rows), x = saved.x[255] (later settings), w = wxs[48] (the extras block, settings.h)
+#   AT, SIZE: the byte where it starts and how many bytes. bits=a-b: only those bits of the byte (two lines may share a byte if their bits differ)
+#   shares=NAME: this line sits on purpose over NAME's bytes. It is the only way two lines may overlap, and the check lists every one.
+#   row=N: the Settings row (ui.c SET_*) that writes it; tests/settings_names_test.py compares this with the simulator.
+#
+# Nothing here moves a setting: an older build must still read them all. A new setting takes the next free byte (a gap below is free).
+v 0 1 set_mode row=0  # Settings row: Mode
+v 1 1 set_sq row=1  # Settings row: Squelch
+v 2 1 set_step row=2  # Settings row: Step
+v 3 1 set_bw row=3  # Settings row: Width
+v 4 1 set_offs row=4  # Settings row: Offset
+v 5 1 set_tone row=5  # Settings row: Transmit
+v 6 1 set_dcs row=6  # Settings row: Transmit
+v 7 1 set_cc row=7  # Settings row: Color code
+v 8 1 set_ts row=8  # Settings row: Timeslot
+v 9 1 set_tg row=9  # Settings row: Talk group
+v 10 1 set_power row=10  # Settings row: TX power
+v 11 1 set_tot row=11  # Settings row: TX limit
+v 12 1 set_roger row=12  # Settings row: Roger
+v 13 1 set_busy row=13  # Settings row: Busy lock
+v 14 1 set_mic row=14  # Settings row: Mic TX
+v 15 1 set_light row=15  # Settings row: Backlight
+v 16 1 set_gps row=16  # Settings row: GPS
+v 17 1 set_tz row=17  # Settings row: Time zone
+v 18 1 set_hours row=18  # Settings row: Clock
+x 0 2 mdc_id  # MDC-1200 ID (high byte first)
+x 2 1 dmr_cc_rx  # which DMR colour codes are received (Tools > DMR check)
+x 3 1 dmr_bset  # DMR check: the set in use
+x 4 12 key_rows_mirror shares=p25_systems row=86-97  # CPS compatibility: the knob, P1, P2 and quick menu rows are also written here, where the CPS reads them
+x 4 16 p25_systems  # the four P25 scan systems, 4 bytes each, frequency high byte first (upstream)
+x 20 5 chan_diff  # a bit a channel: differs from the start list
+x 25 1 clean_done  # 1: the zone / Memories clean-up was done
+x 26 2 zone_hide  # which zones are hidden: bit 0 WaveX, 1 Memories, 2 Repeaters, 3.. the old radio zones
+x 28 1 ds_route  # D-STAR route: direct or through a gateway
+x 29 1 ds_module  # D-STAR module letter
+x 30 8 gw_call  # D-STAR gateway call sign
+x 38 1 gw_talk  # D-STAR talk to: CQCQCQ or echo test
+x 39 1 gw_prefix bits=4-7  # call prefix 0..9
+x 39 1 m17_talkto bits=0-0  # M17 talk-to
+x 40 1 dgid  # Contacts > DMR gateway ID, 0 as heard
+x 41 2 cwb_mode  # CW beacon: mode, interval, text, dashes, fox, ARTS interval
+x 43 2 date_known  # the date last known: year 7 bits, month 4, day 5
+x 45 1 cb_mod bits=3-4  # CB radio AM or FM (# in Tools > CB)
+x 45 1 dcs_flip bits=0-0  # DCS audio upside down
+x 45 1 set_beeplvl bits=1-2 row=84  # Settings row: Beep level
+x 45 1 set_kissf bits=5-5 row=85  # Settings row: KISS on
+x 45 1 set_monb bits=7-7 row=99  # Settings row: Both slots
+x 45 1 set_monw bits=6-6 row=98  # Settings row: How wide
+x 46 3 pfx_digits  # capcode filter: the digits as a number (24 bits)
+x 49 1 pfx_count  # capcode filter: how many digits, 0 none
+x 50 1 set_mons bits=6-6 row=100  # Settings row: Stays on
+x 50 1 trim_tenths bits=0-4  # Freq trim tenths of a ppm
+x 50 1 ysf_opt bits=5-5  # Contacts > YSF settings
+x 51 1 set_vox row=19  # Settings row: VOX
+x 52 1 set_decode row=20  # Settings row: Decoders
+x 53 1 set_mdc row=21  # Settings row: MDC ID
+x 54 1 set_permit row=22  # Settings row: Talk tone
+x 55 1 set_port row=23  # Settings row: Cable
+x 56 1 set_trunk row=24  # Settings row: Trunking
+x 57 1 set_roam row=25  # Settings row: Roaming
+x 58 1 set_textbg row=26  # Settings row: Text alerts
+x 59 1 set_bootsnd row=27  # Settings row: Start-up sound
+x 60 4 sstv_hz  # SSTV app frequency (little-endian)
+x 64 1 crypt_type  # Contacts > encryption type
+x 65 2 crypt_bk  # encryption: basic key number
+x 67 1 crypt_id  # encryption: key id
+x 68 32 crypt_key  # encryption key (the PC tools write it)
+x 100 1 crypt_tx  # encrypt on transmit
+x 101 1 port_mode  # PC cable mode
+x 102 2 aprs_khz  # custom APRS frequency, kHz above 144.000 plus one
+x 104 9 t3_plan  # roaming plan: start, step, count, spacing
+x 113 1 roam_on row=25  # roaming on (copy of Roam level)
+x 114 6 roam_base  # roaming base and spacing
+x 120 1 m17_can  # M17 channel access number, low nibble
+x 121 1 dstar_invert bits=0-0  # D-STAR transmit polarity
+x 122 1 idx_hi  # the channel number, high byte
+x 123 3 last_pos  # the last zone plus one, the channel number (2 bytes)
+x 126 4 custom_offs  # typed offset (signed, little-endian)
+x 130 4 typed_tg  # typed talk group
+x 134 1 units  # units: metric, imperial, nautical (plus one)
+x 135 1 gps_dm  # GPS shows degrees and minutes
+x 136 1 dual_watch  # dual watch stays on
+x 137 2 tz_custom  # custom time zone, minutes
+x 139 1 mine_done  # 1: the built-in WaveX zone copy is no longer shown
+x 140 11 side_b  # side B: set marker 0xB1, VFO, zone, channel, Hz, mode, in use
+x 151 1 set_apath row=65  # Settings row: APRS path
+x 152 1 set_rtone row=66  # Settings row: Receive
+x 153 1 set_rdcs row=67  # Settings row: Receive
+x 154 1 set_ctcssm row=68  # Settings row: CTCSS
+x 155 1 set_dcsm row=69  # Settings row: DCS
+x 156 1 set_region row=70  # Settings row: Region
+x 157 1 set_pagealert row=71  # Settings row: Page alert
+x 158 1 set_pagermode row=72  # Settings row: Pager mode
+x 159 1 set_micd row=73  # Settings row: Mic TX
+x 160 1 set_drxg row=74  # Settings row: RX gain
+x 161 1 set_roamlvl row=75  # Settings row: Roam below
+x 162 1 set_roamt row=76  # Settings row: Roam after
+x 163 1 set_dtmflead row=77  # Settings row: DTMF lead-in
+x 164 1 set_hipow row=78  # Settings row: High power
+x 165 1 set_fmrxg row=79  # Settings row: RX gain
+x 166 1 set_roglvl row=80  # Settings row: Roger level
+x 167 1 set_dreply row=81  # Settings row: DMR replies
+x 168 1 set_txtfmt row=82  # Settings row: Text format
+x 169 9 fm_presets  # FM presets (fmpre.h FMP_AT)
+x 178 10 weather_codes  # weather station codes
+x 188 1 set_theme row=28  # Settings row: Theme
+x 189 1 set_autolock row=29  # Settings row: Auto lock
+x 190 1 set_pin row=30  # Settings row: Power-on PIN
+x 191 1 set_dlevel row=31  # Settings row: RX AGC
+x 192 1 set_apo row=32  # Settings row: Auto off
+x 193 1 set_latch row=33  # Settings row: PTT latch
+x 194 1 set_callch row=34  # Settings row: Call freq
+x 195 1 set_scanres row=35  # Settings row: Resume
+x 196 1 set_scanboot row=36  # Settings row: Scan at start
+x 197 1 set_btrim row=37  # Settings row: Battery trim
+x 198 1 set_autoofs row=38  # Settings row: ARS
+x 199 1 set_widerx row=39  # Settings row: Wide receive
+x 200 5 pin  # power-on PIN: marker 0xA5 and 4 digits
+x 205 1 set_sharepos row=40  # Settings row: Share GPS
+x 206 1 set_sk2 row=41  # Settings row: SK2 key
+x 207 1 set_trim row=42  # Settings row: Freq trim
+x 208 1 set_bright row=43  # Settings row: Brightness
+x 209 1 set_dim row=44  # Settings row: When idle
+x 210 1 set_endbeep row=45  # Settings row: End beep
+x 211 1 set_scanall row=46  # Settings row: Scan
+x 212 1 set_priow row=47  # Settings row: Priority ch.
+x 213 1 set_saver row=48  # Settings row: Battery saver
+x 214 1 set_sleep row=49  # Settings row: Sleep timer
+x 215 1 set_wxalert row=50  # Settings row: Weather alert
+x 216 1 set_track row=51  # Settings row: GPS track
+x 217 1 set_satalarm row=52  # Settings row: Pass alarm
+x 218 1 set_talias row=53  # Settings row: Send alias
+x 219 1 set_sk1k row=54  # Settings row: SK1 key
+x 220 1 set_sk1l row=55  # Settings row: SK1 hold
+x 221 1 set_sk2l row=56  # Settings row: SK2 hold
+x 222 1 set_p1l row=57  # Settings row: P1 hold
+x 223 1 set_p2l row=58  # Settings row: P2 hold
+x 224 1 set_wdog row=59  # Settings row: Watchdog
+x 225 1 set_aprsf row=60  # Settings row: APRS
+x 226 1 set_cbreg row=61  # Settings row: CB band
+x 227 1 set_zwx row=62  # Settings row: WaveX zone
+x 228 1 set_zold row=63  # Settings row: Old zones
+x 229 1 set_led row=64  # Settings row: LED
+x 230 24 waypoints  # three waypoints, 8 bytes each
+x 254 1 migrate_step  # how many one-time moves are done
+w 0 9 wx_cid  # Call sign ID: GMRS call sign, your own
+w 9 1 wx_pitch  # Morse pitch and Morse / Voice choice
+w 10 2 wx_hear  # Hear only: a bit a receive list
+w 12 1 set_knob row=86  # Settings row: Knob turns
+w 13 1 set_p1k row=87  # Settings row: P1 key
+w 14 1 set_p2k row=88  # Settings row: P2 key
+w 15 1 set_qm1 row=89  # Settings row: Key 1
+w 16 1 set_qm2 row=90  # Settings row: Key 2
+w 17 1 set_qm3 row=91  # Settings row: Key 3
+w 18 1 set_qm4 row=92  # Settings row: Key 4
+w 19 1 set_qm5 row=93  # Settings row: Key 5
+w 20 1 set_qm6 row=94  # Settings row: Key 6
+w 21 1 set_qm7 row=95  # Settings row: Key 7
+w 22 1 set_qm8 row=96  # Settings row: Key 8
+w 23 1 set_qm9 row=97  # Settings row: Key 9
+w 24 1 wx_mig  # 1: the 1.7 move is done
+w 25 1 wx_lay  # 1: the extras block went through the layout move
+w 26 1 set_txlock row=101  # Settings row: Transmit lock
