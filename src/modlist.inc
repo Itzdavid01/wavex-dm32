@@ -80,3 +80,26 @@ int mod_ts(void) { return rv.ts; }
 int mod_cc(void) { return rv.cc; }
 void mod_open_app(int which) { open_app(which ? A_PICKQ : A_PICKCT); }
 void mod_home_if(void) { if (screen == S_HOME) home_draw(); }
+int mod_rv_mode(void) { return rv.mode; }
+int mod_text_syncs(uint32_t *syncs, uint32_t *good, uint32_t *bad) { *syncs = wxt.syncs; *good = wxt.good; *bad = wxt.bad; return wxt.syncs != 0; }
+int mod_text_n(void) { return rv.mode == 1 ? dmr_nmsg : wxt.n; }
+void mod_text_item(int i, mod_text_t *m)
+{
+	if (rv.mode == 1) { m->s = dmr_msgs[i].text; m->mine = dmr_msgs[i].mine; m->st = 0; m->from = dmr_msgs[i].src; }
+	else { m->s = wxt.log[i].t; m->mine = wxt.log[i].st != WX_GOT; m->st = wxt.log[i].st; m->from = wxt.log[i].from; }
+}
+int mod_text_wrap(const char *s, char *out) { return text_wrap(s, (char (*)[52])out); }
+void mod_comp_draw(const char *empty) { compose_draw(empty); }
+void mod_comp_tap(int d)
+{
+	const char *set = taps[d]; int n = (int)strlen(set);
+	if (d == tx_tapkey && tx_tap_ms < 1000 && tx_clen) { tx_tapi = (tx_tapi + 1) % n; tx_comp[tx_clen - 1] = set[tx_tapi]; }
+	else if (tx_clen < 50) { tx_tapi = 0; tx_comp[tx_clen++] = set[0]; tx_comp[tx_clen] = 0; }
+	tx_tapkey = d; tx_tap_ms = 0;
+}
+void mod_comp_untap(void) { tx_tapkey = -1; }
+void mod_comp_set(const char *s) { strcpy(tx_comp, s); tx_clen = (int)strlen(tx_comp); }
+int mod_comp_len(void) { return tx_clen; }
+void mod_comp_del(void) { tx_comp[--tx_clen] = 0; }
+int mod_text_send(void) { if (radio_text_send(tx_comp)) { tx_clen = 0; tx_comp[0] = 0; return 1; } return 0; }
+const char *mod_tx_why(void) { return radio_tx_why(); }

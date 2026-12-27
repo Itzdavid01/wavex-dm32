@@ -21,6 +21,7 @@
 #include "../src/p25.h"
 #include "../src/nxdn.h"
 #include "../src/dmr.h"
+#include "../src/wxtext.h"
 #include "../src/ysf.h"
 #include "../src/dpmr.h"
 void gps_power(int on) { (void)on; }
@@ -411,6 +412,8 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
 			if (!strncmp(t, "myid:", 5)) { saved.dmr_id = (uint32_t)atol(t + 5); continue; }	// 1.6: tests: this radio's DMR ID
 			if (!strncmp(t, "dmrtext:", 8)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = (uint32_t)atol(t + 8); m->dst = saved.dmr_id; m->unread = 1; m->at = dmr_clock_min; strcpy(m->text, "HELLO FROM DMR"); dmr_msg_seq++; } continue; }
+			if (!strncmp(t, "wxmsg:", 6)) { unsigned f = 0, st = 0; char x[64] = { 0 }; if (sscanf(t + 6, "%u,%u,%63s", &f, &st, x) == 3) { for (char *q = x; *q; q++) if (*q == '_') *q = ' '; if (wxt.n < WXT_LOG) { wx_msg_t *m = &wxt.log[wxt.n++]; memset(m, 0, sizeof *m); m->from = (uint8_t)f; m->st = (uint8_t)st; strncpy(m->t, x, 50); wxt.seq++; } } continue; }	// tests: a WaveX text "wxmsg:from,state (1 heard, 2 sending, 3 delivered, 4 not),text (_ for a space)"
+			if (!strncmp(t, "wxsync:", 7)) { unsigned a = 0, b = 0, c = 0; sscanf(t + 7, "%u,%u,%u", &a, &b, &c); wxt.syncs = a; wxt.good = b; wxt.bad = c; wxt.seq++; continue; }	// tests: what the receiver heard "wxsync:heard,good,bad"
 			if (!strncmp(t, "dmrmsg:", 7)) {	// tests: a DMR text heard, dmrmsg:<from>,<to>,<g>,<text> (g 1: to a talk group; _ for a space)
 				unsigned s = 0, d = 0, g = 0; char x[64] = { 0 };
 				if (sscanf(t + 7, "%u,%u,%u,%63s", &s, &d, &g, x) == 4) {

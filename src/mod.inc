@@ -18,6 +18,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_HUNT, 0, &hunt_module },	// (Hunt: find a nearby transmitter, or fox-hunt)
 	{ A_PICKCT, 0, &pickct_module },	// (Pick contact)
 	{ A_PICKQ, 0, &pickq_module },	// (Pick time slot, color code, RAN)
+	{ A_TEXT, 0, &text_module },	// (Text: DMR and WaveX texts; the line typed is ui.c's)
 	{ A_QMENU, 0, &qmenu_module },	// (the quick menu: key action 21)
 	{ A_WAYPT, 0, &waypts_module },	// (Tools > Waypoints)
 	{ A_NONE, 0, 0 } };

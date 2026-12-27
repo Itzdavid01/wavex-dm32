@@ -28,6 +28,7 @@ extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (th
 extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
 extern const module_t pickct_module, pickq_module;	// pick_app.c (C), or src/rust/pick.rs (the default; "make PICK=c")
+extern const module_t text_module;	// text_app.c (C), or src/rust/text.rs (the default; "make TEXT=c")
 extern const module_t qmenu_module;	// qmenu_app.c (C), or src/rust/qmenu.rs (the default; "make QMENU=c")
 extern const module_t waypts_module;	// waypts_app.c (C), or src/rust/waypts_app.rs (the default; "make WAYPTS=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
@@ -172,3 +173,18 @@ int mod_ts(void);
 int mod_cc(void);
 void mod_open_app(int which);		// 0 Pick contact, 1 Pick time slot / color code / RAN
 void mod_home_if(void);			// the home screen drawn again, if it shows
+// Text (the line being typed is the firmware's: the Chats use it too)
+typedef struct { const char *s; int mine; int st; uint32_t from; } mod_text_t;	// a text: its words, sent by you, its state (wxtext.h's WX_), the sender
+int mod_rv_mode(void);			// the channel's mode (1 DMR)
+int mod_text_syncs(uint32_t *syncs, uint32_t *good, uint32_t *bad);	// what the receiver made of what it heard (0: nothing)
+int mod_text_n(void);			// the texts on this frequency or talk group
+void mod_text_item(int i, mod_text_t *m);
+int mod_text_wrap(const char *s, char *out);	// word wrap into up to 3 lines of 52, a bubble wide: how many
+void mod_comp_draw(const char *empty);	// the line being typed
+void mod_comp_tap(int d);		// a digit key, the phone way
+void mod_comp_untap(void);
+void mod_comp_set(const char *s);
+int mod_comp_len(void);
+void mod_comp_del(void);
+int mod_text_send(void);		// sends the line; 1 when it went (the line is empty then)
+const char *mod_tx_why(void);

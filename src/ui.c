@@ -1833,83 +1833,6 @@ static void compose_draw(const char *empty)
 	gfx_item_t it[2] = { { &f_small, 14, 262, tx_clen ? C_TEXT : C_DIM, tx_clen ? s : empty }, { &f_small, (int16_t)(14 + w), 261, C_BLUE, "|" } };
 	gfx_text_round(CARD_X, 256, CARD_W, 32, 12, C_CARD, C_BG, it, tx_clen ? 2 : 1);
 }
-static void text_draw(int full)
-{
-	char t[80], *p;
-	int dmr = rv.mode == 1;
-	if (full) {
-		{ char tt[80], *tp = put_freq(tt, rv.hz, 3); put_s(tp, dmr ? " DMR" : " MHz"); app_title(tt); }	// the frequency texts go out on, not just "Text"
-		gfx_text_c(&f_tiny, SAFE_W / 2, 294, dmr ? (radio_dst_group() ? "OK: send to the talk group   *: delete" : "OK: send to the private ID   *: delete") : "OK send   * # delete   P1 P2 quick texts", C_DIM, C_BG);	// 1.7 (GitHub #75): a private channel's
-	}
-	gfx_fill(0, 50, SAFE_W, 200, C_BG);
-	if (!dmr && wxt.syncs) {		// what the receiver made of what it heard (for checking with another radio)
-		p = put_s(t, "Heard "); p = put_u(p, wxt.syncs, 1, ' '); p = put_s(p, "   good "); p = put_u(p, wxt.good, 1, ' ');
-		p = put_s(p, "   bad "); put_u(p, wxt.bad, 1, ' ');
-		gfx_text_c(&f_tiny, SAFE_W / 2, 50, t, C_DIM, C_BG);
-	}
-	int y = 246;
-	int n = dmr ? dmr_nmsg : wxt.n;
-	if (!n) {
-		empty_card_at(60, IC_CHAT, C_GREEN, "No texts yet", dmr ? "Texts to and from this talk group" : "Texts with WaveX UV-32 and",
-			      dmr ? "show up here" : "AR-5RM radios on this frequency");
-	}
-	for (int i = n - 1; i >= 0 && y > 60; i--) {
-		const char *s; int mine, st = 0;
-		if (dmr) { s = dmr_msgs[i].text; mine = dmr_msgs[i].mine; }
-		else { s = wxt.log[i].t; mine = wxt.log[i].st != WX_GOT; st = wxt.log[i].st; }
-		char ln[3][52];
-		int lines = text_wrap(s, ln), w = 0;
-		for (int l = 0; l < lines; l++) { int lw = gfx_text_w(&f_tiny, ln[l]); if (lw > w) w = lw; }
-		w += 16;
-		int h = lines * 16 + 8;
-		if (mine && !dmr) {
-			const char *cap = st == WX_OK ? "Delivered" : st == WX_FAIL ? "Not delivered" : "Sending...";
-			gfx_text_r(&f_tiny, 214, y - 12, cap, st == WX_FAIL ? C_RED : C_DIM, C_BG);
-			y -= 14;
-		} else if (!mine) {
-			p = put_s(t, "From ");
-			if (dmr) put_u(p, dmr_msgs[i].src, 1, ' '); else put_u(p, wxt.log[i].from, 1, ' ');
-			gfx_text(&f_tiny, 10, y - 12, t, C_DIM, C_BG);
-			y -= 14;
-		}
-		y -= h;
-		if (y < 68) break;
-		int x = mine ? 214 - w : 6;
-		gfx_round(x, y, w, h, 10, mine ? C_BLUE : C_GROUP, C_BG);
-		for (int l = 0; l < lines; l++) gfx_text(&f_tiny, x + 8, y + 4 + l * 16, ln[l], mine ? C_WHITE : C_TEXT, mine ? C_BLUE : C_GROUP);
-		y -= 6;
-	}
-	compose_draw(dmr ? "Type a DMR text" : "Type a text");
-}
-static void text_key(int k)
-{
-	if (k >= K_0 && k <= K_9) {
-		int d = k - K_0;
-		const char *set = taps[d];
-		int n = (int)strlen(set);
-		if (d == tx_tapkey && tx_tap_ms < 1000 && tx_clen) { tx_tapi = (tx_tapi + 1) % n; tx_comp[tx_clen - 1] = set[tx_tapi]; }
-		else if (tx_clen < 50) { tx_tapi = 0; tx_comp[tx_clen++] = set[0]; tx_comp[tx_clen] = 0; }
-		tx_tapkey = d; tx_tap_ms = 0;
-		compose_draw("");	// (only the line typed: the texts above don't blink)
-		return;
-	}
-	tx_tapkey = -1;
-	if (k == K_P1 || k == K_P2) {		// quick texts, one after another
-		static const char *const quick[] = { "OK", "YES", "NO", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD", "73" };
-		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]);
-		qi = k == K_P2 ? (qi + 1) % nq : (qi + nq - 1) % nq;
-		strcpy(tx_comp, quick[qi]); tx_clen = (int)strlen(tx_comp);
-		compose_draw(""); return;
-	}
-	if ((k == K_STAR || k == K_HASH) && tx_clen) { tx_comp[--tx_clen] = 0; compose_draw(rv.mode == 1 ? "Type a DMR text" : "Type a text"); return; }	// both delete (the polarity finds itself)
-	if (k == K_OK && tx_clen) {
-		// keypad letters are upper case; the other radios show them as typed
-		if (radio_text_send(tx_comp)) { tx_clen = 0; tx_comp[0] = 0; text_draw(0); }
-		else toast(radio_tx_why()[0] ? radio_tx_why() : "Still sending the last one");
-		return;
-	}
-}
-
 static void p25_set(int on)		// Settings > Mode to P25 (or back to FM): the VFO on this frequency
 {
 	settings[SET_MODE].v = (uint8_t)(on ? 3 : 0);
@@ -3646,7 +3569,6 @@ static void app_draw(void)
 	case A_WEATHER: weather_draw(); return;
 	case A_FM: fm_draw_part(1); return;
 	case A_P25: p25_draw(1); return;
-	case A_TEXT: text_draw(1); return;
 	case A_CALL: call_open(); return;
 	case A_GAME: games_draw(); return;
 	case A_DUAL: dual_draw(); return;
@@ -4011,7 +3933,6 @@ static void app_key(int k)
 	case A_SIGNALS:
 		if (k == K_STAR) { an_clear(); mod_of(A_SIGNALS)->draw(1); }
 		return;
-	case A_TEXT: text_key(k); return;
 	case A_GAME: games_key(k); return;
 	case A_P25:
 		if (p25_edit_gone()) { p25_draw(1); return; }	// (this key was for the number too)
@@ -5287,7 +5208,7 @@ void ui_tick(uint32_t ms)
 		if (screen == S_APP && app_id == A_SAT) sats_refresh();
 		p25_track();
 		if (screen == S_APP && app_id == A_P25) p25_draw(0);
-		{ static uint32_t ts1, ts2; if (screen == S_APP && app_id == A_TEXT && (wxt.seq != ts1 || dmr_msg_seq != ts2)) { ts1 = wxt.seq; ts2 = dmr_msg_seq; text_draw(0); } }
+		{ static uint32_t ts1, ts2; if (screen == S_APP && app_id == A_TEXT && (wxt.seq != ts1 || dmr_msg_seq != ts2)) { ts1 = wxt.seq; ts2 = dmr_msg_seq; mod_of(A_TEXT)->draw(0); } }
 		if (screen == S_APP && app_id == A_CHATS && dmr_msg_seq != chat_drawn_seq && chv != CHV_NEW) { if (chv == CHV_CHAT) chat_draw(0); else chats_draw(); }	// Chats: a text in, or yours sent
 		{ static uint32_t vs; if (screen == S_APP && app_id == A_CHATS && chv == CHV_CHAT && chat_via_sig() != vs) { vs = chat_via_sig(); chat_via(); } }	// another channel: says where texts go now
 		uint32_t gmu = screen == S_HOME && rv.rx && voice_gated() ? (uint32_t)radio_gate_why() << 29 : 0;	// 1.7 test2: muted or playing redraws the card
