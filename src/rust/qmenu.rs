@@ -78,15 +78,23 @@ extern "C" fn draw(_full: c_int) {
         let white = rgb(255, 255, 255);
         let blue = rgb(10, 132, 255);
         mod_title(z!("Quick menu"));
-        for i in 0..9 {
-            let x = X0 + (i % 3) * (TW + GAP);
-            let y = Y0 + (i / 3) * (TH + GAP);
-            let sel = i == SEL;
-            let b = if sel { blue } else { card };
-            let d = [b'1' + i as u8, 0u8];
-            gfx_round(x, y, TW, TH, 12, b, bg);
-            gfx_text_c(mod_big, x + TW / 2, y + 6, d.as_ptr().cast(), if sel { white } else { dim }, b);
-            gfx_text_c(mod_tiny, x + TW / 2, y + TH - 22, SHORT.0[action(i) as usize], if sel { white } else { text }, b);
+        let mut i: c_int = 0;
+        let mut y = Y0;
+        while i < 9 {
+            let mut x = X0;
+            let mut c = 0;
+            while c < 3 {
+                let sel = i == SEL;
+                let b = if sel { blue } else { card };
+                let d = [b'1' + i as u8, 0u8];
+                gfx_round(x, y, TW, TH, 12, b, bg);
+                gfx_text_c(mod_big, x + TW / 2, y + 6, d.as_ptr().cast(), if sel { white } else { dim }, b);
+                gfx_text_c(mod_tiny, x + TW / 2, y + TH - 22, SHORT.0[action(i) as usize], if sel { white } else { text }, b);
+                x += TW + GAP;
+                i += 1;
+                c += 1;
+            }
+            y += TH + GAP;
         }
         gfx_text_c(mod_tiny, SAFE_W / 2, Y0 + 3 * (TH + GAP) + 6, z!("1-9 or OK: do it    Back: close"), dim, bg);
     }
@@ -118,7 +126,14 @@ extern "C" fn key(k: c_int) {
             0
         };
         if d != 0 {
-            SEL = (SEL + d + 9) % 9;
+            let mut n = SEL + d;
+            if n < 0 {
+                n += 9;
+            }
+            if n >= 9 {
+                n -= 9;
+            }
+            SEL = n;
             draw(1);
         }
     }
