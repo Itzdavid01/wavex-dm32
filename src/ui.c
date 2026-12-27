@@ -3336,7 +3336,10 @@ static int zero_knob;		// the knob is turned with 0 held: it changes zones, what
 static int knob_turn;		// test build: the key being handled is the channel knob (home_key, qmenu.inc)
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: PR #162, a contact's chat from Contacts)
-#include "contacts.inc"		// 1.7: Contacts, a page for each mode
+#include "contacts_core.inc"	// 1.7: Contacts, a page for each mode (the radio's settings and what OK does)
+#ifdef WAVEX_CONTACTS_C
+#include "contacts_ui.inc"	// ... the pages in C: the twin of src/rust/contacts.rs
+#endif
 const char *ui_cy_pos(void) { return cy_pos(); }	// (sim tests) the place shown on the home screen
 void ui_key_action(int a) { key_action(a); }	// (sim tests) a key action by its number
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
@@ -3494,7 +3497,6 @@ static void app_draw(void)
 	case A_PAGER: pager_draw(); return;
 	case A_SSTV: sstv_draw(); return;
 	case A_SAT: sats_draw(); return;
-	case A_CONTACTS: contacts_draw(); return;
 	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
 	case A_TRACKAPP: trackapp_draw(); return;
@@ -3535,7 +3537,6 @@ static void open_app(int id)
 	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; if (to_map) aprs_open_map(); }
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
-	if (id == A_CONTACTS) contacts_open();
 #ifndef WAVEX_NO_SAT
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
 #endif
@@ -3595,7 +3596,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_CHATS && chats_back()) return;
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && mod_of(app_id)->back()) return;	// a memory's new name is typed
-	if (k == K_BACK && app_id == A_CONTACTS && contacts_back()) return;
+	if (k == K_BACK && app_id == A_CONTACTS && mod_of(app_id)->back()) return;
 #ifndef WAVEX_NO_SAT
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }
 #endif
@@ -3862,7 +3863,6 @@ static void app_key(int k)
 		break;
 	case A_APRS: aprs_key(k); break;
 	case A_GPS: gps_key(k); break;
-	case A_CONTACTS: contacts_key(k); break;
 	case A_SAT: sats_key(k); break;
 	case A_PAGER:
 		if (page_view >= 0) { if (k == K_BACK) { page_view = -1; pager_draw(); } return; }
@@ -4785,7 +4785,7 @@ void ui_tick(uint32_t ms)
 	{ static uint8_t once; if (!once) { once = 1; if (saved.x[136] == 1) radio_dual(1); } }	// 1.3: dual watch as it was at power-off
 	{ static uint32_t up_ms, ib_seq; up_ms += ms; inbox_clock(rv.hour, rv.minute, up_ms / 60000u); dmr_clock_min = (uint16_t)(rv.hour * 60 + rv.minute);	// EA7JRS: the inbox's clock; a new message shows
 	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS) && inbox_seq != inbox_drawn_seq) app_draw(); } }	// (not again for what it showed when opened)
-	keys11_tick(ms); star_tick(ms); gw_tick(ms); contacts_tick(ms); ssdv_tick(); mt_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
+	keys11_tick(ms); star_tick(ms); gw_tick(ms); ssdv_tick(); mt_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); pass_alarm_tick(ms);
 	dmrchk_track(ms);
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }

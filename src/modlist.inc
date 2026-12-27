@@ -171,6 +171,31 @@ void mod_open_find(void) { open_app(A_FIND); }
 char *mod_put_tone(char *p, uint16_t t) { return put_tone(p, t); }
 char *mod_put_hex3(char *p, int v) { return put_hex3(p, v); }
 uint32_t mod_parse_mhz(const char *b) { return ed_parse_mhz(b); }
+// ---- Contacts (src/rust/contacts.rs): what the pages need of the radio's settings and of the rest of the firmware
+uint32_t mod_ct_last_caller(void) { return ct_last_caller(); }
+char *mod_put_who(char *p, uint32_t id) { return put_who(p, id); }
+void mod_cr_row(int r, char *a, char *b) { cr_row(r, a, b); }
+int mod_cr_toggle(int r, const char **msg) { return cr_toggle(r, msg); }
+int mod_cr_pkey_is_id(void) { return cr_pkey_is_id(); }
+void mod_cr_dgid_clear(void) { cr_dgid_clear(); }
+void mod_cr_commit(int r, uint32_t v) { cr_commit(r, v); }
+uint32_t mod_ct_own_tg(void) { return radio_chan_own_tg(); }
+uint32_t mod_ct_dst_tg(void) { return rv.tg; }
+void mod_ct_use_dmr(uint32_t id, int group, const char *name) { ct_use_dmr(id, group, name); }
+void mod_ct_use(int tab, uint32_t n) { ct_use(tab, n); }
+void mod_ct_back_clear(void) { radio_dst_clear(); screen = S_HOME; home_draw(); toast("The channel's talk group again"); }
+void mod_chat_with(uint32_t id, int group) { chat_from_ct = 1; chats_with(id, group); }
+int mod_rxg_hear(int l) { return radio_rxg_hear(l); }
+int mod_rxg_toggle_hear(int l) { int on = !radio_rxg_hear(l); radio_rxg_set_hear(l, on); settings_dirty(); radio_retune(); return on; }
+void mod_ct_card(const char *title, const char *big, const char *help, const char *keys) { ct_card(title, big, help, keys); }
+void mod_ct_empty(const char *l1, const char *l2, const char *l3) { empty_card_at(LIST_Y, IC_CONTACTS, C_BLUE, l1, l2, l3); }
+int mod_iddb_name(uint32_t id, char *out)	// the database's name (else its callsign) for an ID: 13 bytes out
+{
+	char call[8], name[16];
+	if (!iddb_count() || !iddb_find(id, call, name)) return 0;
+	strncpy(out, name[0] ? name : call, 12); out[12] = 0; return 1;
+}
+void mod_app_title(const char *t) { app_title(t); }
 void mod_open_ched(void) { open_app(A_CHEDIT); }
 void mod_list_clear(void) { lst_n = 0; }
 int mod_mt_hit(int d) { return d == mt_tap && mt_ms < 1000; }

@@ -29,6 +29,7 @@ extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs 
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
 extern const module_t pickct_module, pickq_module;	// pick_app.c (C), or src/rust/pick.rs (the default; "make PICK=c")
 extern const module_t text_module;	// text_app.c (C), or src/rust/text.rs (the default; "make TEXT=c")
+extern const module_t contacts_module;	// contacts_ui.inc (C, "make CONTACTS=c"), or src/rust/contacts.rs (the default)
 extern const module_t chedit_module;	// chedit_app.c (C), or src/rust/chedit.rs (the default; "make CHEDIT=c")
 extern const module_t channels_module, zones_module;	// zones_app.c (C), or src/rust/zones.rs (the default; "make ZONES=c")
 extern const module_t qmenu_module;	// qmenu_app.c (C), or src/rust/qmenu.rs (the default; "make QMENU=c")
@@ -229,6 +230,25 @@ const char *mod_share_chan(int z, int i);	// shares channel i over DMR: the mess
 char *mod_put_tone(char *p, uint16_t t);	// "Off", "88.5", "D023N"
 char *mod_put_hex3(char *p, int v);
 uint32_t mod_parse_mhz(const char *b);	// "14652" -> 146520000, "." the point
+uint32_t mod_ct_last_caller(void);	// Contacts (src/rust/contacts.rs)
+char *mod_put_who(char *p, uint32_t id);	// a contact's name, else the callsign from the ID database, else the ID
+void mod_cr_row(int r, char *a, char *b);	// one of the radio's own settings, as a row
+int mod_cr_toggle(int r, const char **msg);	// OK on it: 0 it is typed, 1 it stepped (draw, then the message), 2 refused (the message)
+int mod_cr_pkey_is_id(void);
+void mod_cr_dgid_clear(void);
+void mod_cr_commit(int r, uint32_t v);
+uint32_t mod_ct_own_tg(void);
+uint32_t mod_ct_dst_tg(void);
+void mod_ct_use_dmr(uint32_t id, int group, const char *name);
+void mod_ct_use(int tab, uint32_t n);
+void mod_ct_back_clear(void);
+void mod_chat_with(uint32_t id, int group);
+int mod_rxg_hear(int l);
+int mod_rxg_toggle_hear(int l);
+void mod_ct_card(const char *title, const char *big, const char *help, const char *keys);
+void mod_ct_empty(const char *l1, const char *l2, const char *l3);
+int mod_iddb_name(uint32_t id, char *out);
+void mod_app_title(const char *t);
 void mod_open_ched(void);
 void mod_list_clear(void);
 int mod_mt_hit(int d);		// the same key again within a second

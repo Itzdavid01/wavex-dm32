@@ -145,6 +145,14 @@ else
 CHEDIT_CSKY = build/rust/csky/chedit.o
 CHEDIT_PC   = build/rust/pc/chedit.o
 endif
+# Contacts, a whole app: the same, "make CONTACTS=c" (its C twin is contacts_ui.inc, put into ui.c by this flag)
+ifeq ($(CONTACTS),c)
+override EXTRA += -DWAVEX_CONTACTS_C
+else ifneq ($(findstring WAVEX_CONTACTS_C,$(EXTRA)),)
+else
+CONTACTS_CSKY = build/rust/csky/contacts.o
+CONTACTS_PC   = build/rust/pc/contacts.o
+endif
 # Text, a whole app: the same, "make TEXT=c"
 ifeq ($(TEXT),c)
 TEXT_SRC = src/text_app.c
@@ -203,8 +211,8 @@ build/fast/%.o: src/%.c src/*.h | build
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -O2 -fno-tree-loop-distribute-patterns -Wno-maybe-uninitialized -c -o $@ $<
 
-build/wavex-dm32.elf: $(RESTART_CSKY:.o=.ok) $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o $(CALLID_CSKY) $(LANDMAP_CSKY) $(REFERENCE_CSKY) $(SMETER_CSKY) $(KEYTEST_CSKY) $(FCOUNT_CSKY) $(NET_CSKY) $(LIGHT_CSKY) $(SIGNALS_CSKY) $(GRAPH_CSKY) $(CLONE_CSKY) $(SLEEP_CSKY) $(RECENT_CSKY) $(HUNT_CSKY) $(MAPSCR_CSKY) $(WAYPTS_CSKY) $(QMENU_CSKY) $(PICK_CSKY) $(TEXT_CSKY) $(ZONES_CSKY) $(CHEDIT_CSKY) $(RESTART_CSKY) src/*.h src/*.inc | build
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o $(CALLID_CSKY) $(LANDMAP_CSKY) $(REFERENCE_CSKY) $(SMETER_CSKY) $(KEYTEST_CSKY) $(FCOUNT_CSKY) $(NET_CSKY) $(LIGHT_CSKY) $(SIGNALS_CSKY) $(GRAPH_CSKY) $(CLONE_CSKY) $(SLEEP_CSKY) $(RECENT_CSKY) $(HUNT_CSKY) $(MAPSCR_CSKY) $(WAYPTS_CSKY) $(QMENU_CSKY) $(PICK_CSKY) $(TEXT_CSKY) $(ZONES_CSKY) $(CHEDIT_CSKY) $(RESTART_CSKY) -lgcc
+build/wavex-dm32.elf: $(RESTART_CSKY:.o=.ok) $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o $(CALLID_CSKY) $(LANDMAP_CSKY) $(REFERENCE_CSKY) $(SMETER_CSKY) $(KEYTEST_CSKY) $(FCOUNT_CSKY) $(NET_CSKY) $(LIGHT_CSKY) $(SIGNALS_CSKY) $(GRAPH_CSKY) $(CLONE_CSKY) $(SLEEP_CSKY) $(RECENT_CSKY) $(HUNT_CSKY) $(MAPSCR_CSKY) $(WAYPTS_CSKY) $(QMENU_CSKY) $(PICK_CSKY) $(TEXT_CSKY) $(ZONES_CSKY) $(CHEDIT_CSKY) $(CONTACTS_CSKY) $(RESTART_CSKY) src/*.h src/*.inc | build
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o $(CALLID_CSKY) $(LANDMAP_CSKY) $(REFERENCE_CSKY) $(SMETER_CSKY) $(KEYTEST_CSKY) $(FCOUNT_CSKY) $(NET_CSKY) $(LIGHT_CSKY) $(SIGNALS_CSKY) $(GRAPH_CSKY) $(CLONE_CSKY) $(SLEEP_CSKY) $(RECENT_CSKY) $(HUNT_CSKY) $(MAPSCR_CSKY) $(WAYPTS_CSKY) $(QMENU_CSKY) $(PICK_CSKY) $(TEXT_CSKY) $(ZONES_CSKY) $(CHEDIT_CSKY) $(CONTACTS_CSKY) $(RESTART_CSKY) -lgcc
 	$(SIZE) $@
 
 build/wavex-dm32.bin: build/wavex-dm32.elf
@@ -215,8 +223,8 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
 
-sim: settings-check $(CALLID_PC) $(LANDMAP_PC) $(REFERENCE_PC) $(SMETER_PC) $(KEYTEST_PC) $(FCOUNT_PC) $(NET_PC) $(LIGHT_PC) $(SIGNALS_PC) $(GRAPH_PC) $(CLONE_PC) $(SLEEP_PC) $(RECENT_PC) $(HUNT_PC) $(MAPSCR_PC) $(WAYPTS_PC) $(QMENU_PC) $(PICK_PC) $(TEXT_PC) $(ZONES_PC) $(CHEDIT_PC) | build
-	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid_app.c $(CALLID_SRC) $(MAPSCR_SRC) $(LANDMAP_SRC) $(REFERENCE_SRC) $(SMETER_SRC) $(KEYTEST_SRC) $(FCOUNT_SRC) $(NET_SRC) $(LIGHT_SRC) $(SIGNALS_SRC) $(GRAPH_SRC) $(CLONE_SRC) $(SLEEP_SRC) $(RECENT_SRC) $(HUNT_SRC) $(WAYPTS_SRC) $(QMENU_SRC) $(PICK_SRC) $(TEXT_SRC) $(ZONES_SRC) $(CHEDIT_SRC) $(CALLID_PC) $(LANDMAP_PC) $(REFERENCE_PC) $(SMETER_PC) $(KEYTEST_PC) $(FCOUNT_PC) $(NET_PC) $(LIGHT_PC) $(SIGNALS_PC) $(GRAPH_PC) $(CLONE_PC) $(SLEEP_PC) $(RECENT_PC) $(HUNT_PC) $(MAPSCR_PC) $(WAYPTS_PC) $(QMENU_PC) $(PICK_PC) $(TEXT_PC) $(ZONES_PC) $(CHEDIT_PC) src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
+sim: settings-check $(CALLID_PC) $(LANDMAP_PC) $(REFERENCE_PC) $(SMETER_PC) $(KEYTEST_PC) $(FCOUNT_PC) $(NET_PC) $(LIGHT_PC) $(SIGNALS_PC) $(GRAPH_PC) $(CLONE_PC) $(SLEEP_PC) $(RECENT_PC) $(HUNT_PC) $(MAPSCR_PC) $(WAYPTS_PC) $(QMENU_PC) $(PICK_PC) $(TEXT_PC) $(ZONES_PC) $(CHEDIT_PC) $(CONTACTS_PC) | build
+	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid_app.c $(CALLID_SRC) $(MAPSCR_SRC) $(LANDMAP_SRC) $(REFERENCE_SRC) $(SMETER_SRC) $(KEYTEST_SRC) $(FCOUNT_SRC) $(NET_SRC) $(LIGHT_SRC) $(SIGNALS_SRC) $(GRAPH_SRC) $(CLONE_SRC) $(SLEEP_SRC) $(RECENT_SRC) $(HUNT_SRC) $(WAYPTS_SRC) $(QMENU_SRC) $(PICK_SRC) $(TEXT_SRC) $(ZONES_SRC) $(CHEDIT_SRC) $(CALLID_PC) $(LANDMAP_PC) $(REFERENCE_PC) $(SMETER_PC) $(KEYTEST_PC) $(FCOUNT_PC) $(NET_PC) $(LIGHT_PC) $(SIGNALS_PC) $(GRAPH_PC) $(CLONE_PC) $(SLEEP_PC) $(RECENT_PC) $(HUNT_PC) $(MAPSCR_PC) $(WAYPTS_PC) $(QMENU_PC) $(PICK_PC) $(TEXT_PC) $(ZONES_PC) $(CHEDIT_PC) $(CONTACTS_PC) src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -321,6 +329,7 @@ test: sim
 	$(if $(TEXT_PC),sh tests/text_test.sh)
 	$(if $(ZONES_PC),sh tests/zones_test.sh)
 	$(if $(CHEDIT_PC),sh tests/chedit_mod_test.sh)
+	$(if $(CONTACTS_PC),sh tests/contacts_mod_test.sh)
 	$(if $(SIGNALS_PC),sh tests/signals_test.sh)
 	$(if $(GRAPH_PC),sh tests/graph_test.sh)
 	$(if $(CLONE_PC),sh tests/clone_test.sh)

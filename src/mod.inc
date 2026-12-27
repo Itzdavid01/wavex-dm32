@@ -21,6 +21,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_TEXT, 0, &text_module },	// (Text: DMR and WaveX texts; the line typed is ui.c's)
 	{ A_CHANNELS, 0, &channels_module },	// (Channels: a zone's channels)
 	{ A_CHEDIT, 0, &chedit_module },
+	{ A_CONTACTS, 0, &contacts_module },
 	{ A_ZONES, 0, &zones_module },	// (Zones)
 	{ A_QMENU, 0, &qmenu_module },	// (the quick menu: key action 21)
 	{ A_WAYPT, 0, &waypts_module },	// (Tools > Waypoints)

@@ -9,17 +9,12 @@
 //   (Discord: "talk groups I loaded with the CPS don't show up in Contacts").
 //   P25, NXDN, dPMR: the talk groups (or IDs) you keep names for (chans.h, the names table the PC writes too).
 //   YSF: WIRES-X rooms (OK connects on a YSF channel). FM: your MDC ID. The last page: the 16 receive lists.
-// Included by ui.c after wx11.inc and gw.inc
-enum { CT_DMR, CT_P25, CT_NXDN, CT_DPMR, CT_YSF, CT_FM, CT_RXL, CT_N };
+// Included by ui.c after contacts_core.inc, in a build with "make CONTACTS=c" (the default is src/rust/contacts.rs)
 static const char *const ct_title[CT_N] = { "DMR contacts", "P25 talk groups", "NXDN talk groups", "dPMR contacts", "YSF rooms", "FM IDs", "RX lists" };
 static const char *const ct_newrow[CT_N] = { "+ New contact", "+ New talk group", "+ New talk group", "+ New contact", "+ New room", "", "" };
 static const char *const ct_setrow[CT_N] = { "DMR settings", "P25 settings", "NXDN settings", "dPMR settings", "YSF settings", "", "" };
 static const uint8_t ct_kind[CT_N] = { 0, TGN_P25, TGN_NXDN, TGN_DPMR, TGN_YSF, 0, 0 };	// the names table's kind (DMR: contacts.h)
 static const uint32_t ct_max[CT_N] = { CT_ID_MAX, 65535u, 65535u, 9999999u, 99999u, 0, 16777215u };	// a number of each kind (1.7: dPMR's 7 digits)
-// the radio's own settings of each mode (the page's settings), each typed or stepped in place
-enum { CR_DMRID, CR_EMERG, CR_PRIV, CR_PKEY, CR_ENC, CR_P25ID, CR_P25NAC, CR_P25TG, CR_NXID, CR_NXTG, CR_NXRAN, CR_DPMRID, CR_DGID, CR_YSFVW, CR_MDC, CR_N };
-static const char *const cr_title[CR_N] = { "My DMR ID", "Emergency calls", "DMR privacy", "Privacy key", "Encrypt my TX", "My P25 ID", "NAC", "Talk group",
-	"My NXDN ID", "Talk group", "RAN", "My dPMR ID", "DG-ID sent", "Voice sent", "My MDC ID" };
 static const char *const cr_card[CR_N] = { "My DMR ID", "", "", "Privacy key", "", "My P25 ID", "P25 NAC", "P25 talk group", "My NXDN ID",
 	"NXDN talk group", "NXDN RAN", "My dPMR ID", "DG-ID sent", "", "My MDC ID" };	// the typing card's title
 static const char *const cr_help[CR_N] = { "Your radioid.net ID", "", "", "Basic: 1-255. 16-bit: 0-65535. Others: key ID", "", "The same as your DMR ID",
@@ -44,14 +39,6 @@ enum { CF_NAME, CF_ID, CF_TYPE, CF_N };
 static uint32_t ct_add_num; static int ct_add_row;	// "Add to a list" (7 on a contact): its number, the row to come back to
 static int ct_ed_i, ct_typing; static contact_t ct_c; static char ct_buf[16];
 
-static uint32_t ct_last_caller(void) { for (int i = 0; i < recent_n; i++) if (recent[i].src) return recent[i].src; return 0; }
-static char *put_who(char *p, uint32_t id)	// a contact's name, else the callsign from the ID database, else the ID
-{
-	contact_t c; char call[8], name[16];
-	if (contacts_find(id, &c) >= 0 && c.name[0]) return put_s(p, c.name);
-	if (iddb_count() && iddb_find(id, call, name)) return put_s(p, call);
-	return put_u(p, id, 1, ' ');
-}
 static int ct_rows(void)		// the page's length (and which of DMR's extra rows it has)
 {
 	if (ct_tab == CT_RXL) return CH_RXG;
@@ -75,50 +62,6 @@ static int ct_kind_of(int i, int *k)	// what row i is (k: which one)
 		if (ct_dlast) { if (!i) return CK_LAST; i--; }
 	}
 	*k = i; return CK_ONE;
-}
-static uint32_t cr_get(int r)
-{
-	switch (r) {
-	case CR_DMRID: case CR_P25ID: return radio_dmr_id();
-	case CR_DPMRID: return radio_dmr_id() % 10000000u;	// 1.7: the 7-digit ID dPMR sends (radio.c dpmr_me)
-	case CR_P25NAC: return radio_p25_nac();
-	case CR_P25TG: return radio_p25_tg();
-	case CR_NXID: return saved.nxdn_id ? saved.nxdn_id : 1;
-	case CR_NXTG: return saved.nxdn_tg ? saved.nxdn_tg : 1;
-	case CR_NXRAN: return saved.nxdn_ran ? saved.nxdn_ran : 1;	// (what NXDN sends with: radio.c nxdn_cfg)
-	case CR_MDC: { uint32_t m = (uint32_t)(saved.x[0] << 8 | saved.x[1]); return m ? m : 1; }
-	}
-	return 0;
-}
-static void cr_row(int r, char *a, char *b)	// one of the radio's own settings
-{
-	put_s(a, cr_title[r]);
-	switch (r) {
-	case CR_EMERG: put_s(b, dmr_emergency ? "On" : "Off"); return;
-	case CR_PRIV: put_s(b, priv_names[crypt_type()]); return;
-	case CR_PKEY: {
-		int t = crypt_type(); put_s(a, t == PRIV_BASIC || t == PRIV_ANYTONE ? "Privacy key" : "Key ID");
-		if (t == PRIV_OFF) put_s(b, "None");
-		else if (t == PRIV_BASIC || t == PRIV_ANYTONE) put_u(b, (uint32_t)(saved.x[65] << 8 | saved.x[66]), 1, ' ');
-		else { char *p = put_u(b, saved.x[67], 1, ' '); put_s(p, key_present() ? "  key set" : "  no key (PC)"); }
-		return; }
-	case CR_ENC: put_s(b, crypt_tx_on() ? "On" : "Off"); return;
-	case CR_P25NAC: put_hex3(b, (int)radio_p25_nac()); return;
-	case CR_DGID: if (!saved.x[40]) put_s(b, "As heard"); else put_u(b, (uint32_t)(saved.x[40] - 1), 2, '0'); return;
-	case CR_YSFVW: put_s(b, radio_ysf_vw_default() ? "VW" : "DN"); return;	// 1.7: a channel may set its own
-	case CR_DMRID: case CR_P25ID: if (!radio_dmr_id()) { put_s(b, "Not set"); return; } break;
-	case CR_DPMRID: if (!cr_get(r)) put_s(b, "Not set"); else dpmr_id_put(b, cr_get(r)); return;	// 1.7: as a dPMR radio shows it (0000042)
-	}
-	put_u(b, cr_get(r), 1, ' ');
-}
-static const char *ct_name_of(uint32_t n)	// a name for a number in a receive list: this mode's first, then the others
-{
-	static const uint8_t kinds[3] = { TGN_P25, TGN_NXDN, TGN_DPMR };
-	int d = radio_digital(), mine = d == 3 ? TGN_P25 : d == 2 || d == 4 ? TGN_NXDN : d == 5 ? TGN_DPMR : TGN_DMR;
-	const char *nm = mine == TGN_DMR ? tg_name(n) : chans_tg_name(mine, n);
-	if (!nm) nm = tg_name(n);
-	for (int k = 0; !nm && k < 3; k++) nm = chans_tg_name(kinds[k], n);
-	return nm;
 }
 static void ct_row(int i, char *a, char *b)
 {
@@ -206,14 +149,6 @@ static void contacts_open(void)		// on the page of the mode in use
 	ct_v = CV_PAGE; ct_del_row = -1;
 	ct_set(1);				// on "+ New" (the settings above it)
 }
-static void ct_card(const char *title, const char *big, const char *help, const char *keys)
-{
-	app_title(title);
-	gfx_round(CARD_X, 80, CARD_W, 60, 14, C_CARD, C_BG);
-	gfx_text_c(gfx_text_w(&f_big, big) <= CARD_W - 16 ? &f_big : &f_med, SAFE_W / 2, 94, big, C_TEXT, C_CARD);
-	if (help[0]) gfx_text_c(&f_small, SAFE_W / 2, 160, help, C_DIM, C_BG);
-	gfx_text_c(&f_small, SAFE_W / 2, 184, keys, C_DIM, C_BG);
-}
 static const char *ct_edit_keys(void) { return ct_typing ? "OK: done   Back: delete" : "OK: change  Back: save  *: cancel"; }
 // the keys under a page; on the DMR page a contact or the last caller has its own, with 0: their chat (Chats, PR #162)
 static const char *ct_page_hint(void)
@@ -235,7 +170,7 @@ static void contacts_draw(void)
 		if (!ct_digits) put_s(t, "-");
 		else if (ct_what == CR_P25NAC) put_hex3(t, (int)ct_val);
 		else put_u(t, ct_val, ct_what == CR_DPMRID ? ct_digits : 1, '0');	// (1.7: dPMR's zeros in front count)
-		ct_card(ct_what == CR_PKEY && crypt_type() != PRIV_BASIC && crypt_type() != PRIV_ANYTONE ? "Key ID" : cr_card[ct_what], t, cr_help[ct_what], "Back: delete    OK: save");
+		ct_card(ct_what == CR_PKEY && cr_pkey_is_id() ? "Key ID" : cr_card[ct_what], t, cr_help[ct_what], "Back: delete    OK: save");
 		return;
 	case CV_NUM: case CV_LNUM:
 		if (!ct_digits) put_s(t, "-"); else put_u(t, ct_val, ct_tab == CT_DPMR ? ct_digits : 1, '0');	// (1.7: dPMR's zeros in front count)
@@ -284,51 +219,6 @@ static int contacts_back(void)		// 1 when Back stayed in the app
 	case CV_EDIT: ct_edit_key(K_BACK); return 1;
 	}
 	return 0;
-}
-static void ct_go_vfo(int mode)		// the VFO in a mode (from a channel: the VFO, without an offset or tones)
-{
-	int was = 0;
-	settings[SET_MODE].v = (uint8_t)mode; saved.v[SET_MODE] = (uint8_t)mode; settings_dirty();
-	if (!radio_is_vfo()) { was = vfo_clean(); radio_toggle_vfo(); }
-	settings_apply(SET_MODE);
-	screen = S_HOME; home_draw(); vfo_clean_note(was);
-}
-static void ct_use_dmr(uint32_t id, int group, const char *name)	// (PR #151) on a DMR channel or the DMR VFO the radio stays; else the DMR VFO
-{
-	char t[80], *p;
-	if (radio_dmr_in_use()) radio_dst_set(id, group);	// only where PTT goes changes, until another channel (1.6 radio_chan_call)
-	else {
-		settings[SET_TG].v = TG_CUSTOM; memcpy(&saved.x[130], &id, 4);	// a talk group not in the short list: kept as Custom
-		for (int t2 = 0; t2 < 12; t2++) if (group && tg_ids[t2] == id) settings[SET_TG].v = (uint8_t)t2;
-		settings[SET_MODE].v = 1;
-		saved.v[SET_TG] = settings[SET_TG].v; saved.v[SET_MODE] = 1; settings_dirty();
-		int was = 0;
-		if (!radio_is_vfo()) { was = vfo_clean(); radio_toggle_vfo(); }
-		radio_set_dmr(1, settings[SET_CC].v, settings[SET_TS].v + 1, group ? id : 9);
-		if (!group) radio_dst_set(id, 0);
-		screen = S_HOME; home_draw(); vfo_clean_note(was);
-		return;
-	}
-	p = put_s(t, group ? "Talk group " : "Private call to ");
-	if (name && name[0]) put_s(p, name); else put_u(p, id, 1, ' ');
-	screen = S_HOME; home_draw(); toast(t);
-}
-static void ct_use(uint32_t n)		// OK on a talk group / ID / room of the other modes
-{
-	int d = radio_digital();
-	if (ct_tab == CT_YSF) {
-		if (d != 6) { toast("Pick a YSF channel first"); return; }
-		if (!radio_ysf_wx(2, n, 0)) { toast(radio_tx_why()); return; }
-		toast("Connecting to the room..."); return;
-	}
-	int same = ct_tab == CT_P25 ? d == 3 : ct_tab == CT_NXDN ? d == 2 || d == 4 : d == 5;
-	if (same && !radio_is_vfo()) {	// a channel of this mode: until you change channel (bug 29: the channel stays)
-		radio_chan_tg(n); screen = S_HOME; home_draw(); toast("Talk group on this channel\n(until you change channel)"); return;
-	}
-	if (ct_tab == CT_P25) { radio_set_p25(radio_p25_nac(), (uint16_t)n); p25_save_tx(); if (!same) ct_go_vfo(3); else { screen = S_HOME; home_draw(); } return; }
-	if (ct_tab == CT_NXDN) { saved.nxdn_tg = (uint16_t)n; settings_dirty(); if (!same) ct_go_vfo(2); else { screen = S_HOME; home_draw(); } return; }
-	if (!same) { toast("Pick a dPMR channel first"); return; }	// dPMR: the ID called on the VFO
-	radio_chan_call(n, 1); screen = S_HOME; home_draw();
 }
 // ---- the DMR contact editor (PR #151): Up/Down field, digits type, OK changes, Back saves, * cancels ----
 static void ct_edit_open(int i, const contact_t *from)
@@ -392,18 +282,9 @@ static void ct_edit_key(int k)
 static void ct_save_rx(void) { if (!chans_rxg_set(ct_what, ct_rxname, ct_rx, ct_rxn)) toast("Not saved: flash busy"); }
 static void ct_value_open(int r)	// one of the radio's own settings: OK steps it, or opens its typing card
 {
-	if (r == CR_EMERG) { dmr_emergency = !dmr_emergency; ct_set(lst_i); contacts_draw(); toast(dmr_emergency ? "DMR calls go out as emergency" : "Emergency off"); return; }
-	if (r == CR_PRIV) { saved.x[64] = (uint8_t)((saved.x[64] + 1) % PRIV_N); ui_crypt_apply(); settings_dirty(); ct_set(lst_i); contacts_draw(); return; }
-	if (r == CR_ENC) {
-		if (!crypt_type()) { toast("Choose a privacy type first"); return; }
-		saved.x[100] = !saved.x[100]; ui_crypt_apply(); settings_dirty();
-		ct_set(lst_i); contacts_draw(); toast(crypt_tx_on() ? "Your DMR calls go out encrypted" : "Your DMR calls go out clear"); return;
-	}
-	if (r == CR_YSFVW) {			// 1.7: VW (full-rate IMBE, as many Yaesu repeaters use) or DN
-		radio_set_ysf_vw_default(!radio_ysf_vw_default()); ct_set(lst_i); contacts_draw();
-		toast(radio_ysf_vw_default() ? "YSF goes out as VW (full rate)" : "YSF goes out as DN"); return;
-	}
-	if (r == CR_PKEY && !crypt_type()) { toast("Choose a privacy type first"); return; }
+	const char *msg; int h = cr_toggle(r, &msg);
+	if (h == 2) { toast(msg); return; }
+	if (h == 1) { ct_set(lst_i); contacts_draw(); if (msg) toast(msg); return; }
 	ct_what = r; ct_v = CV_VALUE; ct_val = 0; ct_digits = 0; mt_tap = -1; contacts_draw();	// typed fresh
 }
 static void ct_value_key(int k)		// typing one of the radio's own settings
@@ -425,26 +306,11 @@ static void ct_value_key(int k)		// typing one of the radio's own settings
 	}
 	int back = ct_tab == CT_FM ? CV_PAGE : CV_SET, row = 0;
 	for (int i = 0; i < ct_nfix[ct_tab]; i++) if (ct_fix[ct_tab][i] == ct_what) row = i;
-	if (k == K_STAR && ct_what == CR_DGID) { saved.x[40] = 0; radio_dgid_typed(-1); settings_dirty(); ct_back_to(back, row); return; }
+	if (k == K_STAR && ct_what == CR_DGID) { cr_dgid_clear(); ct_back_to(back, row); return; }
 	if (k != K_OK) return;
 	uint32_t v = ct_val; int r = ct_what;
 	if (!ct_digits && r != CR_DMRID) { ct_back_to(back, row); return; }	// nothing typed: unchanged
-	switch (r) {
-	case CR_DMRID: case CR_P25ID: case CR_DPMRID: saved.dmr_id = v; break;
-	case CR_P25NAC: radio_set_p25((uint16_t)v, radio_p25_tg()); p25_save_tx(); break;
-	case CR_P25TG: if (v) { radio_set_p25(radio_p25_nac(), (uint16_t)v); p25_save_tx(); } break;
-	case CR_NXID: if (v) saved.nxdn_id = (uint16_t)v; break;
-	case CR_NXTG: if (v) saved.nxdn_tg = (uint16_t)v; break;
-	case CR_NXRAN: saved.nxdn_ran = (uint8_t)v; break;
-	case CR_DGID: saved.x[40] = (uint8_t)(v + 1); radio_dgid_typed((int)v); break;
-	case CR_MDC: if (v) { saved.x[0] = (uint8_t)(v >> 8); saved.x[1] = (uint8_t)v; analog_apply(); } break;
-	case CR_PKEY: {
-		int t = crypt_type();
-		if (t == PRIV_BASIC || t == PRIV_ANYTONE) { uint32_t b = t == PRIV_BASIC && (v < 1 || v > 255) ? 1 : v; saved.x[65] = (uint8_t)(b >> 8); saved.x[66] = (uint8_t)b; }
-		else saved.x[67] = (uint8_t)(v > 255 ? 255 : v);
-		ui_crypt_apply(); break; }
-	}
-	settings_dirty(); ct_back_to(back, row);
+	cr_commit(r, v); ct_back_to(back, row);
 }
 static void ct_name_open(uint32_t n)	// a name for a number of a names page (the one it has, to change)
 {
@@ -551,7 +417,7 @@ static void contacts_key(int k)
 		case CK_LAST: { char nm[24]; put_who(nm, ct_dlast); ct_use_dmr(ct_dlast, 0, nm); return; }
 		}
 		if (ct_tab == CT_DMR) { if (contacts_get(kk, &c)) ct_use_dmr(c.id, !c.priv, c.name); return; }
-		ct_use(ct_num_at(lst_i)); return;
+		ct_use(ct_tab, ct_num_at(lst_i)); return;
 	}
 	if (k == K_HASH) {			// edit (or keep the last caller / the talk group in use as a contact); elsewhere: a new one
 		if (ct_tab == CT_DMR) {
@@ -582,3 +448,8 @@ static void contacts_key(int k)
 	if (list_key(k)) { ct_del_row = -1; if (ct_tab == CT_DMR) list_hint(ct_page_hint()); }
 }
 static void contacts_tick(uint32_t ms) { if (ct_del_ms < 100000) ct_del_ms += ms; }
+static void contacts_open_m(void) { contacts_open(); }
+static void contacts_draw_m(int full) { (void)full; contacts_draw(); }
+static int contacts_back_m(void) { return contacts_back(); }
+static void contacts_tick_m(uint32_t ms) { contacts_tick(ms); }
+const module_t contacts_module = { .open = contacts_open_m, .draw = contacts_draw_m, .key = contacts_key, .back = contacts_back_m, .tick = contacts_tick_m };
