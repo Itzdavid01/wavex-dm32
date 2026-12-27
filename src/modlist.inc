@@ -197,6 +197,15 @@ int mod_iddb_name(uint32_t id, char *out)	// the database's name (else its calls
 }
 void mod_app_title(const char *t) { app_title(t); }
 uint8_t *mod_wf(void) { return &wf[0][0]; }
+void mod_scan_info(char *line, char *name, uint32_t *hz, int *rx, int *scanning)	// what Scan shows: the zone or VFO band, the channel, its frequency
+{
+	char *p;
+	if (radio_is_vfo()) { p = put_s(line, "VFO band, "); p = put_s(p, v_step[settings[SET_STEP].v]); put_s(p, " steps"); }
+	else { p = put_s(line, "Zone "); strncpy(p, zone_name(radio_zone()), 14); p[14] = 0; }
+	strncpy(name, rv.name, 23); name[23] = 0; *hz = rv.hz; *rx = rv.rx; *scanning = radio_scanning();
+}
+void mod_scan_key(int k) { if (k == K_OK) radio_scan(!radio_scanning()); else if (k == K_UP || k == K_DOWN) radio_step(k == K_UP ? 1 : -1); }
+void mod_icon_scan(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_SCAN], ICON_SIZE, fg, bg); }
 void mod_open_ched(void) { open_app(A_CHEDIT); }
 void mod_list_clear(void) { lst_n = 0; }
 int mod_mt_hit(int d) { return d == mt_tap && mt_ms < 1000; }

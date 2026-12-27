@@ -2446,27 +2446,6 @@ static int zone_shown(int z) { if (z == 0) return !settings[SET_ZWX].v; if (z ==
 int ui_zone_shown(int z) { return zone_shown(z); }	// 1.4.1: the PC lists the zones as the ZONES app does
 void channels_open(int z); void channels_draw(void); void zones_open(void); int zones_typing(void);	// (zones_app.c / zones.rs)
 
-// ---- scan ----
-static void scan_draw_part(int full)
-{
-	char t[80], *p;
-	if (full) {
-		app_title("Scan");
-		gfx_round(83, 58, 54, 54, 14, C_RED, C_BG);
-		gfx_icon(95, 70, icons[IC_SCAN], ICON_SIZE, C_WHITE, C_RED);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "OK: start / stop   Up Dn: next", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Home: # scan, * skips a channel", C_DIM, C_BG);
-	}
-	gfx_round(CARD_X, 124, CARD_W, 130, 14, C_CARD, C_BG);
-	if (radio_is_vfo()) { p = put_s(t, "VFO band, "); p = put_s(p, v_step[settings[SET_STEP].v]); put_s(p, " steps"); }
-	else { p = put_s(t, "Zone "); strncpy(p, zone_name(radio_zone()), 14); p[14] = 0; }
-	gfx_text(&f_small, 16, 132, t, C_DIM, C_CARD);
-	gfx_text(&f_med, 16, 156, rv.name, C_TEXT, C_CARD);
-	put_freq(t, rv.hz, 4);
-	gfx_text(&f_big, 16, 182, t, rv.rx ? C_GREEN : C_TEXT, C_CARD);
-	p = put_s(t, radio_scanning() ? (rv.rx ? "Stopped on a signal" : "Scanning...") : "Not scanning");
-	gfx_text(&f_small, 16, 222, t, radio_scanning() ? (rv.rx ? C_GREEN : C_ORANGE) : C_DIM, C_CARD);
-}
 
 
 #include "weather.inc"	// the Weather app and SAME
@@ -3481,7 +3460,6 @@ static void app_draw(void)
 	case A_CHATS: chats_draw(); return;
 	case A_DV: dvapps_draw(); return;	// EA7JRS
 	case A_IMAGES: images_draw(); return;	// EA7JRS (PR #123)
-	case A_SCAN: scan_draw_part(1); return;
 	case A_WEATHER: weather_draw(); return;
 	case A_FM: fm_draw_part(1); return;
 	case A_P25: p25_draw(1); return;
@@ -3729,11 +3707,6 @@ static void app_key(int k)
 		cb_i = lst_i;
 		if (k == K_OK) { int was = vfo_clean(); radio_vfo(cb_hz(cb_i)); screen = S_HOME; home_draw(); vfo_clean_note(was); return; }
 		if (k == K_HASH) cb_mod_toggle();
-		break;
-	case A_SCAN:
-		if (k == K_OK) radio_scan(!radio_scanning());
-		else if (k == K_UP || k == K_DOWN) radio_step(k == K_UP ? 1 : -1);
-		scan_draw_part(0);
 		break;
 	case A_WEATHER: if (weather_key(k)) return; break;
 	case A_SIGNALS:
@@ -4931,7 +4904,7 @@ void ui_tick(uint32_t ms)
 					home_live(); if (rv.dual != last_dual || rv.mode != last_mode) home_side_b();	// 1.4: and the lower card when the mode changes (the air band: AM)
 				}
 			}
-			if (screen == S_APP && app_id == A_SCAN) scan_draw_part(0);
+			if (screen == S_APP && app_id == A_SCAN) mod_of(A_SCAN)->draw(0);
 			if (rv.tx != last_tx) {		// a transmission ended by itself (TX limit)
 				if (!rv.tx && screen == S_HOME) { home_live(); if (radio_tx_why()[0]) toast(radio_tx_why()); }
 				last_tx = rv.tx;

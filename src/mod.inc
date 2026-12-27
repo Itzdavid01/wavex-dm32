@@ -15,6 +15,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_CLONE, 0, &clone_module },	// (Tools > Clone to radio)
 	{ 0xFF, 0, &sleep_module },	// (Settings > Sleep timer: no app, a tick and ui.c's setting)
 	{ A_RECENT, 0, &recent_module },	// (Recent: every signal heard)
+	{ A_SCAN, 0, &scan_module },
 	{ A_SCOPE, 0, &scope_module },
 	{ A_HUNT, 0, &hunt_module },	// (Hunt: find a nearby transmitter, or fox-hunt)
 	{ A_PICKCT, 0, &pickct_module },	// (Pick contact)
