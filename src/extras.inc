@@ -87,24 +87,6 @@ static void cb_mod_toggle(void)		// EA7JRS: # in the list: AM <-> FM, kept (x[45
 	cb_draw(); toast(cb_is_fm() ? "CB in FM" : "CB in AM");
 }
 
-// ---- Clone to radio: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable ----
-static void clone_draw(void)
-{
-	app_title("Clone to radio");
-	empty_card_at(52, IC_DUAL, C_TEAL, "Copy to another DM-32", "Settings and channels go over", "a radio-to-radio clone cable");
-	gfx_text_c(&f_tiny, SAFE_W / 2, 220, "Other radio: WaveX " VERSION, C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 236, "turned on, Cable = PC link", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 252, "It keeps its own IDs, keys, PIN", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 276, "OK: send   Back: leave", C_DIM, C_BG);
-}
-static void clone_key(int k)
-{
-	if (k != K_OK) return;
-	toast("Sending...");
-	const char *why = port_clone();
-	toast(why[0] ? why : "Copied, other radio restarts");
-}
-
 // ---- a line, pixel by pixel (the needle, the compass arrow) ----
 static void line(int x0, int y0, int x1, int y1, int w, color_t c)
 {

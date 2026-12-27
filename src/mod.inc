@@ -12,6 +12,9 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_LIGHT, 0, &light_module },	// (Tools > Flashlight; any key ends it: ui.c)
 	{ A_SIGNALS, 0, &signals_module },	// (Signals: the * key, clear, is ui.c's)
 	{ A_RSSI, 0, &graph_module },	// (Tools > Signal graph)
+	{ A_CLONE, 0, &clone_module },	// (Tools > Clone to radio)
+	{ 0xFF, 0, &sleep_module },	// (Settings > Sleep timer: no app, a tick and ui.c's setting)
+	{ A_RECENT, 0, &recent_module },	// (Recent: every signal heard)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 
@@ -39,6 +42,7 @@ static int vfo_clean(void); static void vfo_clean_note(int was);
 static void scope_off_for_tx(void);
 static void home_live(void);
 static void app_title(const char *t);
+static void empty_card_at(int y, int icon, color_t col, const char *l1, const char *l2, const char *l3);
 const char *mod_tx_start(void)
 {
 	if (fm_on) fm_toggle();
@@ -59,6 +63,10 @@ const font_t *const mod_big = &f_big;
 void mod_open_tools(void) { open_app(A_TOOLS); }
 void mod_heard(mod_heard_t *h) { memcpy(h->dtmf, an_heard.dtmf, sizeof h->dtmf); h->mdc_unit = an_heard.mdc_unit; h->mdc_op = an_heard.mdc_op; h->mdc_arg = an_heard.mdc_arg; h->mdc_count = an_heard.mdc_count; memcpy(h->cw, an_heard.cw, sizeof h->cw); h->cw_wpm = an_heard.cw_wpm; h->decode_on = settings[SET_DECODE].v; }
 uint32_t mod_heard_seq(void) { return an_heard.seq; }
+void mod_empty_card(int y, int icon, color_t col, const char *l1, const char *l2, const char *l3) { empty_card_at(y, icon, col, l1, l2, l3); }
+const char *mod_version(void) { return VERSION; }
+const char *mod_clone(void) { return port_clone(); }
+int mod_restoring(void) { return restoring; }
 void mod_clear(color_t c) { gfx_clear(c); }
 void mod_light_full(void) { backlight_full(); }
 int mod_net_on(void) { return port_mode() == PORT_NET; }

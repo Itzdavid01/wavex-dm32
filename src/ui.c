@@ -472,7 +472,7 @@ static void analog_apply(void)
 	radio_set_analog(settings[SET_DECODE].v, settings[SET_MDC].v, (uint16_t)(saved.x[0] << 8 | saved.x[1]),
 			 VOX_LEVEL, settings[SET_PERMIT].v);
 }
-static void sleep11_set(int v);
+void sleep_set(int v);
 static void settings_apply(int i)	// a row's value to the radio, and kept for the next power-on
 {
 	uint8_t v = settings[i].v;
@@ -503,7 +503,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TRACK: { static const uint16_t ev[] = { 0, 10, 30, 60, 300 }; track_set(ev[v % 5]); break; }
 	case SET_TALIAS: dmr_set_alias(v ? saved.call : ""); break;
 	case SET_SHAREPOS: radio_set_c4fm_gps(v); break;	// EA7JRS: our position in C4FM too, and (PR #113) in M17's LSF
-	case SET_SLEEP: sleep11_set(v); break;
+	case SET_SLEEP: sleep_set(v); break;
 	case SET_WDOG: if (!restoring) { if (v) wd_start(); else wd_stop(); } break;
 	case SET_BRIGHT: case SET_DIM: { static const uint8_t lv[] = { 100, 75, 50, 25 }; backlight_set(lv[settings[SET_BRIGHT].v % 4], 6, settings[SET_DIM].v == 2); backlight(1); break; }
 	case SET_TRIM: rf_trim_tenths(trim_tenths()); break;	// 1.5 (#67): in 0.1 ppm
@@ -3193,22 +3193,6 @@ static void repeaters_draw_part(int full)
 }
 static void repeaters_draw(void) { repeaters_draw_part(1); }
 
-// ---- recent: every signal heard ----
-static void recent_row(int i, char *a, char *b)
-{
-	const recent_t *r = &recent[i];
-	int h = r->hour;
-	if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12;
-	char *p = put_u(a, (uint32_t)h, 1, ' '); *p++ = ':'; p = put_u(p, r->minute, 2, '0'); *p++ = ' ';
-	strncpy(p, r->name, 12); p[12] = 0;	// 1.7: the whole name (8 letters were kept)
-	p = put_freq(b, r->hz, 3);
-	// 1.7: how long it was heard, when the name still fits beside it ("12:30 2M CA..  146.520 1s")
-	char d[12], *q = put_s(d, " "); q = put_u(q, r->secs, 1, ' '); put_s(q, "s");
-	if (gfx_text_w(&f_small, a) + gfx_text_w(&f_small, b) + gfx_text_w(&f_small, d) + 10 <= 188) put_s(p, d);
-}
-static const char *recent_hint(void) { return recent_n ? (recent[lst_i].src ? "OK: go there   #: call this ID" : "OK: go to that frequency") : ""; }
-static void recent_draw(void) { list_draw("Recent", recent_hint()); if (!recent_n) empty_card(IC_RECENT, C_ORANGE, "Nothing heard yet", "Signals the radio hears show here"); }
-
 // ---- distance on the ground, flat-earth (fine for radio range): 0.1 miles ----
 __attribute__((unused)) static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, b = (uint64_t)1 << 62; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (uint32_t)r; }
 static uint32_t miles10(int32_t la, int32_t lo)	// APRS+: on the great circle (geo.h), as the rest of the APRS LoRa+ project
@@ -3773,7 +3757,6 @@ static void app_draw(void)
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
 	case A_CB: cb_draw(); return;
-	case A_CLONE: clone_draw(); return;
 	case A_WAYPT: waypt_draw(1); return;
 	case A_DTMF: dtmf_draw(1); return;
 	case A_WIRESX: wiresx_draw(1); return;
@@ -3800,7 +3783,6 @@ static void app_draw(void)
 	case A_RADIOCHK: radiochk_draw(1); return;
 	case A_DMRCHK: dmrchk_draw(1); return;
 	case A_REPEAT: repeaters_draw(); return;
-	case A_RECENT: recent_draw(); return;
 	case A_APRS: aprs_draw(); return;
 	case A_PAGER: pager_draw(); return;
 	case A_SSTV: sstv_draw(); return;
@@ -3855,7 +3837,6 @@ static void open_app(int id)
 #ifndef WAVEX_NO_SAT
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
 #endif
-	if (id == A_RECENT) { list_set(recent_n, 0, recent_row); lst_small = 1; }
 	if (id == A_FIND) find_open();
 	if (id == A_VOR) vor_open();
 	app_draw();
@@ -4051,7 +4032,6 @@ static void app_key(int k)
 		tone_key(k);
 		break;
 	case A_MORSE: morse_key(k); return;
-	case A_CLONE: clone_key(k); return;
 	case A_WAYPT: waypt_key(k); return;
 	case A_DTMF: dtmf_key(k); return;
 	case A_WIRESX: wiresx_key(k); return;
@@ -4299,16 +4279,6 @@ static void app_key(int k)
 	case A_REPEAT:
 		if (k == K_OK && lst_n) { radio_select(ZONE_RPT, lst_i); screen = S_HOME; home_draw(); return; }
 		if (list_key(k)) repeaters_draw_part(0);
-		break;
-	case A_RECENT:
-		if (k == K_OK && lst_n) {	// (bug 29) a channel of the zone in use on that frequency is chosen before the VFO
-			uint32_t hz = recent[lst_i].hz; int z = radio_zone(), n = radio_is_vfo() ? 0 : zone_len(z), i = 0;
-			for (; i < n; i++) if (zone_chan(z, i)->rx == hz) break;
-			if (i < n) { if (i != radio_index()) radio_select(z, i); screen = S_HOME; home_draw(); return; }
-			int was = vfo_clean(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); return;
-		}
-		if (k == K_HASH && lst_n && recent[lst_i].src) { uint32_t id = recent[lst_i].src; open_app(A_CALL); cl_num = id; cl_dial(id); return; }
-		if (list_key(k)) list_hint(recent_hint());
 		break;
 	case A_APRS: aprs_key(k); break;
 	case A_GPS: gps_key(k); break;
@@ -5236,7 +5206,7 @@ void ui_tick(uint32_t ms)
 	{ static uint32_t up_ms, ib_seq; up_ms += ms; inbox_clock(rv.hour, rv.minute, up_ms / 60000u); dmr_clock_min = (uint16_t)(rv.hour * 60 + rv.minute);	// EA7JRS: the inbox's clock; a new message shows
 	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS) && inbox_seq != inbox_drawn_seq) app_draw(); } }	// (not again for what it showed when opened)
 	keys11_tick(ms); star_tick(ms); gw_tick(ms); contacts_tick(ms); ssdv_tick(); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
-	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
+	wx_same_tick(ms); wxalert_tick(ms); pass_alarm_tick(ms);
 	dmrchk_track(ms);
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }
 	{ static uint32_t vr_t;
@@ -5509,3 +5479,5 @@ void ui_tick(uint32_t ms)
 		else if (screen == S_HOME && !toast_ms) home_zone();
 	}
 }
+
+#include "modlist.inc"

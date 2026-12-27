@@ -23,6 +23,9 @@ typedef struct {			// what the firmware asks of a module; 0 for what it doesn't 
 extern const module_t callid_module;	// callid_app.c
 extern const module_t signals_module;	// signals_app.c (C), or src/rust/signals.rs (the default; "make SIGNALS=c")
 extern const module_t graph_module;	// graph_app.c (C), or src/rust/graph.rs (the default; "make GRAPH=c")
+extern const module_t clone_module;	// clone_app.c (C), or src/rust/clone.rs (the default; "make CLONE=c")
+extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (the default; "make SLEEP=c")
+extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
 extern const module_t light_module;	// light_app.c (C), or src/rust/light.rs (the default; "make LIGHT=c")
 extern const module_t keytest_module;	// keytest_app.c (C), or src/rust/keytest.rs (the default; "make KEYTEST=c")
@@ -52,6 +55,28 @@ typedef struct {			// what the FM decoders heard (analog.h's an_heard), for Sign
 } mod_heard_t;
 void mod_heard(mod_heard_t *h);
 uint32_t mod_heard_seq(void);		// changes when anything new is heard
+void mod_empty_card(int y, int icon, color_t col, const char *l1, const char *l2, const char *l3);	// the round icon over a message
+const char *mod_version(void);		// "1.7"
+const char *mod_clone(void);		// Clone to radio: sends, "" when done, else why not
+int mod_restoring(void);		// settings are being put back (a load): no messages
+void sleep_set(int v);			// Settings > Sleep timer changed (sleep_app.c / sleep.rs)
+int ui_sleep_due(void);			// the time is up (main.c asks)
+// The firmware's list (the rows, the scrolling) and Recent's data
+typedef void (*mod_row_fn)(int i, char *left, char *right);	// a row's two texts (the buffers hold 200 and 60)
+typedef struct { char name[13]; uint32_t hz, src; uint8_t hour, minute; uint16_t secs; } mod_recent_t;	// a signal heard; src: a DMR caller's ID
+void mod_list_set(int n, int sel, mod_row_fn f);	// a list of n rows, the one at sel chosen
+void mod_list_small(int on);		// its rows in the small type
+void mod_list_draw(const char *title, const char *hint);
+void mod_list_empty(int icon, color_t col, const char *l1, const char *l2);	// the message when a list is empty
+int mod_list_key(int k);		// Up and Down: 1 = the choice moved
+void mod_list_hint(const char *h);
+int mod_list_sel(void);
+int mod_list_n(void);
+int mod_recent_n(void);			// signals heard (newest first)
+void mod_recent(int i, mod_recent_t *r);
+int mod_hours24(void);			// Settings: 24 hour clock
+void mod_goto_hz(uint32_t hz);		// to this frequency (its channel in the zone, else the VFO) and the home screen
+void mod_call_id(uint32_t id);		// the Call app, dialing this DMR ID
 void mod_clear(color_t c);		// the whole screen one colour
 void mod_light_full(void);		// the backlight and the key light at full (Flashlight)
 int mod_net_on(void);			// Settings > Cable port is Network

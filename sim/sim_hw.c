@@ -383,7 +383,7 @@ int rf_is_air(uint32_t hz) { return hz >= 108000000u && hz < 136000000u; }
 dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;
 const dmr_pos_t *dmr_pos_of(uint32_t id) { static dmr_pos_t p = { 3187654, 4071280, -7400600 }; return id == p.id ? &p : 0; }
 int radio_share_position_sim;
-const char *port_clone(void) { return "No radio on the cable"; }
+const char *port_clone(void) { const char *e = getenv("SIM_CLONE"); return e ? e : "No radio on the cable"; }	// tests: SIM_CLONE="" is a copy made
 void rf_trim_ppm(int p) { (void)p; }
 char dmr_offer[64]; uint32_t dmr_offer_from, dmr_offer_seq;
 void backlight_set(int a, int b, int c) {} void backlight_full(void) {} void backlight_hard_off(void) {}

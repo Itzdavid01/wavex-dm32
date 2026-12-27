@@ -286,18 +286,6 @@ static void wxalert_tick(uint32_t ms)
 	if (on && (wxa_chime += ms) >= 3000) { wxa_chime = 0; beep_tone(1050, 300); beep_tone(0, 100); beep_tone(1050, 300); beep_done(); }
 }
 
-// ---- the sleep timer: the radio turns itself off after the time set (main.c asks ui_sleep_due) ----
-static uint32_t sleep_ms, sleep_left_ms;
-static void sleep11_set(int v) { static const uint32_t m[] = { 0, 15, 30, 60, 120 }; sleep_left_ms = m[v % 5] * 60000u; sleep_ms = 0; if (v && !restoring) toast("Sleep timer on"); }
-static void sleep11_tick(uint32_t ms)
-{
-	if (!sleep_left_ms) return;
-	uint32_t was = sleep_left_ms;
-	sleep_left_ms = sleep_left_ms > ms ? sleep_left_ms - ms : 1;
-	if (was > 60000 && sleep_left_ms <= 60000) toast("Sleep: off in 1 minute");
-}
-int ui_sleep_due(void) { return sleep_left_ms == 1; }
-
 // ---- the satellite pass alarm: a chime and a note this long before a pass begins ----
 #ifndef WAVEX_NO_SAT
 static double pa_said[MAXSATS];
