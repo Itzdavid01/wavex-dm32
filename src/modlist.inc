@@ -56,3 +56,27 @@ int mod_qm_slot(int i) { return settings[SET_QM1 + i].v; }
 void mod_do_action(int a) { screen = S_HOME; home_draw(); key_action(a); }	// the job starts from the home screen, as if its own key had been pressed
 void mod_home(void) { screen = S_HOME; home_draw(); }
 int mod_knob(void) { return knob_turn; }
+int mod_digital(void) { return radio_digital(); }
+int mod_is_vfo(void) { return radio_is_vfo(); }
+int mod_rxg(void) { const chan_t *c = radio_dch(); return c && chm_has_rxg(c->digital) ? c->rxg : 0; }
+int mod_rxg_tgs(int l, uint32_t *tg) { char nm[9]; return chans_rxg(l, nm, tg); }
+int mod_contacts_count(void) { return contacts_count(); }
+int mod_contact(int i, uint32_t *id, int *priv, char *name13) { contact_t c; if (!contacts_get(i, &c)) return 0; *id = c.id; *priv = c.priv; memcpy(name13, c.name, 13); return 1; }
+uint32_t mod_tg_at(int kind, int k) { return chans_tg_at(kind, k); }
+const char *mod_tg_name(int kind, uint32_t v) { return chans_tg_name(kind, v); }
+const char *mod_ct_name(uint32_t n) { return ct_name_of(n); }
+int mod_dst_active(void) { return radio_dst_active(); }
+int mod_dst_group(void) { return radio_dst_group(); }
+void mod_dst_set(uint32_t id, int group) { radio_dst_set(id, group); }
+void mod_dst_clear(void) { radio_dst_clear(); }
+uint32_t mod_quick_tg(void) { return radio_quick_tg(); }
+void mod_chan_call(uint32_t id, int group) { radio_chan_call(id, group); }
+int mod_quick_ran_get(void) { return radio_quick_ran_get(); }
+void mod_quick_ran(int r) { radio_quick_ran(r); }
+void mod_quick_tscc(int ts, int cc) { radio_quick_tscc(ts, cc); }
+int mod_quick_tscc_active(void) { return radio_quick_tscc_active(); }
+void mod_quick_clear(void) { radio_quick_clear(); }
+int mod_ts(void) { return rv.ts; }
+int mod_cc(void) { return rv.cc; }
+void mod_open_app(int which) { open_app(which ? A_PICKQ : A_PICKCT); }
+void mod_home_if(void) { if (screen == S_HOME) home_draw(); }

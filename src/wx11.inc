@@ -21,8 +21,8 @@ static void quick_open(void)
 }
 
 // ---- key actions (Settings > Keys): what SK1, and SK1 / SK2 / P1 / P2 held, do ----
-static void cy_step(int dir); static void cy_pick_open(void);	// (cycle.inc)
-enum { PK_TS, PK_CC, PK_RAN }; static void pk_open(int what);	// (pickq.inc)
+void cy_step(int dir); void cy_pick_open(void);	// (pick_app.c / pick.rs)
+enum { PK_TS, PK_CC, PK_RAN }; void pk_open(int what);	// (pick_app.c / pick.rs)
 static void key_action(int a)
 {
 	switch (a) {

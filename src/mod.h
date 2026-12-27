@@ -27,6 +27,7 @@ extern const module_t clone_module;	// clone_app.c (C), or src/rust/clone.rs (th
 extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (the default; "make SLEEP=c")
 extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
+extern const module_t pickct_module, pickq_module;	// pick_app.c (C), or src/rust/pick.rs (the default; "make PICK=c")
 extern const module_t qmenu_module;	// qmenu_app.c (C), or src/rust/qmenu.rs (the default; "make QMENU=c")
 extern const module_t waypts_module;	// waypts_app.c (C), or src/rust/waypts_app.rs (the default; "make WAYPTS=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
@@ -142,3 +143,32 @@ int mod_qm_slot(int i);			// Settings > Key 1-9 (0-8): its choice, 0 Default
 void mod_do_action(int a);		// the home screen, then this key action
 void mod_home(void);			// the home screen
 int mod_knob(void);			// the key being handled is the channel knob
+// Pick contact, Pick time slot / color code / RAN (and Next / Previous contact on the keys)
+const char *cy_pos(void);		// "  2/5" on the home screen while a contact of the cycle is in use
+void cy_step(int dir);			// Next contact (1) / Previous contact (-1)
+void cy_pick_open(void);
+void pk_open(int what);			// 0 time slot, 1 color code, 2 RAN
+int mod_digital(void);			// radio_digital()
+int mod_is_vfo(void);
+int mod_rxg(void);			// the channel's receive list (0 none)
+int mod_rxg_tgs(int l, uint32_t *tg);	// its talk groups (12 places), 1 when it is there
+int mod_contacts_count(void);
+int mod_contact(int i, uint32_t *id, int *priv, char *name13);	// 1 when read
+uint32_t mod_tg_at(int kind, int k);	// the k-th named talk group of a kind (chans.h's TGN_), 0 none
+const char *mod_tg_name(int kind, uint32_t v);
+const char *mod_ct_name(uint32_t n);	// a name for a number in a receive list
+int mod_dst_active(void);
+int mod_dst_group(void);
+void mod_dst_set(uint32_t id, int group);
+void mod_dst_clear(void);
+uint32_t mod_quick_tg(void);
+void mod_chan_call(uint32_t id, int group);
+int mod_quick_ran_get(void);
+void mod_quick_ran(int r);
+void mod_quick_tscc(int ts, int cc);
+int mod_quick_tscc_active(void);
+void mod_quick_clear(void);
+int mod_ts(void);
+int mod_cc(void);
+void mod_open_app(int which);		// 0 Pick contact, 1 Pick time slot / color code / RAN
+void mod_home_if(void);			// the home screen drawn again, if it shows

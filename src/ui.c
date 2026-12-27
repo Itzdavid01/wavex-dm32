@@ -1066,7 +1066,7 @@ static void home_meter(void)
 	for (int i = 0; i < 8; i++) tiny_num(s_seg_x(at[i]) + (i < 5 ? 3 : -1), METER_Y + 13, lab[i], i == 4 ? s_col[8] : C_DIM);
 }
 
-static const char *cy_pos(void);	// cycle.inc: "  2/5" while a contact of the cycle is in use, else ""
+const char *cy_pos(void);	// pick_app.c / pick.rs: "  2/5" while a contact of the cycle is in use, else ""
 static void home_info(void)
 {
 	if (HK_ON()) return;
@@ -3497,10 +3497,8 @@ static int knob_turn;		// test build: the key being handled is the channel knob 
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: PR #162, a contact's chat from Contacts)
 #include "contacts.inc"		// 1.7: Contacts, a page for each mode
-#include "cycle.inc"
 const char *ui_cy_pos(void) { return cy_pos(); }	// (sim tests) the place shown on the home screen
 void ui_key_action(int a) { key_action(a); }	// (sim tests) a key action by its number
-#include "pickq.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
 #include "ssdv.h"
 #ifndef WAVEX_NO_SSTV
@@ -3661,8 +3659,6 @@ static void app_draw(void)
 	case A_SAT: sats_draw(); return;
 	case A_CONTACTS: contacts_draw(); return;
 	case A_CHEDIT: ched_draw(); return;
-	case A_PICKCT: cy_pick_draw(); return;
-	case A_PICKQ: pk_draw(); return;
 	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
 	case A_TRACKAPP: trackapp_draw(); return;
@@ -3745,8 +3741,8 @@ static void app_key(int k)
 	if (app_id == A_QMENU) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
 	if (app_id == A_CHEDIT) { ched_key(k); return; }
-	if (app_id == A_PICKCT) { cy_pick_key(k); return; }
-	if (app_id == A_PICKQ) { pk_key(k); return; }
+	if (app_id == A_PICKCT) { mod_of(app_id)->key(k); return; }
+	if (app_id == A_PICKQ) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_ZONES && zr_on) {		// 1.3: typing a zone's new name
 		int n = (int)strlen(zr_buf);
 		if (k >= K_0 && k <= K_9) multitap(zr_buf, 16, k);
