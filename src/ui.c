@@ -1779,42 +1779,6 @@ static void p25_nac_key(int k)
 		toast(temp ? "NAC on this channel\n(until you change channel)" : "NAC set");
 	}
 }
-// ---- signals: what the FM decoders heard (Settings > Decoders) ----
-static void signals_draw(int full)
-{
-	char t[80], *p;
-	if (full) {
-		app_title("Signals");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 280, settings[SET_DECODE].v ? "*: clear   decoding on FM" : "Turn on Settings > FM > Decoders", C_DIM, C_BG);
-	}
-	gfx_round(CARD_X, 52, CARD_W, 64, 14, C_CARD, C_BG);
-	gfx_text(&f_tiny, 14, 56, "DTMF", C_DIM, C_CARD);
-	gfx_text(&f_med, 14, 72, an_heard.dtmf[0] ? an_heard.dtmf : "-", C_TEXT, C_CARD);
-	gfx_round(CARD_X, 122, CARD_W, 64, 14, C_CARD, C_BG);
-	gfx_text(&f_tiny, 14, 126, "MDC-1200", C_DIM, C_CARD);
-	if (an_heard.mdc_count) {
-		static const char hx[] = "0123456789ABCDEF";
-		p = put_s(t, "ID ");
-		for (int i = 12; i >= 0; i -= 4) *p++ = hx[(an_heard.mdc_unit >> i) & 15];
-		p = put_s(p, an_heard.mdc_op == 0x01 ? (an_heard.mdc_arg & 0x80 ? "  PTT start" : "  PTT end") : "  other");
-		*p = 0;
-	} else put_s(t, "-");
-	gfx_text(&f_med, 14, 142, t, C_CYAN, C_CARD);
-	gfx_round(CARD_X, 192, CARD_W, 80, 14, C_CARD, C_BG);
-	p = put_s(t, "MORSE");
-	if (an_heard.cw_wpm) { p = put_s(p, "  "); p = put_u(p, an_heard.cw_wpm, 1, ' '); put_s(p, " WPM"); }
-	gfx_text(&f_tiny, 14, 196, t, C_DIM, C_CARD);
-	const char *cw = an_heard.cw;
-	int len = (int)strlen(cw);
-	char l1[20] = { 0 }, l2[20] = { 0 };		// the last 36 characters on two lines
-	const char *s = len > 36 ? cw + len - 36 : cw;
-	int sl = (int)strlen(s);
-	memcpy(l1, s, (size_t)(sl > 18 ? 18 : sl));
-	if (sl > 18) memcpy(l2, s + 18, (size_t)(sl - 18));
-	gfx_text(&f_small, 14, 214, l1[0] ? l1 : "-", C_TEXT, C_CARD);
-	gfx_text(&f_small, 14, 238, l2, C_TEXT, C_CARD);
-}
-
 // ---- hunt: find a nearby transmitter (a sweep of VHF and UHF, then a fine one round the strongest), or fox-hunt
 // on the current frequency (the signal big, with its peak) ----
 static int hunt_mode;			// 0 find, 1 fox
@@ -3829,7 +3793,6 @@ static void app_draw(void)
 	case A_WEATHER: weather_draw(); return;
 	case A_FM: fm_draw_part(1); return;
 	case A_P25: p25_draw(1); return;
-	case A_SIGNALS: signals_draw(1); return;
 	case A_TEXT: text_draw(1); return;
 	case A_CALL: call_open(); return;
 	case A_HUNT: hunt_draw(1); return;
@@ -4206,7 +4169,7 @@ static void app_key(int k)
 	case A_SCOPE: if (scope_key(k)) return; break;
 	case A_WEATHER: if (weather_key(k)) return; break;
 	case A_SIGNALS:
-		if (k == K_STAR) { an_clear(); signals_draw(1); }
+		if (k == K_STAR) { an_clear(); mod_of(A_SIGNALS)->draw(1); }
 		return;
 	case A_TEXT: text_key(k); return;
 	case A_HUNT:
@@ -5515,7 +5478,6 @@ void ui_tick(uint32_t ms)
 		{ static uint32_t ts1, ts2; if (screen == S_APP && app_id == A_TEXT && (wxt.seq != ts1 || dmr_msg_seq != ts2)) { ts1 = wxt.seq; ts2 = dmr_msg_seq; text_draw(0); } }
 		if (screen == S_APP && app_id == A_CHATS && dmr_msg_seq != chat_drawn_seq && chv != CHV_NEW) { if (chv == CHV_CHAT) chat_draw(0); else chats_draw(); }	// Chats: a text in, or yours sent
 		{ static uint32_t vs; if (screen == S_APP && app_id == A_CHATS && chv == CHV_CHAT && chat_via_sig() != vs) { vs = chat_via_sig(); chat_via(); } }	// another channel: says where texts go now
-		{ static uint32_t sig_seen; if (screen == S_APP && app_id == A_SIGNALS && an_heard.seq != sig_seen) { sig_seen = an_heard.seq; signals_draw(0); } }
 		uint32_t gmu = screen == S_HOME && rv.rx && voice_gated() ? (uint32_t)radio_gate_why() << 29 : 0;	// 1.7 test2: muted or playing redraws the card
 		if (screen == S_HOME && rv.mode == 6 && !entry[0] && !chn_entry[0] && !toast_ms) {
 			static uint32_t ysig;

@@ -21,6 +21,7 @@ typedef struct {			// what the firmware asks of a module; 0 for what it doesn't 
 } module_t;
 
 extern const module_t callid_module;	// callid_app.c
+extern const module_t signals_module;	// signals_app.c (C), or src/rust/signals.rs (the default; "make SIGNALS=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
 extern const module_t light_module;	// light_app.c (C), or src/rust/light.rs (the default; "make LIGHT=c")
 extern const module_t keytest_module;	// keytest_app.c (C), or src/rust/keytest.rs (the default; "make KEYTEST=c")
@@ -45,6 +46,11 @@ void ui_toast(const char *s);
 char *mod_put_s(char *p, const char *s);	// text into a buffer; both give its new end
 char *mod_put_u(char *p, uint32_t v, int digits, char pad);
 // The keys
+typedef struct {			// what the FM decoders heard (analog.h's an_heard), for Signals
+	char dtmf[24]; uint16_t mdc_unit; uint8_t mdc_op, mdc_arg; uint32_t mdc_count; char cw[40]; uint16_t cw_wpm; int decode_on;	// decode_on: Settings > FM > Decoders
+} mod_heard_t;
+void mod_heard(mod_heard_t *h);
+uint32_t mod_heard_seq(void);		// changes when anything new is heard
 void mod_clear(color_t c);		// the whole screen one colour
 void mod_light_full(void);		// the backlight and the key light at full (Flashlight)
 int mod_net_on(void);			// Settings > Cable port is Network

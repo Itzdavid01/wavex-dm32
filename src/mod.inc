@@ -10,6 +10,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_FCOUNT, 0, &fcount_module },	// (Tools > Freq counter)
 	{ A_NET, 0, &net_module },	// (Tools > Network)
 	{ A_LIGHT, 0, &light_module },	// (Tools > Flashlight; any key ends it: ui.c)
+	{ A_SIGNALS, 0, &signals_module },	// (Signals: the * key, clear, is ui.c's)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 
@@ -55,6 +56,8 @@ char *mod_put_u(char *p, uint32_t v, int digits, char pad) { return put_u(p, v, 
 int mod_key_down(void) { return raw_key; }
 const font_t *const mod_big = &f_big;
 void mod_open_tools(void) { open_app(A_TOOLS); }
+void mod_heard(mod_heard_t *h) { memcpy(h->dtmf, an_heard.dtmf, sizeof h->dtmf); h->mdc_unit = an_heard.mdc_unit; h->mdc_op = an_heard.mdc_op; h->mdc_arg = an_heard.mdc_arg; h->mdc_count = an_heard.mdc_count; memcpy(h->cw, an_heard.cw, sizeof h->cw); h->cw_wpm = an_heard.cw_wpm; h->decode_on = settings[SET_DECODE].v; }
+uint32_t mod_heard_seq(void) { return an_heard.seq; }
 void mod_clear(color_t c) { gfx_clear(c); }
 void mod_light_full(void) { backlight_full(); }
 int mod_net_on(void) { return port_mode() == PORT_NET; }
