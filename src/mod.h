@@ -21,6 +21,7 @@ typedef struct {			// what the firmware asks of a module; 0 for what it doesn't 
 } module_t;
 
 extern const module_t callid_module;	// callid_app.c
+extern const module_t reference_module;	// reference_app.c (C), or src/rust/reference.rs (Rust: the default, "make REFERENCE=c" for the C one)
 extern const module_t landmap_module;	// landmap_app.c: not in mod.inc's list, the APRS app opens it, draws it and gives it its keys
 
 // ---- services (mod.inc) ----

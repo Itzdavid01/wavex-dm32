@@ -4,6 +4,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 #ifndef WAVEX_NO_CALLID
 	{ A_CALLID, 26, &callid_module },	// (action 26 is after the Pick screens, so saved choices keep their meaning)
 #endif
+	{ A_REF, 0, &reference_module },	// (Tools > Reference; the page and scroll are the module's own)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 

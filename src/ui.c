@@ -3827,7 +3827,6 @@ static void app_draw(void)
 	case A_RSSI: graph_draw(1); return;
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
-	case A_REF: ref_draw(); return;
 	case A_CB: cb_draw(); return;
 	case A_CLONE: clone_draw(); return;
 	case A_SMETER: smeter_draw(1); return;
@@ -4122,7 +4121,6 @@ static void app_key(int k)
 		if (k == K_UP || k == K_DOWN) { gr_win = (gr_win + (k == K_UP ? 1 : 4)) % 5; graph_draw(1); }
 		break;
 	case A_MORSE: morse_key(k); return;
-	case A_REF: ref_key(k); return;
 	case A_CLONE: clone_key(k); return;
 	case A_SMETER: if (k == K_OK) { sm_peak = -999; smeter_draw(0); }
 		if (k == K_HASH) { if (sm_ref > -999) { sm_ref = -999; toast("Antenna check off"); } else { sm_ref = rf.dbm; toast("Antenna A saved: swap"); } smeter_draw(0); }
