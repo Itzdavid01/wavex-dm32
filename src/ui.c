@@ -2468,7 +2468,6 @@ static void scan_draw_part(int full)
 	gfx_text(&f_small, 16, 222, t, radio_scanning() ? (rv.rx ? C_GREEN : C_ORANGE) : C_DIM, C_CARD);
 }
 
-#include "scope.inc"	// the band scope
 
 #include "weather.inc"	// the Weather app and SAME
 
@@ -3483,7 +3482,6 @@ static void app_draw(void)
 	case A_DV: dvapps_draw(); return;	// EA7JRS
 	case A_IMAGES: images_draw(); return;	// EA7JRS (PR #123)
 	case A_SCAN: scan_draw_part(1); return;
-	case A_SCOPE: scope_draw_part(1); return;
 	case A_WEATHER: weather_draw(); return;
 	case A_FM: fm_draw_part(1); return;
 	case A_P25: p25_draw(1); return;
@@ -3522,7 +3520,6 @@ static void open_app(int id)
 	if (id == A_CHANNELS) channels_open(radio_zone());
 	if (id == A_ZONES) zones_open();
 	ysf_wx_list = 0; if (id == A_WIRESX) wiresx_open();	// (EA7JRS: its rooms' list shares the scope's waterfall)
-	if (id == A_SCOPE) scope_open();
 	if (id == A_TEXT) { radio_text_listen(1); led_unread &= (uint8_t)~2; unread_txt = 0; }
 	if (id == A_CHATS) { if (!chat_keep) { chv = CHV_LIST; lst_row = 0; chat_from_ct = 0; } chat_keep = 0; led_unread &= (uint8_t)~2; unread_txt = 0; }
 	if (id == A_RECENT || id == A_CALL) { led_unread &= (uint8_t)~8; missed_calls = 0; }	// 1.6: the missed calls seen
@@ -3738,7 +3735,6 @@ static void app_key(int k)
 		else if (k == K_UP || k == K_DOWN) radio_step(k == K_UP ? 1 : -1);
 		scan_draw_part(0);
 		break;
-	case A_SCOPE: if (scope_key(k)) return; break;
 	case A_WEATHER: if (weather_key(k)) return; break;
 	case A_SIGNALS:
 		if (k == K_STAR) { an_clear(); mod_of(A_SIGNALS)->draw(1); }
@@ -4952,7 +4948,7 @@ void ui_tick(uint32_t ms)
 		}
 		{ int pn = pocsag_new(); if (pn && !(screen == S_APP && app_id == A_PAGER)) led_unread |= 4; if (pn && screen == S_APP && app_id == A_PAGER && page_view < 0) { list_set(npages, 0, pager_row); list_tall(); pager_draw(); } }
 		if (sstv_new() && screen == S_APP && app_id == A_SSTV) sstv_status();
-		if (screen == S_APP && app_id == A_SCOPE && scope_pass() != scope_seen) { scope_seen = scope_pass(); scope_sweep(); }
+		scope_slow();
 		hunt_slow();
 	}
 	redraw_acc += ms;

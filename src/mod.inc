@@ -15,6 +15,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_CLONE, 0, &clone_module },	// (Tools > Clone to radio)
 	{ 0xFF, 0, &sleep_module },	// (Settings > Sleep timer: no app, a tick and ui.c's setting)
 	{ A_RECENT, 0, &recent_module },	// (Recent: every signal heard)
+	{ A_SCOPE, 0, &scope_module },
 	{ A_HUNT, 0, &hunt_module },	// (Hunt: find a nearby transmitter, or fox-hunt)
 	{ A_PICKCT, 0, &pickct_module },	// (Pick contact)
 	{ A_PICKQ, 0, &pickq_module },	// (Pick time slot, color code, RAN)
@@ -83,6 +84,13 @@ void mod_atten_toggle(void) { rf_atten(!rf_atten_on()); }
 void mod_quick_tune(void) { rf_quick_tune(rv.hz); }
 void mod_scope_start(uint32_t center, uint32_t step) { scope_start(center, step); }
 void mod_scope_stop(void) { scope_stop(); }
+uint32_t mod_scope_center(void) { return scope_center(); }
+uint32_t mod_scope_step(void) { return scope_step(); }
+int16_t mod_scope_dbm(int i) { return scope_dbm[i]; }
+color_t mod_scol(int i) { return s_col[i]; }
+void mod_tiny_num(int x, int y, const char *s, color_t c) { tiny_num(x, y, s, c); }
+char *mod_put_fix(char *p, int32_t v, int decimals) { return put_fix(p, v, decimals); }
+void mod_scope_listen(uint32_t hz) { int was = vfo_clean(); scope_stop(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); }
 int mod_scope_pass(void) { return scope_pass(); }
 void mod_scope_peak(int *dbm, uint32_t *hz)	// the strongest point of the sweep done and its frequency
 {

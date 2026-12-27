@@ -26,6 +26,8 @@ extern const module_t graph_module;	// graph_app.c (C), or src/rust/graph.rs (th
 extern const module_t clone_module;	// clone_app.c (C), or src/rust/clone.rs (the default; "make CLONE=c")
 extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (the default; "make SLEEP=c")
 extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
+extern const module_t scope_module;	// scope_app.c (C), or src/rust/scope.rs (the default; "make SCOPE=c")
+void scope_slow(void);			// ui.c: every 100 ms (a sweep is done)
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
 extern const module_t pickct_module, pickq_module;	// pick_app.c (C), or src/rust/pick.rs (the default; "make PICK=c")
 extern const module_t text_module;	// text_app.c (C), or src/rust/text.rs (the default; "make TEXT=c")
@@ -92,6 +94,14 @@ void mod_scope_start(uint32_t center, uint32_t step);	// the receiver's sweep: 4
 void mod_scope_stop(void);
 int mod_scope_pass(void);		// full sweeps done
 void mod_scope_peak(int *dbm, uint32_t *hz);	// the strongest point of the last sweep and its frequency
+uint32_t mod_scope_center(void);
+uint32_t mod_scope_step(void);
+int16_t mod_scope_dbm(int i);
+uint8_t *mod_wf(void);			// 64 x 41 bytes, the scope's waterfall (WIRES-X's list shares them)
+color_t mod_scol(int i);		// the S-meter's 15 colours
+void mod_tiny_num(int x, int y, const char *s, color_t c);
+char *mod_put_fix(char *p, int32_t v, int decimals);	// 4071280, 5 -> "40.71280"
+void mod_scope_listen(uint32_t hz);	// leaves the scope for the VFO on this frequency
 void mod_hunt_go(uint32_t hz);		// leaves Hunt for the VFO on this frequency (the home screen, listening)
 void hunt_slow(void);			// ui.c: every 100 ms (hunt_app.c / hunt.rs)
 int hunt_fox(void);			// Hunt is in fox mode (the sweep is off)

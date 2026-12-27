@@ -196,6 +196,7 @@ int mod_iddb_name(uint32_t id, char *out)	// the database's name (else its calls
 	strncpy(out, name[0] ? name : call, 12); out[12] = 0; return 1;
 }
 void mod_app_title(const char *t) { app_title(t); }
+uint8_t *mod_wf(void) { return &wf[0][0]; }
 void mod_open_ched(void) { open_app(A_CHEDIT); }
 void mod_list_clear(void) { lst_n = 0; }
 int mod_mt_hit(int d) { return d == mt_tap && mt_ms < 1000; }
