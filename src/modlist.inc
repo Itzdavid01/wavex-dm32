@@ -103,3 +103,75 @@ int mod_comp_len(void) { return tx_clen; }
 void mod_comp_del(void) { tx_comp[--tx_clen] = 0; }
 int mod_text_send(void) { if (radio_text_send(tx_comp)) { tx_clen = 0; tx_comp[0] = 0; return 1; } return 0; }
 const char *mod_tx_why(void) { return radio_tx_why(); }
+void mod_zchan(int z, int i, mod_zc_t *c) { const chan_t *k = zone_chan(z, i); strncpy(c->name, k->name, 16); c->name[16] = 0; c->rx = k->rx; c->digital = k->digital; }
+int mod_zcount(void) { return zone_count(); }
+int mod_zlen(int z) { return zone_len(z); }
+const char *mod_zname(int z) { return zone_name(z); }
+int mod_zmine(int z) { return zone_is_mine(z); }
+int mod_zcode(int z) { return zone_is_codeplug(z); }
+int mod_zone_shown(int z) { return zone_shown(z); }
+int mod_cur_zone(void) { return radio_zone(); }
+int mod_cur_index(void) { return radio_index(); }
+void mod_select(int z, int i) { radio_select(z, i); }
+int mod_zone_ch(int z) { return radio_zone_ch(z); }
+int mod_zone_ch_set(int z, int on) { return radio_zone_ch_set(z, on); }
+int mod_zone_ch_count(void) { return radio_zone_ch_count(); }
+int mod_chan_skip(int z, int i) { return radio_chan_skip(z, i); }
+int mod_chan_skip_set(int z, int i, int on) { return radio_chan_skip_set(z, i, on); }
+int mod_prio(int *z, int *i) { return radio_prio(z, i); }
+void mod_set_prio(int z, int i) { radio_set_prio(z, i); }
+int mod_prio_on(void) { return settings[SET_PRIOW].v; }
+int mod_zone_delete(int z) { return radio_delete_zone(z); }
+int mod_zone_copy(int z) { return radio_copy_zone(z); }
+int mod_zone_new(const char *name) { return radio_new_zone(name); }
+int mod_zone_rename(int z, const char *name) { return chans_rename_zone(zone_mine_index(z), name); }
+int mod_zones_n(void) { return chans_zones(); }
+int mod_chan_move(int z, int from, int to) { return chans_move(zone_mine_index(z), from, to); }
+int mod_chan_remove(int z, int i) { return chans_remove(zone_mine_index(z), i); }
+void mod_mem_delete(int i) { radio_delete(ZONE_MEM, i); }
+void mod_mem_rename(int i, const char *name) { radio_rename(i, name); }
+int mod_offer(void) { return dmr_offer[0] != 0; }
+int mod_offer_save(void)		// the channel someone shared, into Memories
+{
+	char nm[17] = ""; uint32_t v[5] = { 0 }; int f = 0, n = 0; const char *s = dmr_offer;
+	while (*s && *s != '|' && n < 12) nm[n++] = *s++;
+	nm[n] = 0;
+	while (*s && f < 5) { s++; uint32_t x = 0; while (*s >= '0' && *s <= '9') x = x * 10 + (uint32_t)(*s++ - '0'); v[f++] = x; }
+	int w = *s == '|' ? s[1] == '1' : 1;
+	if (f >= 2 && radio_mem_add(nm, v[0], v[1], (uint16_t)v[2], (uint16_t)v[3], w)) { dmr_offer[0] = 0; return 1; }
+	return 0;
+}
+const char *mod_share_chan(int z, int i)	// share this channel over DMR (to the talk group you're on): the message
+{
+	const chan_t *c = zone_chan(z, i);
+	static char t[80]; char *p = put_s(t, "#WXH ");
+	for (int k = 0; k < 12 && c->name[k]; k++) *p++ = c->name[k] == '|' ? ' ' : c->name[k];
+	*p++ = '|'; p = put_u(p, c->rx, 1, ' '); *p++ = '|'; p = put_u(p, c->tx, 1, ' '); *p++ = '|'; p = put_u(p, c->rx_tone, 1, ' ');
+	*p++ = '|'; p = put_u(p, c->tx_tone, 1, ' '); *p++ = '|'; *p++ = c->wide ? '1' : '0'; *p = 0;
+	if (rv.mode != 1) return "Sharing goes over DMR: switch to DMR";
+	return radio_text_send(t) ? "Channel shared" : radio_tx_why();
+}
+void mod_ched_edit(int z, int i) { ched_open(z, i, zone_chan(z, i)); }
+void mod_ched_add(int z)		// a new channel after this one: what the radio is on now
+{
+	chan_t c; memset(&c, 0, sizeof c);
+	if (radio_is_vfo()) {
+		static const uint8_t rec[9] = { 0, 1, 3, 2, 4, 5, 6, 7, 8 };	// the card's modes (FM DMR P25 NXDN NXDN96 dPMR YSF M17 D-STAR) as the record's
+		c.rx = rv.hz; c.tx = radio_tx_hz(); c.rx_tone = radio_tone(); c.tx_tone = radio_tx_tone(); c.wide = (uint8_t)radio_wide();
+		c.digital = rv.mode <= 8 ? rec[rv.mode] : 0;	// 1.4: the VFO's mode (only DMR was kept: a P25 or NXDN frequency became an FM channel)
+		if (!c.digital && (rv.mode == 9 || rv.am)) c.am = rv.mode == 9 ? 2 : 1;	// SSB / AM (the air band): receive only
+		strcpy(c.name, "New");
+	}
+	else c = *zone_chan(radio_zone(), radio_index());
+	c.cc = c.cc ? c.cc : 1; c.ts = c.ts ? c.ts : 1;
+	ed_back_app = lst_n ? lst_i + 1 : 0;
+	ched_open(z, -1, &c);
+}
+void mod_open_find(void) { open_app(A_FIND); }
+void mod_set_app_channels(void) { app_id = A_CHANNELS; }
+void mod_list_icon(void (*f)(int i, int x, int y, color_t bg), int w) { lst_icon = f; lst_icon_w = w; }
+int mod_list_top(void) { return lst_top; }
+void mod_list_set_sel(int i) { lst_i = i; }
+void mod_list_set_top(int t) { lst_top = t; }
+void mod_list_row(int i) { list_row(i); }
+int mod_lrows(void) { return LROWS; }

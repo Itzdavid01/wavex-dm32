@@ -29,6 +29,7 @@ extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs 
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
 extern const module_t pickct_module, pickq_module;	// pick_app.c (C), or src/rust/pick.rs (the default; "make PICK=c")
 extern const module_t text_module;	// text_app.c (C), or src/rust/text.rs (the default; "make TEXT=c")
+extern const module_t channels_module, zones_module;	// zones_app.c (C), or src/rust/zones.rs (the default; "make ZONES=c")
 extern const module_t qmenu_module;	// qmenu_app.c (C), or src/rust/qmenu.rs (the default; "make QMENU=c")
 extern const module_t waypts_module;	// waypts_app.c (C), or src/rust/waypts_app.rs (the default; "make WAYPTS=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
@@ -188,3 +189,49 @@ int mod_comp_len(void);
 void mod_comp_del(void);
 int mod_text_send(void);		// sends the line; 1 when it went (the line is empty then)
 const char *mod_tx_why(void);
+// Channels and Zones
+typedef struct { char name[17]; uint32_t rx; uint8_t digital; } mod_zc_t;	// a channel of a zone, as the list shows it
+void channels_open(int z);		// the channels of zone z (the channel editor comes back here)
+void channels_draw(void);
+void zones_open(void);
+int zones_typing(void);			// a zone's new name is being typed
+void mod_zchan(int z, int i, mod_zc_t *c);
+int mod_zcount(void);
+int mod_zlen(int z);
+const char *mod_zname(int z);
+int mod_zmine(int z);			// one of your own zones
+int mod_zcode(int z);			// an old radio zone (read only)
+int mod_zone_shown(int z);		// the zones list shows it
+int mod_cur_zone(void);
+int mod_cur_index(void);
+void mod_select(int z, int i);		// channel mode on zone z, channel i
+int mod_zone_ch(int z);			// the zone is ticked (channel mode)
+int mod_zone_ch_set(int z, int on);
+int mod_zone_ch_count(void);
+int mod_chan_skip(int z, int i);
+int mod_chan_skip_set(int z, int i, int on);
+int mod_prio(int *z, int *i);
+void mod_set_prio(int z, int i);
+int mod_prio_on(void);			// Settings: priority channel on
+int mod_zone_delete(int z);
+int mod_zone_copy(int z);
+int mod_zone_new(const char *name);
+int mod_zone_rename(int z, const char *name);
+int mod_zones_n(void);			// the zones of yours
+int mod_chan_move(int z, int from, int to);
+int mod_chan_remove(int z, int i);
+void mod_mem_delete(int i);
+void mod_mem_rename(int i, const char *name);
+int mod_offer(void);			// a channel shared to you is waiting
+int mod_offer_save(void);		// saves it to Memories: 1 when done
+const char *mod_share_chan(int z, int i);	// shares channel i over DMR: the message to show
+void mod_ched_edit(int z, int i);	// the channel editor on it
+void mod_ched_add(int z);		// ... on a new one after the chosen, from what the radio is on
+void mod_open_find(void);
+void mod_set_app_channels(void);	// the open app is Channels
+void mod_list_icon(void (*f)(int i, int x, int y, color_t bg), int w);	// a picture at the left of each row
+int mod_list_top(void);
+void mod_list_set_sel(int i);
+void mod_list_set_top(int t);
+void mod_list_row(int i);		// one row drawn again
+int mod_lrows(void);			// rows on the screen

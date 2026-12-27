@@ -2439,95 +2439,12 @@ static void app_leave(void);
 #include "extras.inc"
 #include "cwb.inc"
 
-// ---- channels and zones ----
-static int ch_zone;
-static void ch_row(int i, char *a, char *b)
-{
-	const chan_t *c = zone_chan(ch_zone, i);
-	strncpy(a, c->name, 16); a[16] = 0;	// 1.7: the whole name (11 letters were shown, with nothing to say the rest was cut)
-	char *p = put_freq(b, c->rx, 3);
-	static const char *const dtag[9] = { "", " DMR", " NXDN", " P25", " NX96", " dPMR", " YSF", " M17", " DS" };	// EA7JRS: which mode (it showed " D"); 1.7: dPMR, NXDN96
-	// 1.7: the name first: a mode tag that would cut it is left out ("NXDN N..  441.200 NXDN"; the home screen shows the mode)
-	if (c->digital && gfx_text_w(&f_small, a) + gfx_text_w(&f_small, b) + gfx_text_w(&f_small, dtag[c->digital <= 8 ? c->digital : 5]) + 10 <= 188)
-		p = put_s(p, dtag[c->digital <= 8 ? c->digital : 5]);
-	if (radio_chan_skip(ch_zone, i)) put_s(p, "  skip");	// 1.3: left out of scans (4 changes it)
-}
-// 1.1.3: the zones the list shows (zmap): WaveX's own unless Settings hides it, Memories and Repeaters only with
-// channels in them (GitHub #18: the zones that come with WaveX should go), old radio zones unless hidden (radio.c)
-static uint8_t zmap[200]; static int zmap_n;
+// ---- channels and zones (zones_app.c / src/rust/zones.rs) ----
+// 1.1.3: the zones the list shows: WaveX's own unless Settings hides it, Memories and Repeaters only with channels in them
+// (GitHub #18: the zones that come with WaveX should go), old radio zones unless hidden (radio.c)
 static int zone_shown(int z) { if (z == 0) return !settings[SET_ZWX].v; if (z == 1 || z == 2) return zone_len(z) > 0; return 1; }
 int ui_zone_shown(int z) { return zone_shown(z); }	// 1.4.1: the PC lists the zones as the ZONES app does
-static void zmap_build(void) { zmap_n = 0; for (int z = 0; z < zone_count() && zmap_n < 200; z++) if (zone_shown(z)) zmap[zmap_n++] = (uint8_t)z; if (!zmap_n) zmap[zmap_n++] = 0; }
-static int zmap_pos(int z) { for (int i = 0; i < zmap_n; i++) if (zmap[i] == z) return i; return 0; }
-static int zmap_step(int z, int d) { zmap_build(); int p = zmap_pos(z); return zmap[(p + d + zmap_n) % zmap_n]; }
-static void zone_row(int i, char *a, char *b)
-{
-	int z = i < zmap_n ? zmap[i] : 0;
-	strncpy(a, zone_name(z), 14); a[14] = 0;
-	char *p = put_u(b, (uint32_t)zone_len(z), 1, ' ');
-	put_s(p, zone_is_codeplug(z) ? " ch  old" : " ch");
-}
-// 1.3: channel mode. A box at the left of each zone: ticked (0 in the list), the zone is one of those Up / Down and
-// the knob run through on the home screen, and that "My zones" scans
-#define ZTICK_W 14
-static void zone_tick_icon(int i, int x, int y, color_t bg)
-{
-	int z = i < zmap_n ? zmap[i] : 0;
-	int checked = radio_zone_ch(z);
-	color_t row[ZTICK_W];
-	for (int line = 0; line < ZTICK_W; line++) {
-		int edge = line < ZTICK_W / 2 ? line : ZTICK_W - 1 - line;
-		gfx_round_row(row, ZTICK_W, 4, edge, checked ? C_GREEN : C_DIM, bg);
-		if (!checked && edge >= 2) gfx_round_row(row + 2, ZTICK_W - 4, 3, edge - 2, bg, C_DIM);
-		if (checked) {
-			for (int k = 0; k < 3; k++) if (line == 7 + k || line == 8 + k) row[3 + k] = row[4 + k] = C_BG;
-			for (int k = 0; k < 5; k++) if (line == 8 - k || line == 9 - k) row[6 + k] = row[7 + k] = C_BG;
-		}
-		gfx_row(x, y + line, row, ZTICK_W);
-	}
-}
-static void zones_list_set(int sel) { list_set(zmap_n, sel, zone_row); lst_icon = zone_tick_icon; lst_icon_w = ZTICK_W; }
-static char ch_title[24];
-static int ch_edit, ch_tap = -1, ch_tapi; static char ch_name[12]; static uint32_t ch_tap_ms;
-static void channels_open(int z)
-{
-	ch_zone = z;
-	list_set(zone_len(z), z == radio_zone() && !radio_is_vfo() ? radio_index() : 0, ch_row);
-	strncpy(ch_title, zone_name(z), 16); ch_title[16] = 0;
-}
-static void channels_draw(void)
-{
-	if (ch_edit) { app_title("Rename"); gfx_round(CARD_X, 120, CARD_W, 40, 12, C_CARD, C_BG); gfx_text(&f_med, 16, 128, ch_name[0] ? ch_name : "", C_TEXT, C_CARD);
-		gfx_fill(16 + gfx_text_w(&f_med, ch_name) + 1, 130, 2, 20, C_BLUE);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 180, "Letters on 2-9, 0 space", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 196, "OK: save   Back: delete / leave", C_DIM, C_BG); return; }
-	list_draw(ch_title, ch_zone == ZONE_MEM ? (lst_n ? (dmr_offer[0] ? "8: save the shared channel" : "OK: listen   *: delete   #: rename   0: share   4: scan skip") : "Tools > Save VFO adds channels")	// 1.7: the keys written out (two lines)
-		: zone_is_mine(ch_zone) ? (lst_n ? "OK: listen   #: edit   5: add   *: delete   2 8: move" : "5: add a channel here") : ch_zone == 0 ? "OK: listen   4: scan skip   1: find" : "OK: listen   P1 P2: zone   1: find");
-	if (!lst_n) empty_card(IC_CHANNELS, C_GREEN, "No channels yet", ch_zone == ZONE_MEM ? "Tools > Save VFO keeps what you hear" : zone_is_mine(ch_zone) ? "5 adds the one the radio is on" : "This zone is empty");	// 1.7: it was a blank page
-}
-static int zdel_z = -1;		// 1.1.3: * twice deletes a zone of yours (the second within 3 s: del_ms)
-// 1.3: one of your zones renamed on the radio (7 in the zone list): letters on the keys as for a channel's name
-static int zr_on, zr_z; static char zr_buf[17];
-static void multitap(char *s, int max, int k);
-static void zren_draw(void)
-{
-	char t[80], *p = put_s(t, zr_buf); put_s(p, "_");
-	app_title("Zone name");
-	gfx_round(CARD_X, 70, CARD_W, 70, 14, C_CARD, C_BG);
-	gfx_text_c(gfx_text_w(&f_med, t) <= CARD_W - 16 ? &f_med : &f_small, SAFE_W / 2, 94, t, C_TEXT, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 262, "0-9: letters   #: delete", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: save   Back: leave it", C_DIM, C_BG);
-}
-static const char *zone_hint(void)
-{
-	int z = lst_n && lst_i < zmap_n ? zmap[lst_i] : -1;
-	return z >= 0 && zone_is_mine(z) ? (zdel_z == z ? "* again: delete this zone" : "OK: open   0: tick   #: new zone   *: delete   7: rename")	// 1.7: written out (two lines)
-		: z >= 0 && zone_is_codeplug(z) ? "OK: open   0: tick   5: copy to my zones" : "OK: open   0: tick   #: new zone";
-}
-static void zones_draw(void)
-{
-	if (zr_on) { zren_draw(); return; }
-	list_draw("Zones", zone_hint());
-}
+void channels_open(int z); void channels_draw(void); void zones_open(void); int zones_typing(void);	// (zones_app.c / zones.rs)
 
 // ---- scan ----
 static void scan_draw_part(int full)
@@ -3562,8 +3479,6 @@ static void app_draw(void)
 	case A_CHATS: chats_draw(); return;
 	case A_DV: dvapps_draw(); return;	// EA7JRS
 	case A_IMAGES: images_draw(); return;	// EA7JRS (PR #123)
-	case A_CHANNELS: channels_draw(); return;
-	case A_ZONES: zones_draw(); return;
 	case A_SCAN: scan_draw_part(1); return;
 	case A_SCOPE: scope_draw_part(1); return;
 	case A_WEATHER: weather_draw(); return;
@@ -3604,7 +3519,7 @@ static void open_app(int id)
 	p25_editing = 0;			// (a number half typed in the P25 app, left by any way)
 	if (id == A_CHANNELS || id == A_ZONES) chans_refresh();	// test build: a zone table read wrong once is read again (chans.c)
 	if (id == A_CHANNELS) channels_open(radio_zone());
-	if (id == A_ZONES) { zmap_build(); zdel_z = -1; zones_list_set(zmap_pos(radio_zone())); }
+	if (id == A_ZONES) zones_open();
 	ysf_wx_list = 0; if (id == A_WIRESX) wiresx_open();	// (EA7JRS: its rooms' list shares the scope's waterfall)
 	if (id == A_SCOPE) scope_open();
 	if (id == A_TEXT) { radio_text_listen(1); led_unread &= (uint8_t)~2; unread_txt = 0; }
@@ -3665,22 +3580,7 @@ static void app_key(int k)
 	if (app_id == A_CHEDIT) { ched_key(k); return; }
 	if (app_id == A_PICKCT) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_PICKQ) { mod_of(app_id)->key(k); return; }
-	if (app_id == A_ZONES && zr_on) {		// 1.3: typing a zone's new name
-		int n = (int)strlen(zr_buf);
-		if (k >= K_0 && k <= K_9) multitap(zr_buf, 16, k);
-		else if (k == K_HASH) { if (n) zr_buf[n - 1] = 0; mt_tap = -1; }
-		else if (k == K_BACK) zr_on = 0;
-		else if (k == K_OK) {
-			zr_on = 0;
-			int ok = n && chans_rename_zone(zone_mine_index(zr_z), zr_buf);
-			zones_draw();
-			if (n) toast(ok ? "Renamed" : "Not renamed");
-			return;
-		}
-		else return;
-		zones_draw();
-		return;
-	}
+	if (app_id == A_ZONES && zones_typing()) { mod_of(app_id)->key(k); return; }	// a zone's new name is typed: its keys come first, Back too
 	if (app_id == A_NUMENT) { nument_key(k); return; }
 	if (k == K_BACK && app_id == A_FIND && find_back()) return;
 	if (k == K_BACK && app_id == A_VOR && vor_back()) return;
@@ -3695,7 +3595,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_INBOX && inbox_back()) return;	// EA7JRS
 	if (k == K_BACK && app_id == A_CHATS && chats_back()) return;
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
-	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
+	if (k == K_BACK && app_id == A_CHANNELS && mod_of(app_id)->back()) return;	// a memory's new name is typed
 	if (k == K_BACK && app_id == A_CONTACTS && contacts_back()) return;
 #ifndef WAVEX_NO_SAT
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }
@@ -3832,96 +3732,6 @@ static void app_key(int k)
 		cb_i = lst_i;
 		if (k == K_OK) { int was = vfo_clean(); radio_vfo(cb_hz(cb_i)); screen = S_HOME; home_draw(); vfo_clean_note(was); return; }
 		if (k == K_HASH) cb_mod_toggle();
-		break;
-	case A_CHANNELS:
-		if (ch_edit) {				// renaming a memory: multi-tap letters
-			int n = (int)strlen(ch_name);
-			if (k >= K_0 && k <= K_9) {
-				static const char *const nt[10] = { " 0", "-/1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
-				int d = k - K_0, m = (int)strlen(nt[d]);
-				if (d == ch_tap && ch_tap_ms < 1000 && n) { ch_tapi = (ch_tapi + 1) % m; ch_name[n - 1] = nt[d][ch_tapi]; }
-				else if (n < 11) { ch_tapi = 0; ch_name[n] = nt[d][0]; ch_name[n + 1] = 0; }
-				ch_tap = d; ch_tap_ms = 0;
-			} else if (k == K_OK) { if (n) radio_rename(lst_i, ch_name); ch_edit = 0; channels_open(ZONE_MEM); toast("Renamed"); }
-			channels_draw(); return;
-		}
-		if (channels_key11(k)) return;
-		if (k == K_8 && ch_zone == ZONE_MEM && dmr_offer[0]) {	// save the channel someone shared
-			char nm[17] = ""; uint32_t v[5] = { 0 }; int f = 0, n = 0; const char *s = dmr_offer;
-			while (*s && *s != '|' && n < 12) nm[n++] = *s++;
-			nm[n] = 0;
-			while (*s && f < 5) { s++; uint32_t x = 0; while (*s >= '0' && *s <= '9') x = x * 10 + (uint32_t)(*s++ - '0'); v[f++] = x; }
-			int w = *s == '|' ? s[1] == '1' : 1;
-			if (f >= 2 && radio_mem_add(nm, v[0], v[1], (uint16_t)v[2], (uint16_t)v[3], w)) { dmr_offer[0] = 0; channels_open(ZONE_MEM); toast("Shared channel saved"); }
-			else toast("Memories full or bad channel");
-			channels_draw(); return;
-		}
-		if (k == K_0 && lst_n) {			// share this channel over DMR (to the talk group you're on)
-			const chan_t *c = zone_chan(ch_zone, lst_i);
-			char t[80], *p = put_s(t, "#WXH ");
-			for (int i = 0; i < 12 && c->name[i]; i++) *p++ = c->name[i] == '|' ? ' ' : c->name[i];
-			*p++ = '|'; p = put_u(p, c->rx, 1, ' '); *p++ = '|'; p = put_u(p, c->tx, 1, ' '); *p++ = '|'; p = put_u(p, c->rx_tone, 1, ' ');
-			*p++ = '|'; p = put_u(p, c->tx_tone, 1, ' '); *p++ = '|'; *p++ = c->wide ? '1' : '0'; *p = 0;
-			if (rv.mode != 1) { toast("Sharing goes over DMR: switch to DMR"); return; }
-			toast(radio_text_send(t) ? "Channel shared" : radio_tx_why());
-			return;
-		}
-		if (k == K_HASH && ch_zone == ZONE_MEM && lst_n) { ch_edit = 1; ch_name[0] = 0; ch_tap = -1; channels_draw(); return; }
-		if (k == K_OK && lst_n) { radio_select(ch_zone, lst_i); screen = S_HOME; home_draw(); return; }
-		if (k == K_STAR && ch_zone == ZONE_MEM && lst_n) {
-			radio_delete(ZONE_MEM, lst_i);
-			channels_open(ZONE_MEM); channels_draw(); toast("Deleted"); return;
-		}
-		if ((k == K_P1 || k == K_P2) && zone_count() > 1) {
-			channels_open(zmap_step(ch_zone, k == K_P2 ? 1 : -1));	// 1.1.3: the shown zones only
-			channels_draw(); return;
-		}
-		list_key(k);
-		break;
-	case A_ZONES:
-		if (zones_key11(k)) return;
-		if (k == K_OK && lst_n) { channels_open(zmap[lst_i]); app_id = A_CHANNELS; channels_draw(); return; }
-		if (k == K_STAR && lst_n && zone_is_mine(zmap[lst_i])) {	// 1.1.3: delete one of your zones (* twice)
-			int z = zmap[lst_i];
-			if (zdel_z != z || del_ms > 3000) { zdel_z = z; del_ms = 0; zones_draw(); return; }
-			toast("Deleting...");
-			int ok = radio_delete_zone(z);	// 1.2: the zone in use follows the numbers
-			zdel_z = -1;
-			zmap_build(); zones_list_set(lst_i < zmap_n ? lst_i : zmap_n - 1);
-			toast(ok ? "Zone deleted" : "Couldn't delete it"); zones_draw(); return;
-		}
-		if (k == K_0 && lst_n) {		// 1.3: in channel mode, or out of it
-			int z = zmap[lst_i], on = !radio_zone_ch(z);
-			zdel_z = -1;
-			if (!radio_zone_ch_set(z, on)) { toast("Couldn't save that"); return; }
-			// 1.3.1: ticked while the radio is on a zone that isn't ticked (or on the VFO): the radio goes to it, its
-			// first channel, so home shows the zone just picked (it stayed on the old zone before)
-			int moved = on && zone_len(z) && (radio_is_vfo() || !radio_zone_ch(radio_zone()));
-			if (moved) radio_select(z, 0);
-			zones_draw();
-			toast(!on ? "Out of channel mode" : moved ? "In channel mode: on this zone now" : radio_zone_ch_count() > 1 ? "In channel mode with the others" : zone_len(z) ? "In channel mode" : "In channel mode (no channels yet)");
-			return;
-		}
-		if (k == K_7 && lst_n && zone_is_mine(zmap[lst_i])) {	// 1.3: rename one of your zones
-			zr_z = zmap[lst_i]; zr_on = 1; mt_tap = -1;
-			strncpy(zr_buf, zone_name(zr_z), 16); zr_buf[16] = 0;
-			zones_draw(); return;
-		}
-		if (k == K_STAR && lst_n) {		// 1.3: not one of yours: say why * does nothing here
-			int z = zmap[lst_i];
-			toast(z == 0 ? "Built in. Settings can hide it" : z == ZONE_MEM ? "Open it: * deletes a memory" : z == ZONE_RPT ? "Loaded from the PC page"
-				: zone_is_codeplug(z) ? "Old zone: 5 copies it" : "Part of this firmware");
-			return;
-		}
-		if (k == K_5 && lst_n && zone_is_codeplug(zmap[lst_i])) {	// 1.1.3: an old radio zone into your zones
-			toast("Copying...");
-			int nz = radio_copy_zone(zmap[lst_i]);
-			zmap_build(); zones_list_set(nz >= 0 ? zmap_pos(nz) : lst_i);
-			toast(nz >= 0 ? "Copied to your zones" : "No room for another zone"); zones_draw(); return;
-		}
-		zdel_z = -1;
-		list_key(k);
-		if (k == K_UP || k == K_DOWN) list_hint(zone_hint());
 		break;
 	case A_SCAN:
 		if (k == K_OK) radio_scan(!radio_scanning());
@@ -4976,7 +4786,7 @@ void ui_tick(uint32_t ms)
 	{ static uint8_t once; if (!once) { once = 1; if (saved.x[136] == 1) radio_dual(1); } }	// 1.3: dual watch as it was at power-off
 	{ static uint32_t up_ms, ib_seq; up_ms += ms; inbox_clock(rv.hour, rv.minute, up_ms / 60000u); dmr_clock_min = (uint16_t)(rv.hour * 60 + rv.minute);	// EA7JRS: the inbox's clock; a new message shows
 	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS) && inbox_seq != inbox_drawn_seq) app_draw(); } }	// (not again for what it showed when opened)
-	keys11_tick(ms); star_tick(ms); gw_tick(ms); contacts_tick(ms); ssdv_tick(); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
+	keys11_tick(ms); star_tick(ms); gw_tick(ms); contacts_tick(ms); ssdv_tick(); mt_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); pass_alarm_tick(ms);
 	dmrchk_track(ms);
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }
@@ -5031,7 +4841,7 @@ void ui_tick(uint32_t ms)
 		uint32_t lim = al[settings[SET_AUTOLOCK].v % 5];
 		if (lim && !key_lock && idle_key_ms > lim && screen != S_PIN) { key_lock = 1; if (screen == S_HOME) { status_bar(); toast("Keys locked"); } }
 	}
-	mo_tap_ms += ms; ch_tap_ms += ms;
+	mo_tap_ms += ms;
 	morse_air_tick();
 	cwb_tick(ms);		// the CW beacon and the fox (cwb.inc)
 	{ static uint32_t ca; if (screen == S_APP && app_id == A_MORSE && mo_page && (ca += ms) >= 1000) { ca = 0; cwb_draw(0); } }
