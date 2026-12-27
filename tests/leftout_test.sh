@@ -87,5 +87,8 @@ check "  the radio still takes keys at home (Up, Down, #)" "$(run $less "up down
 build $less TONE
 check "without TONE (a Tools row, not on the app screen): the app screen is the same" "$(run $less apps)" "$ALL"
 check "  opened some other way: the message" "$(run $less "open:224 msg app")" "Not in this firmware|home|"
+build $less DTMF
+check "without DTMF (a Tools row): the app screen is the same" "$(run $less apps)" "$ALL"
+check "  opened some other way: the message" "$(run $less "open:233 msg app")" "Not in this firmware|home|"
 rm -f build/sim_h
 [ $fails = 0 ] && echo "features left out: all passed" || { echo "features left out: $fails failed"; exit 1; }

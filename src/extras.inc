@@ -99,36 +99,6 @@ static int wp_bearing(int32_t la, int32_t lo)		// degrees from north, 0-359 (gre
 }
 
 // ---- DTMF dialer: type a sequence, # sends it on the air (FM), 100 ms a digit ----
-static char df_txt[24]; static int df_n;
-static void dtmf_draw(int full)
-{
-	if (full) { app_title("DTMF dialer"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "0-9 * #: digits   P1 P2: A B", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: send on air   Back: delete", C_DIM, C_BG); }
-	gfx_round(CARD_X, 60, CARD_W, 70, 14, C_CARD, C_BG);
-	if (df_n) text_fit(&f_big, 14, 82, df_txt, C_TEXT, C_CARD, SAFE_W - 10);
-	else gfx_text_c(&f_med, SAFE_W / 2, 84, "Type digits", C_SEP, C_CARD);
-	gfx_round(CARD_X, 140, CARD_W, 110, 14, C_CARD, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 150, "Repeater control, autopatch,", C_DIM, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 166, "EchoLink and AllStar nodes", C_DIM, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 194, "While talking on FM, the", C_DIM, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 210, "keypad sends DTMF too", C_DIM, C_CARD);
-}
-static int dtmf_back(void) { if (!df_n) return 0; df_txt[--df_n] = 0; dtmf_draw(0); return 1; }
-static void dtmf_key(int k)
-{
-	char c = 0;
-	if (k >= K_0 && k <= K_9) c = (char)('0' + k - K_0);
-	else if (k == K_STAR) c = '*'; else if (k == K_HASH) c = '#'; else if (k == K_P1) c = 'A'; else if (k == K_P2) c = 'B';
-	if (c) { if (df_n < 22) { df_txt[df_n++] = c; df_txt[df_n] = 0; } dtmf_draw(0); return; }
-	if (k != K_OK || !df_n) return;
-	if (rv.mode) { toast("DTMF needs an FM channel"); return; }
-	if (!radio_ptt(1)) { toast(radio_tx_why()); return; }
-	delay_ms(dtmflead_ms[settings[SET_DTMFLEAD].v % 6]);	// EA7JRS (#66): Settings > FM > DTMF lead-in, for repeaters and EchoLink
-	for (int i = 0; i < df_n; i++) { radio_dtmf(df_txt[i]); delay_ms(100); radio_tick_dtmf_off(); delay_ms(60); }
-	delay_ms(150); radio_ptt(0);
-	toast("Sent");
-	dtmf_draw(1);
-}
-
 // ---- WIRES-X: search the node, connect to a room by its 5-digit ID, disconnect (YSF channel; the node answers) ----
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): and the node's rooms (P1: all, P2: the FCS ones, by a search for
 // "FCS"), 20 at a time, to pick one and connect; three digits and # link an FCS room by DTMF, as a Yaesu radio does

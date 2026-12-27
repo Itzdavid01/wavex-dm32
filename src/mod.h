@@ -30,6 +30,7 @@ extern const module_t cb_module;	// cb_app.c (C), or src/rust/cb.rs (the default
 extern const module_t repeaters_module;	// repeaters_app.c (C), or src/rust/repeaters.rs ("make REPEATERS=c")
 extern const module_t dual_module;	// dual_app.c (C), or src/rust/dual.rs ("make DUAL=c")
 extern const module_t tone_module;	// tone_app.c (C), or src/rust/tone.rs ("make TONE=c")
+extern const module_t dtmf_module;	// dtmf_app.c (C), or src/rust/dtmf.rs ("make DTMF=c")
 extern const module_t scan_module;	// scan_app.c (C), or src/rust/scan.rs (the default; "make SCAN=c")
 extern const module_t scope_module;	// scope_app.c (C), or src/rust/scope.rs (the default; "make SCOPE=c")
 void scope_slow(void);			// ui.c: every 100 ms (a sweep is done)
@@ -283,6 +284,8 @@ int mod_level(void);
 void mod_tone_ok(void);
 void mod_tone_again(void);
 void mod_tone_swap(void);
+int mod_dtmf_send(const char *txt, int n);
+int mod_text_fit(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg, int right);
 void mod_rpt_open(void);
 int mod_rpt_detail(int i, char *t);
 void mod_rpt_listen(int i);

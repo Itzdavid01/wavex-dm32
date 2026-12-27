@@ -243,6 +243,17 @@ int mod_level(void) { return rf_level(); }
 void mod_tone_ok(void) { int f = tonefind.kind; tone_leave(1); toast(f ? "Kept: receive and transmit" : "Nothing found"); open_app(A_TOOLS); }
 void mod_tone_again(void) { tonefind_reset(); }
 void mod_tone_swap(void) { saved.x[45] ^= 1; tonefind_dcs_swap = saved.x[45] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
+int mod_dtmf_send(const char *txt, int n)	// OK in the dialer: the digits on the air (FM), 100 ms each; 1 when it was sent
+{
+	if (rv.mode) { toast("DTMF needs an FM channel"); return 0; }
+	if (!radio_ptt(1)) { toast(radio_tx_why()); return 0; }
+	delay_ms(dtmflead_ms[settings[SET_DTMFLEAD].v % 6]);	// EA7JRS (#66): Settings > FM > DTMF lead-in, for repeaters and EchoLink
+	for (int i = 0; i < n; i++) { radio_dtmf(txt[i]); delay_ms(100); radio_tick_dtmf_off(); delay_ms(60); }
+	delay_ms(150); radio_ptt(0);
+	toast("Sent");
+	return 1;
+}
+int mod_text_fit(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg, int right) { return text_fit(f, x, y, s, fg, bg, right); }
 void mod_rpt_open(void) { rpt_open_now(); }
 int mod_rpt_detail(int i, char *t)		// the town and tone line of repeater i; which hint goes under it (0 nearest first, 1 last position, 2 by area)
 {

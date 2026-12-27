@@ -1450,6 +1450,9 @@ static int app_out(int id)
 #ifdef WAVEX_NO_SCOPE
 	if (id == A_SCOPE) return 1;
 #endif
+#ifdef WAVEX_NO_DTMF
+	if (id == A_DTMF) return 1;
+#endif
 #ifdef WAVEX_NO_TONE
 	if (id == A_TONE) return 1;
 #endif
@@ -3419,7 +3422,6 @@ static void app_draw(void)
 	case A_CLOCK: clock_draw(); return;
 	case A_TOOLS: tools_draw(); return;
 	case A_MORSE: morse_draw(1); return;
-	case A_DTMF: dtmf_draw(1); return;
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
 	case A_SSDV: ssdv_open(); return;
@@ -3558,7 +3560,7 @@ static void app_key(int k)
 		if (app_id == A_DMRCHK || app_id == A_P25) { dvapps_back(app_id); return; }	// EA7JRS: back to DV
 		if (app_id == A_RADIOCHK || app_id == A_RSSI || app_id == A_TONE || app_id == A_REF || app_id == A_CLONE || app_id == A_SMETER) { if (app_id == A_TONE) tone_leave(0); open_app(A_TOOLS); return; }
 		if (app_id == A_MORSE) { if (!morse_back()) open_app(A_TOOLS); return; }
-		if (app_id == A_DTMF) { if (!dtmf_back()) open_app(A_TOOLS); return; }
+		if (app_id == A_DTMF) { if (!mod_of(app_id)->back()) open_app(A_TOOLS); return; }
 		if (app_id == A_WIRESX) { if (!wiresx_back()) dvapps_back(A_WIRESX); return; }
 		if (app_id == A_INBOX || app_id == A_CHATS || (msg_from && (app_id == A_APRS || app_id == A_PAGER || app_id == A_TEXT))) { msgs_back(app_id); return; }	// EA7JRS: back to MESSAGES
 		if (app_id == A_GW) { if (!gw_back()) dvapps_back(A_GW); return; }
@@ -3654,7 +3656,6 @@ static void app_key(int k)
 		}
 		break;
 	case A_MORSE: morse_key(k); return;
-	case A_DTMF: dtmf_key(k); return;
 	case A_WIRESX: wiresx_key(k); return;
 	case A_GW: gw_key(k); return;
 	case A_SSDV: ssdv_key(k); return;

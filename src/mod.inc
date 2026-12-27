@@ -27,6 +27,9 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 #ifndef WAVEX_NO_SCAN
 	{ A_SCAN, 0, &scan_module },
 #endif
+#ifndef WAVEX_NO_DTMF
+	{ A_DTMF, 0, &dtmf_module },
+#endif
 #ifndef WAVEX_NO_TONE
 	{ A_TONE, 0, &tone_module },
 #endif
