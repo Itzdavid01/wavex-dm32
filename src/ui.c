@@ -3206,7 +3206,6 @@ static void sat_work(void) {}
 #endif
 
 // ---- contacts (1.7: contacts.inc, a page for each mode) ----
-static void qm_open(void);			// test build: the quick menu (qmenu.inc)
 // DMR privacy (crypt.h) in saved.x: [64] type, [65..66] basic key, [67] key ID, [68..99] key (the PC page), [100] encrypt TX
 void ui_crypt_apply(void)
 {
@@ -3502,7 +3501,6 @@ static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	/
 const char *ui_cy_pos(void) { return cy_pos(); }	// (sim tests) the place shown on the home screen
 void ui_key_action(int a) { key_action(a); }	// (sim tests) a key action by its number
 #include "pickq.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
-#include "qmenu.inc"		// test build: the quick menu
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
 #include "ssdv.h"
 #ifndef WAVEX_NO_SSTV
@@ -3643,7 +3641,6 @@ static void app_draw(void)
 	case A_CHATS: chats_draw(); return;
 	case A_DV: dvapps_draw(); return;	// EA7JRS
 	case A_IMAGES: images_draw(); return;	// EA7JRS (PR #123)
-	case A_QMENU: qm_draw(); return;
 	case A_CHANNELS: channels_draw(); return;
 	case A_ZONES: zones_draw(); return;
 	case A_SCAN: scan_draw_part(1); return;
@@ -3745,7 +3742,7 @@ static void app_key(int k)
 {
 	if (app_id == A_KEYTEST) { const module_t *m = mod_of(app_id); if (k == K_BACK) m->back(); else m->key(k); return; }	// every key is a test key (keytest_app.c): Back three times leaves
 	if (app_id == A_CALL) { call_key(k); return; }
-	if (app_id == A_QMENU) { qm_key(k); return; }
+	if (app_id == A_QMENU) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
 	if (app_id == A_CHEDIT) { ched_key(k); return; }
 	if (app_id == A_PICKCT) { cy_pick_key(k); return; }

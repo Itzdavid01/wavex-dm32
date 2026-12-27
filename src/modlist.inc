@@ -52,3 +52,7 @@ void mod_wp_rose(int cx, int cy, int r, int fix, int there, int b, int course)	/
 	else { wp_arrow(cx, cy, r, b, 4, C_GREEN); circle(cx, cy, 10, C_TEXT, C_CARD); }
 }
 int mod_units(void) { return ui_units(); }	// Settings: 0 metric, 1 nautical, 2 imperial
+int mod_qm_slot(int i) { return settings[SET_QM1 + i].v; }
+void mod_do_action(int a) { screen = S_HOME; home_draw(); key_action(a); }	// the job starts from the home screen, as if its own key had been pressed
+void mod_home(void) { screen = S_HOME; home_draw(); }
+int mod_knob(void) { return knob_turn; }

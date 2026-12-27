@@ -27,6 +27,7 @@ extern const module_t clone_module;	// clone_app.c (C), or src/rust/clone.rs (th
 extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (the default; "make SLEEP=c")
 extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
+extern const module_t qmenu_module;	// qmenu_app.c (C), or src/rust/qmenu.rs (the default; "make QMENU=c")
 extern const module_t waypts_module;	// waypts_app.c (C), or src/rust/waypts_app.rs (the default; "make WAYPTS=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
 extern const module_t light_module;	// light_app.c (C), or src/rust/light.rs (the default; "make LIGHT=c")
@@ -136,3 +137,8 @@ int mod_gps_fix(void);
 void mod_map_open(void);		// the land map's logic on the built-in area
 const char *mod_map_name(void);
 void mod_station_list(void);		// leaves the module for the list
+// The quick menu
+int mod_qm_slot(int i);			// Settings > Key 1-9 (0-8): its choice, 0 Default
+void mod_do_action(int a);		// the home screen, then this key action
+void mod_home(void);			// the home screen
+int mod_knob(void);			// the key being handled is the channel knob

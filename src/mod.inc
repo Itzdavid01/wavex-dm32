@@ -16,6 +16,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ 0xFF, 0, &sleep_module },	// (Settings > Sleep timer: no app, a tick and ui.c's setting)
 	{ A_RECENT, 0, &recent_module },	// (Recent: every signal heard)
 	{ A_HUNT, 0, &hunt_module },	// (Hunt: find a nearby transmitter, or fox-hunt)
+	{ A_QMENU, 0, &qmenu_module },	// (the quick menu: key action 21)
 	{ A_WAYPT, 0, &waypts_module },	// (Tools > Waypoints)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
