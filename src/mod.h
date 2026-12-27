@@ -114,4 +114,11 @@ char *mod_put_dist(char *p, int32_t lat, int32_t lon);	// how far from you, "12.
 int mod_station(void);			// the chosen one (it can be past the last)
 void mod_station_choose(int i);
 void mod_station_card(void);		// opens its card; Back returns to the module
+typedef struct { char call[8], full[10]; int32_t lat, lon; int emerg; } mod_stn_t;	// a station, for the land map's screen (lat 0x7FFFFFFF: no position)
+int mod_nstations(void);
+void mod_station_info(int i, mod_stn_t *s);
+int mod_you(int32_t *lat, int32_t *lon);	// where you are (the GPS, else the last fix): 1 = known
+int mod_gps_fix(void);
+void mod_map_open(void);		// the land map's logic on the built-in area
+const char *mod_map_name(void);
 void mod_station_list(void);		// leaves the module for the list

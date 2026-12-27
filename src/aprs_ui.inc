@@ -167,6 +167,7 @@ static void aprs_open_map(void) {}	// (left out of this build: open_app says so)
 #define MAP_ON 0
 #else
 #define MAP_ON (aprs_map == 2)
+#include "landmap.h"
 static void aprs_open_map(void)
 {
 	aprs_map = 2; aprs_map_tile = 1; aprs_map_ret = 0;
@@ -178,6 +179,13 @@ void mod_station_choose(int i) { lst_i = i; }
 void mod_station_card(void) { aprs_info_i = lst_i; aprs_map = 0; aprs_map_ret = 1; aprs_v = AV_INFO; aprs_draw(); }
 void mod_station_list(void) { aprs_map = 0; aprs_map_tile = 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
 void mod_circle(int x, int y, int d, color_t c) { circle(x, y, d, c, C_BG); }
+// what the land map's screen (landmap_app.c, or src/rust/mapscreen.rs) asks of the firmware
+int mod_nstations(void) { return nstations; }
+void mod_station_info(int i, mod_stn_t *s) { strncpy(s->call, stations[i].call, 7); s->call[7] = 0; memcpy(s->full, stations[i].call, sizeof s->full); s->lat = stations[i].lat_e5; s->lon = stations[i].lon_e5; s->emerg = (stations[i].flags & ST_EMERG) != 0; }
+int mod_you(int32_t *lat, int32_t *lon) { if (!gps.fix && saved.last_lat == LM_NOWHERE) return 0; *lat = gps.fix ? gps.lat_e5 : saved.last_lat; *lon = gps.fix ? gps.lon_e5 : saved.last_lon; return 1; }
+int mod_gps_fix(void) { return gps.fix; }
+void mod_map_open(void) { lm_open(&map_area_pr, m_cos((map_area_pr.south + map_area_pr.north) / 2e5 * M_PI_D / 180.0)); }
+const char *mod_map_name(void) { return map_area_pr.name; }
 int mod_units(void) { return ui_units(); }
 const char *mod_unit(int u) { return unit_dist[u]; }
 char *mod_put_dist(char *p, int32_t lat, int32_t lon) { return put_dist10(p, miles10(lat, lon) * 1609 / 1000); }
