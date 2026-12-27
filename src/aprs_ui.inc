@@ -178,7 +178,6 @@ void mod_station_choose(int i) { lst_i = i; }
 void mod_station_card(void) { aprs_info_i = lst_i; aprs_map = 0; aprs_map_ret = 1; aprs_v = AV_INFO; aprs_draw(); }
 void mod_station_list(void) { aprs_map = 0; aprs_map_tile = 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
 void mod_circle(int x, int y, int d, color_t c) { circle(x, y, d, c, C_BG); }
-void mod_line(int x0, int y0, int x1, int y1, int w, color_t c) { line(x0, y0, x1, y1, w, c); }
 int mod_units(void) { return ui_units(); }
 const char *mod_unit(int u) { return unit_dist[u]; }
 char *mod_put_dist(char *p, int32_t lat, int32_t lon) { return put_dist10(p, miles10(lat, lon) * 1609 / 1000); }

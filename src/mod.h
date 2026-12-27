@@ -21,6 +21,7 @@ typedef struct {			// what the firmware asks of a module; 0 for what it doesn't 
 } module_t;
 
 extern const module_t callid_module;	// callid_app.c
+extern const module_t smeter_module;	// smeter_app.c (C), or src/rust/smeter.rs (Rust: the default, "make SMETER=c" for the C one)
 extern const module_t reference_module;	// reference_app.c (C), or src/rust/reference.rs (Rust: the default, "make REFERENCE=c" for the C one)
 extern const module_t landmap_module;	// landmap_app.c: not in mod.inc's list, the APRS app opens it, draws it and gives it its keys
 
@@ -42,8 +43,10 @@ char *mod_put_u(char *p, uint32_t v, int digits, char pad);
 // The keys
 int mod_key_down(void);			// the key in hand, K_NONE for none
 // Drawing and distances (aprs_ui.inc)
-void mod_circle(int x, int y, int d, color_t c);	// a filled disc, x y its centre, d across
 void mod_line(int x0, int y0, int x1, int y1, int w, color_t c);
+int mod_dbm(void);			// the signal on the channel, dBm
+void mod_arc(int cx, int cy, int a, int r, int *x, int *y);	// a point on a gauge's arc (a: 0-1000), for the S-meter's needle
+void mod_circle(int x, int y, int d, color_t c);	// a filled disc, x y its centre, d across
 int mod_units(void);			// Settings: 0 metric, 1 nautical, 2 imperial
 const char *mod_unit(int units);	// " km", " nm", " mi"
 char *mod_put_dist(char *p, int32_t lat, int32_t lon);	// how far from you, "12.3 km" (1e-5 degrees)

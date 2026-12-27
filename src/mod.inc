@@ -5,6 +5,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_CALLID, 26, &callid_module },	// (action 26 is after the Pick screens, so saved choices keep their meaning)
 #endif
 	{ A_REF, 0, &reference_module },	// (Tools > Reference; the page and scroll are the module's own)
+	{ A_SMETER, 0, &smeter_module },	// (Tools > S-meter)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 
@@ -45,3 +46,8 @@ void mod_home_refresh(void) { if (screen == S_HOME) home_live(); }
 char *mod_put_s(char *p, const char *s) { return put_s(p, s); }
 char *mod_put_u(char *p, uint32_t v, int digits, char pad) { return put_u(p, v, digits, pad); }
 int mod_key_down(void) { return raw_key; }
+static void line(int x0, int y0, int x1, int y1, int w, color_t c);	// (extras.inc)
+void mod_line(int x0, int y0, int x1, int y1, int w, color_t c) { line(x0, y0, x1, y1, w, c); }
+int mod_dbm(void) { return rf.dbm; }
+void mod_arc(int cx, int cy, int a, int r, int *x, int *y)	// a point on a gauge's arc: a is 0-1000 over the 0.9 pi .. 0.1 pi sweep, r its radius, cx cy its centre
+{ double t = M_PI_D * (0.9 - 0.8 * a / 1000.0); *x = cx + (int)(r * m_cos(t)); *y = cy - (int)(r * m_sin(t)); }

@@ -3829,7 +3829,6 @@ static void app_draw(void)
 	case A_MORSE: morse_draw(1); return;
 	case A_CB: cb_draw(); return;
 	case A_CLONE: clone_draw(); return;
-	case A_SMETER: smeter_draw(1); return;
 	case A_WAYPT: waypt_draw(1); return;
 	case A_DTMF: dtmf_draw(1); return;
 	case A_WIRESX: wiresx_draw(1); return;
@@ -4122,9 +4121,6 @@ static void app_key(int k)
 		break;
 	case A_MORSE: morse_key(k); return;
 	case A_CLONE: clone_key(k); return;
-	case A_SMETER: if (k == K_OK) { sm_peak = -999; smeter_draw(0); }
-		if (k == K_HASH) { if (sm_ref > -999) { sm_ref = -999; toast("Antenna check off"); } else { sm_ref = rf.dbm; toast("Antenna A saved: swap"); } smeter_draw(0); }
-		return;
 	case A_WAYPT: waypt_key(k); return;
 	case A_DTMF: dtmf_key(k); return;
 	case A_WIRESX: wiresx_key(k); return;
@@ -5320,8 +5316,7 @@ void ui_tick(uint32_t ms)
 	}
 	if (screen == S_APP && app_id == A_GAME) games_tick(ms);
 	if (screen == S_APP && app_id == A_TONE) tone_tick(ms); else radio_tone_find(0);	// (the finder only while its app is up)
-	{ static uint32_t sm_t; if (screen == S_APP && app_id == A_SMETER && (sm_t += ms) >= 100) { sm_t = 0; smeter_draw(0); }
-	  if (screen == S_APP && app_id == A_WAYPT) waypt_tick(ms);	// 1.7: the list's distances, the rose; second presses time out
+	{ if (screen == S_APP && app_id == A_WAYPT) waypt_tick(ms);	// 1.7: the list's distances, the rose; second presses time out
 	  if (screen == S_APP && app_id == A_WIRESX) wiresx_tick(ms);	// (PR #120: the node's answers and its rooms as they come)
 	  if (screen == S_APP && app_id == A_NET && !toast_ms && (net_hits() != net_seen || net_up() != net_was)) net_draw(0); }
 	call_tick(ms);
