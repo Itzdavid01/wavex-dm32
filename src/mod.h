@@ -22,6 +22,7 @@ typedef struct {			// what the firmware asks of a module; 0 for what it doesn't 
 
 extern const module_t callid_module;	// callid_app.c
 extern const module_t signals_module;	// signals_app.c (C), or src/rust/signals.rs (the default; "make SIGNALS=c")
+extern const module_t graph_module;	// graph_app.c (C), or src/rust/graph.rs (the default; "make GRAPH=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
 extern const module_t light_module;	// light_app.c (C), or src/rust/light.rs (the default; "make LIGHT=c")
 extern const module_t keytest_module;	// keytest_app.c (C), or src/rust/keytest.rs (the default; "make KEYTEST=c")
@@ -66,6 +67,7 @@ void mod_tune_home(uint32_t hz);	// the VFO to hz and the home screen (the way t
 int mod_key_down(void);			// the key in hand, K_NONE for none
 // Drawing and distances (aprs_ui.inc)
 void mod_line(int x0, int y0, int x1, int y1, int w, color_t c);
+uint32_t mod_hz(void);			// the frequency now, Hz
 int mod_dbm(void);			// the signal on the channel, dBm
 void mod_arc(int cx, int cy, int a, int r, int *x, int *y);	// a point on a gauge's arc (a: 0-1000), for the S-meter's needle
 void mod_circle(int x, int y, int d, color_t c);	// a filled disc, x y its centre, d across

@@ -11,6 +11,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_NET, 0, &net_module },	// (Tools > Network)
 	{ A_LIGHT, 0, &light_module },	// (Tools > Flashlight; any key ends it: ui.c)
 	{ A_SIGNALS, 0, &signals_module },	// (Signals: the * key, clear, is ui.c's)
+	{ A_RSSI, 0, &graph_module },	// (Tools > Signal graph)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 
@@ -72,5 +73,6 @@ void mod_tune_home(uint32_t hz) { int was = vfo_clean(); rf_counter(0); radio_vf
 static void line(int x0, int y0, int x1, int y1, int w, color_t c);	// (extras.inc)
 void mod_line(int x0, int y0, int x1, int y1, int w, color_t c) { line(x0, y0, x1, y1, w, c); }
 int mod_dbm(void) { return rf.dbm; }
+uint32_t mod_hz(void) { return rv.hz; }
 void mod_arc(int cx, int cy, int a, int r, int *x, int *y)	// a point on a gauge's arc: a is 0-1000 over the 0.9 pi .. 0.1 pi sweep, r its radius, cx cy its centre
 { double t = M_PI_D * (0.9 - 0.8 * a / 1000.0); *x = cx + (int)(r * m_cos(t)); *y = cy - (int)(r * m_sin(t)); }

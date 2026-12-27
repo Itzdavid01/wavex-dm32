@@ -3770,7 +3770,6 @@ static void app_draw(void)
 	case A_GPS: gps_draw(); return;
 	case A_CLOCK: clock_draw(); return;
 	case A_TOOLS: tools_draw(); return;
-	case A_RSSI: graph_draw(1); return;
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
 	case A_CB: cb_draw(); return;
@@ -4050,10 +4049,6 @@ static void app_key(int k)
 	case A_TONE:
 		if (k == K_OK) { int f = tonefind.kind; tone_leave(1); toast(f ? "Kept: receive and transmit" : "Nothing found"); open_app(A_TOOLS); return; }
 		tone_key(k);
-		break;
-	case A_RSSI:
-		if (k == K_OK) { gr_scale_auto = !gr_scale_auto; if (!gr_scale_auto) { gr_lo = -130; gr_hi = -40; } graph_draw(1); }
-		if (k == K_UP || k == K_DOWN) { gr_win = (gr_win + (k == K_UP ? 1 : 4)) % 5; graph_draw(1); }
 		break;
 	case A_MORSE: morse_key(k); return;
 	case A_CLONE: clone_key(k); return;
@@ -5300,7 +5295,6 @@ void ui_tick(uint32_t ms)
 	morse_air_tick();
 	cwb_tick(ms);		// the CW beacon and the fox (cwb.inc)
 	{ static uint32_t ca; if (screen == S_APP && app_id == A_MORSE && mo_page && (ca += ms) >= 1000) { ca = 0; cwb_draw(0); } }
-	{ static uint32_t ga; if (screen == S_APP && app_id == A_RSSI && (ga += ms) >= (uint32_t)gr_secs[gr_win] * 1000u / GR_W) { ga = 0; graph_draw(0); } }
 #ifdef WAVEX_VOX
 	{ static uint32_t vm; if (vox_row_on() && (vm += ms) >= 200) { vm = 0; vox_meter_draw(0); } }	// 1.5: the VOX meter
 	{ static int vs = -1; int v = radio_vox_on() + (rv.vox ? 2 : 0); if (v != vs) { vs = v; if (screen != S_ABOUT && !toast_ms) status_bar(); } }	// 1.5: VOX in the top bar
