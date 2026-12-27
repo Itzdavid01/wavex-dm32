@@ -206,6 +206,16 @@ void mod_scan_info(char *line, char *name, uint32_t *hz, int *rx, int *scanning)
 }
 void mod_scan_key(int k) { if (k == K_OK) radio_scan(!radio_scanning()); else if (k == K_UP || k == K_DOWN) radio_step(k == K_UP ? 1 : -1); }
 void mod_icon_scan(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_SCAN], ICON_SIZE, fg, bg); }
+void mod_rpt_open(void) { rpt_open_now(); }
+int mod_rpt_detail(int i, char *t)		// the town and tone line of repeater i; which hint goes under it (0 nearest first, 1 last position, 2 by area)
+{
+	const chan_t *c = zone_chan(ZONE_RPT, i);
+	char *p = put_s(t, c->name);
+	if (c->rx_tone & 0x8000) { p = put_s(p, "  D"); uint16_t o = c->rx_tone & 0x1FF; *p++ = (char)('0' + (o >> 6 & 7)); *p++ = (char)('0' + (o >> 3 & 7)); *p++ = (char)('0' + (o & 7)); *p++ = c->rx_tone & 0x4000 ? 'I' : 'N'; *p = 0; }
+	else if (c->rx_tone) { p = put_s(p, "  T"); put_fix(p, c->rx_tone, 1); }
+	return gps.fix ? 0 : have_pos() ? 1 : 2;
+}
+void mod_rpt_listen(int i) { radio_select(ZONE_RPT, i); screen = S_HOME; home_draw(); }
 uint32_t mod_cb_hz(int i) { return cb_hz(i); }
 int mod_cb_region(void) { return settings[SET_CBREG].v; }
 int mod_cb_is_fm(void) { return cb_is_fm(); }

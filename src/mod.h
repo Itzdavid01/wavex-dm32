@@ -27,6 +27,7 @@ extern const module_t clone_module;	// clone_app.c (C), or src/rust/clone.rs (th
 extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (the default; "make SLEEP=c")
 extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
 extern const module_t cb_module;	// cb_app.c (C), or src/rust/cb.rs (the default; "make CB=c")
+extern const module_t repeaters_module;	// repeaters_app.c (C), or src/rust/repeaters.rs ("make REPEATERS=c")
 extern const module_t scan_module;	// scan_app.c (C), or src/rust/scan.rs (the default; "make SCAN=c")
 extern const module_t scope_module;	// scope_app.c (C), or src/rust/scope.rs (the default; "make SCOPE=c")
 void scope_slow(void);			// ui.c: every 100 ms (a sweep is done)
@@ -269,6 +270,9 @@ int mod_cb_region(void);
 int mod_cb_is_fm(void);
 void mod_cb_toggle(void);		// # on the CB list: AM <-> FM
 void mod_cb_listen(uint32_t hz);
+void mod_rpt_open(void);
+int mod_rpt_detail(int i, char *t);
+void mod_rpt_listen(int i);
 void mod_open_ched(void);
 void mod_list_clear(void);
 int mod_mt_hit(int d);		// the same key again within a second

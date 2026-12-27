@@ -2858,35 +2858,13 @@ static void rpt_row(int i, char *a, char *b)
 	if (have_pos()) { p = put_u(p, mi10 / 10, 1, ' '); put_s(p, "mi"); }
 	else if (c->rx_tone && !(c->rx_tone & 0x8000)) put_fix(p, c->rx_tone, 1);
 }
-static void repeaters_open(void)
+static void rpt_open_now(void)
 {
 	if (gps.fix) radio_sort_repeaters(gps.lat_e5, gps.lon_e5);
 	else if (saved.last_lat != 0x7FFFFFFF) radio_sort_repeaters(saved.last_lat, saved.last_lon);
 	list_set(zone_len(ZONE_RPT), 0, rpt_row);
 	lst_small = 1;
 }
-static void repeaters_draw_part(int full)
-{
-	if (full) list_draw("Repeaters", "");
-	if (!lst_n) {
-		gfx_round(CARD_X, 60, CARD_W, 120, 14, C_CARD, C_BG);
-		gfx_text_c(&f_med, SAFE_W / 2, 78, "No repeaters yet", C_TEXT, C_CARD);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 110, "Load the ones for your area", C_DIM, C_CARD);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 126, "from wavexradio.com/dm32", C_CYAN, C_CARD);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 142, "(My radio > Repeaters)", C_DIM, C_CARD);
-	}
-	if (lst_n) {			// the selected one's town and tone under the list
-		const chan_t *c = zone_chan(ZONE_RPT, lst_i);
-		char t[80], *p = put_s(t, c->name);
-		if (c->rx_tone & 0x8000) { p = put_s(p, "  D"); uint16_t o = c->rx_tone & 0x1FF; *p++ = (char)('0' + (o >> 6 & 7)); *p++ = (char)('0' + (o >> 3 & 7)); *p++ = (char)('0' + (o & 7)); *p++ = c->rx_tone & 0x4000 ? 'I' : 'N'; *p = 0; }
-		else if (c->rx_tone) { p = put_s(p, "  T"); put_fix(p, c->rx_tone, 1); }
-		const char *hint = gps.fix ? "Nearest first   OK: listen and talk" : have_pos() ? "From your last GPS position" : "No position yet: listed by area";
-		gfx_item_t items[2] = { { &f_tiny, SAFE_W / 2 - gfx_text_w(&f_tiny, t) / 2, 276, C_CYAN, t },
-			{ &f_tiny, SAFE_W / 2 - gfx_text_w(&f_tiny, hint) / 2, 292, C_DIM, hint } };
-		gfx_text_panel(0, 276, SAFE_W, 34, C_BG, items, 2);
-	}
-}
-static void repeaters_draw(void) { repeaters_draw_part(1); }
 
 // ---- distance on the ground, flat-earth (fine for radio range): 0.1 miles ----
 __attribute__((unused)) static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, b = (uint64_t)1 << 62; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (uint32_t)r; }
@@ -3467,7 +3445,6 @@ static void app_draw(void)
 	case A_DUAL: dual_draw(); return;
 	case A_RADIOCHK: radiochk_draw(1); return;
 	case A_DMRCHK: dmrchk_draw(1); return;
-	case A_REPEAT: repeaters_draw(); return;
 	case A_APRS: aprs_draw(); return;
 	case A_PAGER: pager_draw(); return;
 	case A_SSTV: sstv_draw(); return;
@@ -3506,7 +3483,6 @@ static void open_app(int id)
 	if (id == A_TONE) tone_open();
 	{ const module_t *m = mod_of(id); if (m && m->open) m->open(); }
 	if (id == A_WEATHER) weather_open();
-	if (id == A_REPEAT) repeaters_open();
 	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; if (to_map) aprs_open_map(); }
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
@@ -3817,10 +3793,6 @@ static void app_key(int k)
 		}
 		saved.fm_khz = fm_khz; settings_dirty();
 		fm_draw_part(0);
-		break;
-	case A_REPEAT:
-		if (k == K_OK && lst_n) { radio_select(ZONE_RPT, lst_i); screen = S_HOME; home_draw(); return; }
-		if (list_key(k)) repeaters_draw_part(0);
 		break;
 	case A_APRS: aprs_key(k); break;
 	case A_GPS: gps_key(k); break;
