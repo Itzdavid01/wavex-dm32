@@ -252,58 +252,6 @@ static void wiresx_tick(int ms)
 // detector of the APRS LoRa+ app), which names the tone or the code in a second or two. Nothing is heard meanwhile.
 // OK keeps what was found as the receive and the transmit tone or code (Settings > FM > CTCSS / DCS for one way only).
 // saved.x[45] bit 0: DCS audio upside down (1.5: x[9] is a P25 scan system).
-static uint32_t ts_ms;
-static int ts_dbm = -160;
-static void tone_draw(int full)
-{
-	char t[80], *p;
-	if (full) {
-		app_title("Tone");
-		gfx_round(CARD_X, 52, CARD_W, 150, 14, C_CARD, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 222, "OK: keep (receive and transmit)", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 238, "Back: leave it   *: again", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "#: DCS the other way up", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Nothing is heard while it listens", C_DIM, C_BG);
-	}
-	gfx_fill(12, 56, 198, 142, C_CARD);
-	p = put_freq(t, rv.hz, 4); put_s(p, " MHz");
-	gfx_text_c(&f_small, SAFE_W / 2, 60, t, C_DIM, C_CARD);
-	if (tonefind.kind == 1) {
-		gfx_text_c(&f_small, SAFE_W / 2, 92, "CTCSS found", C_GREEN, C_CARD);
-		p = put_s(t, v_ctcss[tonefind.index]); put_s(p, " Hz");
-		gfx_text_c(&f_big, SAFE_W / 2, 116, t, C_TEXT, C_CARD);
-	} else if (tonefind.kind == 2) {
-		gfx_text_c(&f_small, SAFE_W / 2, 92, "DCS found", C_GREEN, C_CARD);
-		p = put_s(t, "D"); *p++ = (char)('0' + (tonefind.value >> 6)); *p++ = (char)('0' + ((tonefind.value >> 3) & 7)); *p++ = (char)('0' + (tonefind.value & 7)); *p++ = tonefind.inverted ? 'I' : 'N'; *p = 0;
-		gfx_text_c(&f_big, SAFE_W / 2, 116, t, C_TEXT, C_CARD);
-	} else if (ts_dbm < -112) {
-		gfx_text_c(&f_small, SAFE_W / 2, 110, "Waiting for a signal", C_DIM, C_CARD);
-	} else {
-		gfx_text_c(&f_small, SAFE_W / 2, 92, "Listening", C_ORANGE, C_CARD);
-		gfx_text_c(&f_small, SAFE_W / 2, 120, tonefind.windows >= 3 ? "No tone or code so far" : "Have them talk", C_DIM, C_CARD);
-	}
-	{	// the signal, as a bar from -125 to -65 dBm
-		int w = (ts_dbm + 125) * 3; if (w < 0) w = 0; if (w > 180) w = 180;
-		gfx_fill(20, 168, 180, 5, C_GROUP); gfx_fill(20, 168, w, 5, tonefind.kind ? C_GREEN : C_CYAN);
-		p = put_fix(t, ts_dbm, 0); put_s(p, " dBm");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 178, t, C_DIM, C_CARD);
-	}
-}
-static void tone_open(void)
-{
-	if (!radio_is_vfo()) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
-	ts_ms = 0; ts_dbm = -160;
-	tonefind_dcs_swap = saved.x[45] & 1;
-	radio_tone_find(1);
-}
-static void tone_tick(uint32_t ms)
-{
-	static uint8_t shown; static uint16_t shown_w;
-	if ((ts_ms += ms) < 250) return;
-	ts_ms = 0;
-	int d = rf_level();
-	if (d != ts_dbm || tonefind.kind != shown || tonefind.windows != shown_w) { ts_dbm = d; shown = tonefind.kind; shown_w = tonefind.windows; tone_draw(0); }
-}
 static void tone_set(int tx, int rx, uint8_t v) { settings[tx].v = settings[rx].v = v; *slot(tx) = *slot(rx) = v; }
 static void tone_leave(int keep)
 {
@@ -314,14 +262,6 @@ static void tone_leave(int keep)
 	else { tone_set(SET_TONE, SET_RTONE, 0); tone_set(SET_DCS, SET_RDCS, (uint8_t)(index + 1 + (inv ? 104 : 0))); settings_apply(SET_DCS); settings_apply(SET_RDCS); }
 	settings_dirty();
 }
-static void tone_key(int k)
-{
-	if (k == K_STAR) tonefind_reset();
-	else if (k == K_HASH) { saved.x[45] ^= 1; tonefind_dcs_swap = saved.x[45] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
-	else return;
-	tone_draw(0);
-}
-
 static void cwb_draw(int full); static void cwb_key_in(int k); static uint8_t mo_page;	// (cwb.inc: the CW beacon, the app's second page)
 // ---- Morse: type a message; OK plays it here (practice), # sends it on the air (FM, a 700 Hz tone);
 // * a practice group: five random letters played, shown after ----

@@ -225,6 +225,24 @@ int mod_fit_line(int small, char *s, int w)	// cut s to w in the medium type (0)
 }
 void mod_dual_key(int k) { dual_key(k); }
 void mod_icon_dual(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_DUAL], ICON_SIZE, fg, bg); }
+void mod_tone_start(void)
+{
+	if (!radio_is_vfo()) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
+	tonefind_dcs_swap = saved.x[45] & 1;
+	radio_tone_find(1);
+}
+int mod_tone_found(char *t, int *windows)	// 0 nothing yet, 1 CTCSS, 2 DCS; t: "67.0 Hz" or "D023N"; how many seconds it listened
+{
+	char *p = t; *windows = tonefind.windows; *t = 0;
+	if (tonefind.kind == 1) { p = put_s(t, v_ctcss[tonefind.index]); put_s(p, " Hz"); }
+	else if (tonefind.kind == 2) { p = put_s(t, "D"); *p++ = (char)('0' + (tonefind.value >> 6)); *p++ = (char)('0' + ((tonefind.value >> 3) & 7)); *p++ = (char)('0' + (tonefind.value & 7)); *p++ = tonefind.inverted ? 'I' : 'N'; *p = 0; }
+	return tonefind.kind;
+}
+int mod_tone_here(void) { return screen == S_APP && app_id == A_TONE; }
+int mod_level(void) { return rf_level(); }
+void mod_tone_ok(void) { int f = tonefind.kind; tone_leave(1); toast(f ? "Kept: receive and transmit" : "Nothing found"); open_app(A_TOOLS); }
+void mod_tone_again(void) { tonefind_reset(); }
+void mod_tone_swap(void) { saved.x[45] ^= 1; tonefind_dcs_swap = saved.x[45] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
 void mod_rpt_open(void) { rpt_open_now(); }
 int mod_rpt_detail(int i, char *t)		// the town and tone line of repeater i; which hint goes under it (0 nearest first, 1 last position, 2 by area)
 {

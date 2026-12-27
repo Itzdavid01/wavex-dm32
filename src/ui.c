@@ -1450,6 +1450,9 @@ static int app_out(int id)
 #ifdef WAVEX_NO_SCOPE
 	if (id == A_SCOPE) return 1;
 #endif
+#ifdef WAVEX_NO_TONE
+	if (id == A_TONE) return 1;
+#endif
 	if (id == A_CALLID && !mod_of(id)) return 1;	// (Test: the call sign ID; apps[] entry 23, key action 26)
 	return 0;
 }
@@ -3415,7 +3418,6 @@ static void app_draw(void)
 	case A_GPS: gps_draw(); return;
 	case A_CLOCK: clock_draw(); return;
 	case A_TOOLS: tools_draw(); return;
-	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
 	case A_DTMF: dtmf_draw(1); return;
 	case A_WIRESX: wiresx_draw(1); return;
@@ -3468,7 +3470,6 @@ static void open_app(int id)
 	if (id == A_MSGS || id == A_INBOX) { led_unread &= (uint8_t)~2; unread_txt = 0; }	// 1.6: MESSAGES (PR #133) shows the DMR texts too: the top bar's message icon goes
 	if (id == A_GAME) games_open();
 	if (id == A_TOOLS) tools_list();
-	if (id == A_TONE) tone_open();
 	{ const module_t *m = mod_of(id); if (m && m->open) m->open(); }
 	if (id == A_WEATHER) weather_open();
 	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; if (to_map) aprs_open_map(); }
@@ -3651,10 +3652,6 @@ static void app_key(int k)
 			return;
 		}
 		}
-		break;
-	case A_TONE:
-		if (k == K_OK) { int f = tonefind.kind; tone_leave(1); toast(f ? "Kept: receive and transmit" : "Nothing found"); open_app(A_TOOLS); return; }
-		tone_key(k);
 		break;
 	case A_MORSE: morse_key(k); return;
 	case A_DTMF: dtmf_key(k); return;
@@ -4715,7 +4712,7 @@ void ui_tick(uint32_t ms)
 		status_bar(); toast(key_lock ? "Keys locked" : "Keys unlocked");
 	}
 	if (screen == S_APP && app_id == A_GAME) games_tick(ms);
-	if (screen == S_APP && app_id == A_TONE) tone_tick(ms); else radio_tone_find(0);	// (the finder only while its app is up)
+	if (!(screen == S_APP && app_id == A_TONE)) radio_tone_find(0);	// (the finder only while its app is up: tone_app's tick looks while it is)
 	{ if (screen == S_APP && app_id == A_WIRESX) wiresx_tick(ms);	// (PR #120: the node's answers and its rooms as they come)
 	}
 	call_tick(ms);

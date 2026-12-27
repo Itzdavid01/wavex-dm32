@@ -84,5 +84,8 @@ build $less SCOPE SCAN CB REPEATERS DUAL
 check "without the five apps in Rust" "$(run $less apps)" "$(echo "$ALL" | sed 's/SCOPE //; s/SCAN //; s/CB //; s/REPEATERS //; s/DUAL //')"
 check "  opened some other way: the message (Scope, Scan, Repeaters, Dual, CB)" "$(run $less "open:201 msg app open:202 msg app open:210 msg app open:213 msg app open:229 msg app")" "Not in this firmware|home|Not in this firmware|home|Not in this firmware|home|Not in this firmware|home|Not in this firmware|home|"
 check "  the radio still takes keys at home (Up, Down, #)" "$(run $less "up down # app")" "home|"
+build $less TONE
+check "without TONE (a Tools row, not on the app screen): the app screen is the same" "$(run $less apps)" "$ALL"
+check "  opened some other way: the message" "$(run $less "open:224 msg app")" "Not in this firmware|home|"
 rm -f build/sim_h
 [ $fails = 0 ] && echo "features left out: all passed" || { echo "features left out: $fails failed"; exit 1; }
