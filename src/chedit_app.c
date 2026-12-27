@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ---- the channel editor (your zones): Up/Down field, P1 P2 / OK change, digits type, Back saves, * cancels ----
-// 1.7: the rows follow the channel's mode, each digital mode with its own settings (chmode.h). "Default" is the
-// radio's own setting (Contacts, Settings), so a field left alone works as before (the UI pass: "Default" read badly). Included by wx11.inc
+// ---- the channel editor (your zones), the C twin of src/rust/chedit.rs: Up/Down field, P1 P2 / OK change, digits type, Back saves,
+// * cancels. 1.7: the rows follow the channel's mode, each digital mode with its own settings (chmode.h). "Default" is the radio's
+// own setting (Contacts, Settings), so a field left alone works as before. A module (mod.h): the Rust one is the default,
+// "make CHEDIT=c" builds this one (after a make clean). tests/chedit_mod_test.sh compares them.
+#include <stdint.h>
+#include <string.h>
+#include "mod.h"
+#include "ui.h"
+#include "radio.h"
+#include "chans.h"
 #include "chmode.h"
 #include "dstar_refl.h"
 #include "m17_refl.h"
+
+#define lst_i mod_list_sel()	// (reads only: a change goes through mod_list_set_sel / _top)
+#define lst_n mod_list_n()
+#define lst_top mod_list_top()
 
 enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN,
 	EF_ID, EF_NAC, EF_TNAC, EF_SEL, EF_RAN, EF_TRAN, EF_DCC, EF_DGTX, EF_DGRX, EF_ROOM,
@@ -30,36 +41,15 @@ static const char *ed_msg;	// a message for after the screen is drawn again (a t
 static void ed_say(const char *s) { ed_msg = s; }
 static int ed_dsk;	// the D-STAR reflector kind picked while its number isn't set yet
 static void ed_row(int i, char *a, char *b);
-static char *put_tone(char *p, uint16_t t)
-{
-	if (!t) return put_s(p, "Off");
-	if (t & 0x8000) { *p++ = 'D'; *p++ = (char)('0' + ((t >> 6) & 7)); *p++ = (char)('0' + ((t >> 3) & 7)); *p++ = (char)('0' + (t & 7)); *p++ = t & 0x4000 ? 'I' : 'N'; *p = 0; return p; }
-	p = put_u(p, t / 10, 1, ' '); *p++ = '.'; return put_u(p, t % 10, 1, ' ');
-}
 static uint16_t tone_step(uint16_t t, int dir)	// Off, the 50 CTCSS tones, then the 208 DCS codes (normal, inverted)
 {
 	int i = 0;
-	if (t & 0x8000) { for (int k = 0; k < 104; k++) if (dcs_codes[k] == (t & 0x1FF)) i = 51 + k + (t & 0x4000 ? 104 : 0); }
-	else for (int k = 0; k < 51; k++) if (ctcss[k] == t) i = k;
+	if (t & 0x8000) { for (int k = 0; k < 104; k++) if (mod_dcs(k) == (t & 0x1FF)) i = 51 + k + (t & 0x4000 ? 104 : 0); }
+	else for (int k = 0; k < 51; k++) if (mod_ctcss(k) == t) i = k;
 	i = (i + dir + 259) % 259;
-	if (i < 51) return ctcss[i];
-	i -= 51; return (uint16_t)(0x8000 | (i >= 104 ? 0x4000 : 0) | dcs_codes[i % 104]);
+	if (i < 51) return mod_ctcss(i);
+	i -= 51; return (uint16_t)(0x8000 | (i >= 104 ? 0x4000 : 0) | mod_dcs(i % 104));
 }
-static uint32_t ed_parse_mhz(const char *b)	// "14652" -> 146.520 MHz; "*" is the decimal point; 3 digits of MHz otherwise
-{
-	uint32_t mhz = 0, frac = 0; int fd = 0, dot = -1, nd = 0;
-	for (int i = 0; b[i]; i++) if (b[i] == '.') dot = i;
-	for (int i = 0; b[i]; i++) {
-		if (b[i] == '.') continue;
-		int d = b[i] - '0';
-		int in_mhz = dot >= 0 ? i < dot : nd < 3;
-		if (in_mhz) mhz = mhz * 10 + (uint32_t)d; else if (fd < 6) { frac = frac * 10 + (uint32_t)d; fd++; }
-		nd++;
-	}
-	while (fd < 6) { frac *= 10; fd++; }
-	return mhz * 1000000u + frac;
-}
-
 // ---- the rows of each mode ----
 #define END 0xFF
 static const uint8_t er_fm[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_SQ, EF_POW, EF_SCAN, END };
@@ -83,17 +73,17 @@ static int ed_shown(int f)	// a row that only matters with another's value
 }
 static void ed_build(void)	// the mode's rows; the row in use stays the same field where it can
 {
-	int cur = lst_n > 0 && lst_i < ed_nr ? ed_rows[lst_i] : EF_NAME, m = ed_mode_of(&ed_c);
+	int cur = mod_list_n() > 0 && mod_list_sel() < ed_nr ? ed_rows[lst_i] : EF_NAME, m = ed_mode_of(&ed_c);
 	const uint8_t *r = m == 100 || m == 101 ? er_rx : m == CHM_DMR ? er_dmr : m == CHM_P25 ? er_p25 : m == CHM_NXDN || m == CHM_NXDN96 ? er_nxdn :
 		m == CHM_DPMR ? er_dpmr : m == CHM_YSF ? er_ysf : m == CHM_M17 ? er_m17 : m == CHM_DSTAR ? er_ds : er_fm;
 	ed_nr = 0;
 	for (; *r != END; r++) if (ed_shown(*r)) ed_rows[ed_nr++] = *r;
 	int sel = 0, top = lst_top, had = lst_n > 0; for (int i = 0; i < ed_nr; i++) if (ed_rows[i] == cur) sel = i;
-	list_set(ed_nr, sel, ed_row);
+	mod_list_set(ed_nr, sel, ed_row);
 	if (had) {			// the same view where it can be (a row that comes or goes moves only the rows below it)
-		if (top > ed_nr - LROWS) top = ed_nr - LROWS;
+		if (top > ed_nr - mod_lrows()) top = ed_nr - mod_lrows();
 		if (top < 0) top = 0;
-		if (sel >= top && sel < top + LROWS) lst_top = top;
+		if (sel >= top && sel < top + mod_lrows()) mod_list_set_top(top);
 	}
 }
 static int ed_kind(void)	// the talk group names that go with the mode (chans.h)
@@ -102,12 +92,11 @@ static int ed_kind(void)	// the talk group names that go with the mode (chans.h)
 	return 0;
 }
 static int ed_dec(uint32_t hz) { return hz % 100 == 0 ? 4 : hz % 10 == 0 ? 5 : 6; }	// 1.7: 446.10625 shows whole (it showed 446.1062)
-static char *put_hex3(char *p, int v) { static const char hx[] = "0123456789ABCDEF"; *p++ = hx[(v >> 8) & 15]; *p++ = hx[(v >> 4) & 15]; *p++ = hx[v & 15]; *p = 0; return p; }
 static char *put_named(char *p, int kind, uint32_t n)	// "3100 USA" (the saved name, if any)
 {
-	p = kind == TGN_DPMR ? dpmr_id_put(p, n) : put_u(p, n, 1, ' ');	// (1.7: dPMR's as a dPMR radio shows it, "123456*")
+	p = kind == TGN_DPMR ? dpmr_id_put(p, n) : mod_put_u(p, n, 1, ' ');	// (1.7: dPMR's as a dPMR radio shows it, "123456*")
 	const char *nm = kind ? chans_tg_name(kind, n) : 0;
-	if (nm) { *p++ = ' '; p = put_s(p, nm); }
+	if (nm) { *p++ = ' '; p = mod_put_s(p, nm); }
 	return p;
 }
 static void ed_row(int i, char *a, char *b)
@@ -115,53 +104,53 @@ static void ed_row(int i, char *a, char *b)
 	int f = i < ed_nr ? ed_rows[i] : EF_NAME, m = ed_c.digital;
 	const char *lab = ef_label[f];
 	if (f == EF_TG) lab = m == CHM_DPMR ? "Talk to" : ed_c.group ? "Talk group" : "Private ID";	// 1.7: one word for each, every mode
-	put_s(a, lab);
-	if (ed_typing && i == lst_i) { char *p = put_s(b, ed_buf); put_s(p, "_"); return; }
+	mod_put_s(a, lab);
+	if (ed_typing && i == lst_i) { char *p = mod_put_s(b, ed_buf); mod_put_s(p, "_"); return; }
 	char nm[8]; int v;
 	if (f == EF_ID && m == CHM_DPMR && chm_own_id(&ed_c)) { dpmr_id_put(b, chm_own_id(&ed_c)); return; }	// 1.7: 7 digits, as a dPMR radio shows it (0000042)
 	switch (f) {
-	case EF_NAME: put_s(b, ed_c.name); break;
-	case EF_RX: put_freq(b, ed_c.rx, ed_dec(ed_c.rx)); break;
-	case EF_TX: if (!ed_c.tx) put_s(b, "RX only"); else if (ed_c.tx == ed_c.rx) put_s(b, "Same"); else put_freq(b, ed_c.tx, ed_dec(ed_c.tx)); break;
-	case EF_MODE: put_s(b, ed_mode_txt(ed_mode_of(&ed_c))); break;
-	case EF_WIDE: put_s(b, ed_c.wide ? "Wide" : "Narrow"); break;
-	case EF_RXT: put_tone(b, ed_c.rx_tone); break;
-	case EF_TXT: put_tone(b, ed_c.tx_tone); break;
+	case EF_NAME: mod_put_s(b, ed_c.name); break;
+	case EF_RX: mod_put_freq(b, ed_c.rx, ed_dec(ed_c.rx)); break;
+	case EF_TX: if (!ed_c.tx) mod_put_s(b, "RX only"); else if (ed_c.tx == ed_c.rx) mod_put_s(b, "Same"); else mod_put_freq(b, ed_c.tx, ed_dec(ed_c.tx)); break;
+	case EF_MODE: mod_put_s(b, ed_mode_txt(ed_mode_of(&ed_c))); break;
+	case EF_WIDE: mod_put_s(b, ed_c.wide ? "Wide" : "Narrow"); break;
+	case EF_RXT: mod_put_tone(b, ed_c.rx_tone); break;
+	case EF_TXT: mod_put_tone(b, ed_c.tx_tone); break;
 	case EF_TG:
-		if (!ed_c.tg) put_s(b, m == CHM_DMR ? "-" : "Default");
-		else if (m == CHM_DPMR && ed_c.tg == 0xFFFFFF) put_s(b, "All call");
-		else if ((m == CHM_P25 || m == CHM_NXDN || m == CHM_NXDN96) && ed_c.tg == 65535 && ed_c.group) put_s(b, "All call");
+		if (!ed_c.tg) mod_put_s(b, m == CHM_DMR ? "-" : "Default");
+		else if (m == CHM_DPMR && ed_c.tg == 0xFFFFFF) mod_put_s(b, "All call");
+		else if ((m == CHM_P25 || m == CHM_NXDN || m == CHM_NXDN96) && ed_c.tg == 65535 && ed_c.group) mod_put_s(b, "All call");
 		else if (ed_c.group || m == CHM_DPMR) put_named(b, ed_kind(), ed_c.tg);
-		else put_u(b, ed_c.tg, 1, ' ');
+		else mod_put_u(b, ed_c.tg, 1, ' ');
 		break;
-	case EF_CC: put_u(b, ed_c.cc, 1, ' '); break;
-	case EF_TS: put_s(b, ed_c.ts == 2 ? "2" : "1"); break;
-	case EF_GRP: put_s(b, ed_c.group ? "Group" : "Private"); break;
-	case EF_RXG: if (!ed_c.rxg) put_s(b, "None"); else { char n9[9] = ""; char *p = put_u(b, ed_c.rxg, 1, ' '); chans_rxg(ed_c.rxg, n9, 0); if (n9[0]) { *p++ = ' '; put_s(p, n9); } } break;
-	case EF_SQ: if (!ed_c.sq) put_s(b, "Default"); else put_u(b, (uint32_t)(ed_c.sq - 1), 1, ' '); break;
-	case EF_POW: put_s(b, ed_c.power == 1 ? "Low" : ed_c.power == 2 ? "Mid" : ed_c.power == 3 ? "High" : "Default"); break;
-	case EF_SCAN: put_s(b, ed_c.skip ? "Skip" : "On"); break;
-	case EF_ID: if (!chm_own_id(&ed_c)) put_s(b, "Default"); else put_u(b, chm_own_id(&ed_c), 1, ' '); break;
-	case EF_NAC: v = chm_nac_rx(&ed_c); if (v < 0) put_s(b, "Default"); else if (v >= 0xF7E) put_s(b, "Any (F7E)"); else put_hex3(b, v); break;
-	case EF_TNAC: v = chm_nac_tx(&ed_c); if (v < 0) put_s(b, "Same"); else put_hex3(b, v); break;
-	case EF_SEL: put_s(b, chm_selective(&ed_c) ? "My calls" : "Every call"); break;
-	case EF_RAN: v = chm_ran_rx(&ed_c); if (v < 0) put_s(b, "Default"); else if (!v) put_s(b, "Any (0)"); else put_u(b, (uint32_t)v, 1, ' '); break;
-	case EF_TRAN: v = chm_ran_tx(&ed_c); if (v < 0) put_s(b, "Same"); else put_u(b, (uint32_t)v, 1, ' '); break;
-	case EF_DCC: v = chm_dpmr_cc(&ed_c); if (v < 0) put_s(b, "Default"); else put_u(b, (uint32_t)v, 1, ' '); break;
-	case EF_DGTX: v = chm_dgid_tx(&ed_c); if (v < 0) put_s(b, "Default"); else put_u(b, (uint32_t)v, 2, '0'); break;
-	case EF_DGRX: v = chm_dgid_rx(&ed_c); if (!v) put_s(b, "Open (all)"); else put_u(b, (uint32_t)v, 2, '0'); break;
-	case EF_ROOM: if (!chm_room(&ed_c)) put_s(b, "None"); else put_named(b, TGN_YSF, chm_room(&ed_c)); break;
-	case EF_YSFVW: v = chm_ysf_vw(&ed_c); put_s(b, v < 0 ? (radio_ysf_vw_default() ? "Default (VW)" : "Default (DN)") : v ? "VW" : "DN"); break;
-	case EF_CAN: v = chm_can(&ed_c); if (v < 0) put_s(b, "Default"); else put_u(b, (uint32_t)v, 1, ' '); break;
-	case EF_CANONLY: put_s(b, chm_can_only(&ed_c) ? "This CAN" : "Every CAN"); break;
-	case EF_M17TO: v = chm_m17_to(&ed_c); put_s(b, v == M17TO_ALL ? "@ALL" : v == M17TO_ECHO ? "ECHO" : "Default"); break;
-	case EF_M17REF: if (chm_m17_refl(&ed_c, nm, 0)) put_s(b, nm); else put_s(b, "None"); break;
+	case EF_CC: mod_put_u(b, ed_c.cc, 1, ' '); break;
+	case EF_TS: mod_put_s(b, ed_c.ts == 2 ? "2" : "1"); break;
+	case EF_GRP: mod_put_s(b, ed_c.group ? "Group" : "Private"); break;
+	case EF_RXG: if (!ed_c.rxg) mod_put_s(b, "None"); else { char n9[9] = ""; char *p = mod_put_u(b, ed_c.rxg, 1, ' '); chans_rxg(ed_c.rxg, n9, 0); if (n9[0]) { *p++ = ' '; mod_put_s(p, n9); } } break;
+	case EF_SQ: if (!ed_c.sq) mod_put_s(b, "Default"); else mod_put_u(b, (uint32_t)(ed_c.sq - 1), 1, ' '); break;
+	case EF_POW: mod_put_s(b, ed_c.power == 1 ? "Low" : ed_c.power == 2 ? "Mid" : ed_c.power == 3 ? "High" : "Default"); break;
+	case EF_SCAN: mod_put_s(b, ed_c.skip ? "Skip" : "On"); break;
+	case EF_ID: if (!chm_own_id(&ed_c)) mod_put_s(b, "Default"); else mod_put_u(b, chm_own_id(&ed_c), 1, ' '); break;
+	case EF_NAC: v = chm_nac_rx(&ed_c); if (v < 0) mod_put_s(b, "Default"); else if (v >= 0xF7E) mod_put_s(b, "Any (F7E)"); else mod_put_hex3(b, v); break;
+	case EF_TNAC: v = chm_nac_tx(&ed_c); if (v < 0) mod_put_s(b, "Same"); else mod_put_hex3(b, v); break;
+	case EF_SEL: mod_put_s(b, chm_selective(&ed_c) ? "My calls" : "Every call"); break;
+	case EF_RAN: v = chm_ran_rx(&ed_c); if (v < 0) mod_put_s(b, "Default"); else if (!v) mod_put_s(b, "Any (0)"); else mod_put_u(b, (uint32_t)v, 1, ' '); break;
+	case EF_TRAN: v = chm_ran_tx(&ed_c); if (v < 0) mod_put_s(b, "Same"); else mod_put_u(b, (uint32_t)v, 1, ' '); break;
+	case EF_DCC: v = chm_dpmr_cc(&ed_c); if (v < 0) mod_put_s(b, "Default"); else mod_put_u(b, (uint32_t)v, 1, ' '); break;
+	case EF_DGTX: v = chm_dgid_tx(&ed_c); if (v < 0) mod_put_s(b, "Default"); else mod_put_u(b, (uint32_t)v, 2, '0'); break;
+	case EF_DGRX: v = chm_dgid_rx(&ed_c); if (!v) mod_put_s(b, "Open (all)"); else mod_put_u(b, (uint32_t)v, 2, '0'); break;
+	case EF_ROOM: if (!chm_room(&ed_c)) mod_put_s(b, "None"); else put_named(b, TGN_YSF, chm_room(&ed_c)); break;
+	case EF_YSFVW: v = chm_ysf_vw(&ed_c); mod_put_s(b, v < 0 ? (radio_ysf_vw_default() ? "Default (VW)" : "Default (DN)") : v ? "VW" : "DN"); break;
+	case EF_CAN: v = chm_can(&ed_c); if (v < 0) mod_put_s(b, "Default"); else mod_put_u(b, (uint32_t)v, 1, ' '); break;
+	case EF_CANONLY: mod_put_s(b, chm_can_only(&ed_c) ? "This CAN" : "Every CAN"); break;
+	case EF_M17TO: v = chm_m17_to(&ed_c); mod_put_s(b, v == M17TO_ALL ? "@ALL" : v == M17TO_ECHO ? "ECHO" : "Default"); break;
+	case EF_M17REF: if (chm_m17_refl(&ed_c, nm, 0)) mod_put_s(b, nm); else mod_put_s(b, "None"); break;
 	case EF_M17MOD: { char md; chm_m17_refl(&ed_c, nm, &md); b[0] = md ? md : '-'; b[1] = 0; break; }
-	case EF_DSROUTE: v = chm_ds_route(&ed_c); if (!v) put_s(b, "Default"); else if (v == DS_DIRECT) put_s(b, "Direct"); else { char *p = put_s(b, "Repeater "); *p++ = (char)('A' + v - 1); *p = 0; } break;
-	case EF_DSRPT: if (!chm_ds_rpt(&ed_c, nm)) put_s(b, "Default"); else put_s(b, nm); break;
-	case EF_DSUR: v = chm_ds_ur(&ed_c); put_s(b, v == DSUR_CQ ? "CQCQCQ" : v == DSUR_ECHO ? "Echo" : "Default"); break;
-	case EF_DSREF: { uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : ed_dsk; put_s(b, k == DSR_REF ? "REF" : k == DSR_XRF ? "XRF" : k == DSR_DCS ? "DCS" : "None"); break; }
-	case EF_DSNUM: { uint32_t r = chm_ds_refl(&ed_c); if (!r) put_s(b, "-"); else put_u(b, (uint32_t)DSREFL_NUM(r), 3, '0'); break; }
+	case EF_DSROUTE: v = chm_ds_route(&ed_c); if (!v) mod_put_s(b, "Default"); else if (v == DS_DIRECT) mod_put_s(b, "Direct"); else { char *p = mod_put_s(b, "Repeater "); *p++ = (char)('A' + v - 1); *p = 0; } break;
+	case EF_DSRPT: if (!chm_ds_rpt(&ed_c, nm)) mod_put_s(b, "Default"); else mod_put_s(b, nm); break;
+	case EF_DSUR: v = chm_ds_ur(&ed_c); mod_put_s(b, v == DSUR_CQ ? "CQCQCQ" : v == DSUR_ECHO ? "Echo" : "Default"); break;
+	case EF_DSREF: { uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : ed_dsk; mod_put_s(b, k == DSR_REF ? "REF" : k == DSR_XRF ? "XRF" : k == DSR_DCS ? "DCS" : "None"); break; }
+	case EF_DSNUM: { uint32_t r = chm_ds_refl(&ed_c); if (!r) mod_put_s(b, "-"); else mod_put_u(b, (uint32_t)DSREFL_NUM(r), 3, '0'); break; }
 	case EF_DSMOD: { uint32_t r = chm_ds_refl(&ed_c); b[0] = r ? (char)('A' + DSREFL_MOD(r) - 1) : '-'; b[1] = 0; break; }
 	}
 }
@@ -177,14 +166,14 @@ static const char *ched_keys(void)
 	if (f == EF_RX || f == EF_TX) return "OK: done   Back: delete   *: the point";
 	return "OK: done   Back: delete";
 }
-static void ched_draw(void) { list_draw(ed_i < 0 ? "New channel" : "Edit channel", ched_keys()); }
-static void ched_open(int z, int i, const chan_t *src)		// i < 0: a new channel (src: what to start from)
+static void ched_draw(void) { mod_list_draw(ed_i < 0 ? "New channel" : "Edit channel", ched_keys()); }
+void ched_open(int z, int i, const chan_t *src, int back)		// i < 0: a new channel (src: what to start from)
 {
-	ed_mz = zone_mine_index(z); ed_i = i; ed_typing = 0; ed_dsk = 0;
+	ed_back_app = back; ed_mz = zone_mine_index(z); ed_i = i; ed_typing = 0; ed_dsk = 0;
 	ed_c = *src; ed_o = ed_c; ed_msg = 0;
 	if (i < 0) { if (!ed_c.cc) ed_c.cc = 1; if (!ed_c.ts) ed_c.ts = 1; ed_c.group = 1; }
-	open_app(A_CHEDIT);
-	lst_n = 0; ed_build();
+	mod_open_ched();
+	mod_list_clear(); ed_build();
 	ched_draw();
 }
 // the typed text: letters for names and callsigns (multi-tap), hex for a NAC, digits otherwise
@@ -206,7 +195,7 @@ static void ched_commit_typing(void)
 	if (f == EF_DSRPT) { if (!chm_set_ds_rpt(&ed_c, ed_buf)) ed_say("7 letters at most"); return; }
 	if (!ed_buf[0]) { if (f == EF_TX) ed_c.tx = ed_c.rx; return; }
 	if (f == EF_RX || f == EF_TX) {
-		uint32_t hz = ed_parse_mhz(ed_buf);
+		uint32_t hz = mod_parse_mhz(ed_buf);
 		if (hz < 16000000 || hz > 1300000000) { ed_say("Not a frequency"); return; }
 		if (f == EF_RX) { int same = ed_c.tx == ed_c.rx; ed_c.rx = hz; if (same) ed_c.tx = hz; } else ed_c.tx = hz;
 		return;
@@ -296,9 +285,9 @@ static void ed_change(int f, int dir)	// OK (dir 1) and P1 / P2 on a row that st
 	case EF_M17TO: chm_set_m17_to(&ed_c, (chm_m17_to(&ed_c) + dir + 3) % 3); break;
 	case EF_M17REF: {		// the M17 Project's reflectors, in order (m17_refl.h); OK types one
 		int i = -1; chm_m17_refl(&ed_c, nm, &md);
-		for (int k = 0; k < M17REF_N && nm[0] && i < 0; k++) { char s[9]; memcpy(s, m17_refl[k], 8); s[8] = 0; if (!strcmp(s, nm)) i = k; }
+		for (int k = 0; k < M17REF_N && nm[0] && i < 0; k++) { char s[9]; memcpy(s, mod_m17_refl(k), 8); s[8] = 0; if (!strcmp(s, nm)) i = k; }
 		i = (i + dir + M17REF_N + 1) % (M17REF_N + 1);	// (the step past the last: none; from none, the first or the last)
-		if (i == M17REF_N) chm_set_m17_refl(&ed_c, 0, 0); else { char s[9]; memcpy(s, m17_refl[i], 8); s[8] = 0; chm_set_m17_refl(&ed_c, s, md ? md : 'A'); }
+		if (i == M17REF_N) chm_set_m17_refl(&ed_c, 0, 0); else { char s[9]; memcpy(s, mod_m17_refl(i), 8); s[8] = 0; chm_set_m17_refl(&ed_c, s, md ? md : 'A'); }
 		ed_build(); return; }
 	case EF_M17MOD: chm_m17_refl(&ed_c, nm, &md); md = (char)(md ? md + dir : 'A'); if (md > 'Z') md = 'A'; if (md < 'A') md = 'Z'; chm_set_m17_refl(&ed_c, nm, md); break;
 	case EF_DSROUTE: {		// Default, Direct, then a repeater's module A..Z
@@ -311,16 +300,16 @@ static void ed_change(int f, int dir)	// OK (dir 1) and P1 / P2 on a row that st
 		uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : ed_dsk; k = (k + dir + 4) % 4;
 		if (!k) { chm_set_ds_refl(&ed_c, 0); ed_dsk = 0; }
 		else if (r) chm_set_ds_refl(&ed_c, DSREFL(k, DSREFL_NUM(r), DSREFL_MOD(r)));
-		else { int first = k == DSR_REF ? 0 : k == DSR_XRF ? DREF_N_REF : DREF_N_REF + DREF_N_XRF; const char *s = dstar_refl[first]; int n = (s[0] - '0') * 100 + (s[1] - '0') * 10 + (s[2] - '0');
+		else { int first = k == DSR_REF ? 0 : k == DSR_XRF ? DREF_N_REF : DREF_N_REF + DREF_N_XRF; const char *s = mod_dstar_refl(first); int n = (s[0] - '0') * 100 + (s[1] - '0') * 10 + (s[2] - '0');
 			chm_set_ds_refl(&ed_c, DSREFL(k, n ? n : 1, 3)); }
 		ed_build(); return; }
 	case EF_DSNUM: {		// the gateways' list of that kind (dstar_refl.h), in order
 		uint32_t r = chm_ds_refl(&ed_c); if (!r) return;
 		int k = DSREFL_KIND(r), first = k == DSR_REF ? 0 : k == DSR_XRF ? DREF_N_REF : DREF_N_REF + DREF_N_XRF, n = k == DSR_REF ? DREF_N_REF : k == DSR_XRF ? DREF_N_XRF : DREF_N_DCS;
 		int i = 0, cur = DSREFL_NUM(r);
-		for (int j = 0; j < n; j++) { const char *s = dstar_refl[first + j]; if ((s[0] - '0') * 100 + (s[1] - '0') * 10 + (s[2] - '0') == cur) i = j; }
+		for (int j = 0; j < n; j++) { const char *s = mod_dstar_refl(first + j); if ((s[0] - '0') * 100 + (s[1] - '0') * 10 + (s[2] - '0') == cur) i = j; }
 		for (int t = 0; t < n; t++) {
-			i = (i + dir + n) % n; const char *s = dstar_refl[first + i]; int num = (s[0] - '0') * 100 + (s[1] - '0') * 10 + (s[2] - '0');
+			i = (i + dir + n) % n; const char *s = mod_dstar_refl(first + i); int num = (s[0] - '0') * 100 + (s[1] - '0') * 10 + (s[2] - '0');
 			if (num >= 1) { chm_set_ds_refl(&ed_c, DSREFL(k, num, DSREFL_MOD(r))); break; }
 		}
 		break; }
@@ -337,57 +326,57 @@ static void ched_leave(int save)
 		else ok = ed_i < 0 ? chans_add(ed_mz, lst_n >= 0 ? ed_back_app : -1, &ed_c) : chans_set(ed_mz, ed_i, &ed_c);
 	}
 	channels_open(z);
-	if (save && ed_i >= 0) { lst_i = ed_i; lst_top = lst_i >= LROWS ? lst_i - LROWS + 1 : 0; }
-	if (save && ed_i < 0 && ok) { int n = zone_len(z), at = ed_back_app < 0 || ed_back_app > n - 1 ? n - 1 : ed_back_app; lst_i = at; lst_top = lst_i >= LROWS ? lst_i - LROWS + 1 : 0; }
-	app_id = A_CHANNELS; channels_draw();
-	if (save) toast(!ok ? "Not saved: flash full or busy" : ed_msg ? ed_msg : "Saved");
-	else if (ed_msg) toast(ed_msg);
+	if (save && ed_i >= 0) { mod_list_set_sel(ed_i); mod_list_set_top(ed_i >= mod_lrows() ? ed_i - mod_lrows() + 1 : 0); }
+	if (save && ed_i < 0 && ok) { int n = zone_len(z), at = ed_back_app < 0 || ed_back_app > n - 1 ? n - 1 : ed_back_app; mod_list_set_sel(at); mod_list_set_top(at >= mod_lrows() ? at - mod_lrows() + 1 : 0); }
+	mod_set_app_channels(); channels_draw();
+	if (save) ui_toast(!ok ? "Not saved: flash full or busy" : ed_msg ? ed_msg : "Saved");
+	else if (ed_msg) ui_toast(ed_msg);
 	ed_msg = 0;
 }
 static void ed_show(int all)	// the screen after a change: the rows (or only this one), then any message
 {
-	if (all) ched_draw(); else { list_row(lst_i); list_hint(ched_keys()); }	// (the keys: typing may have ended)
-	if (ed_msg) { toast(ed_msg); ed_msg = 0; }
+	if (all) ched_draw(); else { mod_list_row(lst_i); mod_list_hint(ched_keys()); }	// (the keys: typing may have ended)
+	if (ed_msg) { ui_toast(ed_msg); ed_msg = 0; }
 }
 static void ched_key(int k)
 {
 	int f = lst_i < ed_nr ? ed_rows[lst_i] : EF_NAME;
-	if (k == K_BACK) { if (ed_typing) { int n = (int)strlen(ed_buf); if (n) ed_buf[n - 1] = 0; else { ed_typing = 0; list_hint(ched_keys()); } list_row(lst_i); return; } ched_leave(1); return; }
-	if (k == K_STAR && !ed_typing) { ched_leave(0); toast("Not changed"); return; }
+	if (k == K_BACK) { if (ed_typing) { int n = (int)strlen(ed_buf); if (n) ed_buf[n - 1] = 0; else { ed_typing = 0; mod_list_hint(ched_keys()); } mod_list_row(lst_i); return; } ched_leave(1); return; }
+	if (k == K_STAR && !ed_typing) { ched_leave(0); ui_toast("Not changed"); return; }
 	if (k == K_UP || k == K_DOWN) {
 		if (ed_typing) {
 			int n = ed_nr; uint8_t was[20]; memcpy(was, ed_rows, sizeof was);
 			ched_commit_typing(); ed_build();
-			if (n != ed_nr || memcmp(was, ed_rows, sizeof was)) ched_draw(); else { list_row(lst_i); list_hint(ched_keys()); }
+			if (n != ed_nr || memcmp(was, ed_rows, sizeof was)) ched_draw(); else { mod_list_row(lst_i); mod_list_hint(ched_keys()); }
 		}
-		{ const char *h0 = ched_keys(); list_key(k); if (ched_keys() != h0) list_hint(ched_keys()); }	// (the RX list row's own line)
-		if (ed_msg) { toast(ed_msg); ed_msg = 0; }
+		{ const char *h0 = ched_keys(); mod_list_key(k); if (ched_keys() != h0) mod_list_hint(ched_keys()); }	// (the RX list row's own line)
+		if (ed_msg) { ui_toast(ed_msg); ed_msg = 0; }
 		return;
 	}
 	if (ed_typing && k == K_OK) { ched_commit_typing(); ed_build(); ed_show(1); return; }
 	if (k >= K_0 && k <= K_9 && ed_typable(f)) {
-		if (!ed_typing) { ed_typing = 1; ed_buf[0] = 0; mt_tap = -1; list_hint(ched_keys()); }
+		if (!ed_typing) { ed_typing = 1; ed_buf[0] = 0; mod_tap_reset(); mod_list_hint(ched_keys()); }
 		int n = (int)strlen(ed_buf), d = k - K_0;
-		if (ed_letters(f)) multitap(ed_buf, f == EF_NAME ? 13 : 7, k);
+		if (ed_letters(f)) mod_multitap(ed_buf, f == EF_NAME ? 13 : 7, k);
 		else if (f == EF_NAC || f == EF_TNAC) {	// hex: 2 also A B C, 3 also D E F (pressed again in a second)
 			static const char *const hx[10] = { "0", "1", "2ABC", "3DEF", "4", "5", "6", "7", "8", "9" };
-			if (d == mt_tap && mt_ms < 1000 && n && hx[d][1]) { const char *s = hx[d]; int j = 0; while (s[j] && s[j] != ed_buf[n - 1]) j++; ed_buf[n - 1] = s[s[j] && s[j + 1] ? j + 1 : 0]; }
+			if (mod_mt_hit(d) && n && hx[d][1]) { const char *s = hx[d]; int j = 0; while (s[j] && s[j] != ed_buf[n - 1]) j++; ed_buf[n - 1] = s[s[j] && s[j + 1] ? j + 1 : 0]; }
 			else if (n < 3) { ed_buf[n] = (char)('0' + d); ed_buf[n + 1] = 0; }
-			mt_tap = d; mt_ms = 0;
+			mod_mt_note(d);
 		}
 		else if (n < 11) { ed_buf[n] = (char)('0' + d); ed_buf[n + 1] = 0; }
-		list_row(lst_i); return;
+		mod_list_row(lst_i); return;
 	}
-	if (k == K_STAR && ed_typing && (f == EF_RX || f == EF_TX)) { int n = (int)strlen(ed_buf); if (n < 11) { ed_buf[n] = '.'; ed_buf[n + 1] = 0; } list_row(lst_i); return; }
+	if (k == K_STAR && ed_typing && (f == EF_RX || f == EF_TX)) { int n = (int)strlen(ed_buf); if (n < 11) { ed_buf[n] = '.'; ed_buf[n + 1] = 0; } mod_list_row(lst_i); return; }
 	if (k == K_STAR && ed_typing && f == EF_TG && ed_c.digital == CHM_DPMR) {	// 1.7: dPMR's '*', any digit from here on
-		int n = (int)strlen(ed_buf); if (n < 7 && (!n || ed_buf[n - 1] != '*')) { ed_buf[n] = '*'; ed_buf[n + 1] = 0; } list_row(lst_i); return;
+		int n = (int)strlen(ed_buf); if (n < 7 && (!n || ed_buf[n - 1] != '*')) { ed_buf[n] = '*'; ed_buf[n + 1] = 0; } mod_list_row(lst_i); return;
 	}
-	if (k == K_HASH && f == EF_TX) { ed_c.tx = ed_c.tx ? 0 : ed_c.rx; list_row(lst_i); return; }	// #: receive only / back
+	if (k == K_HASH && f == EF_TX) { ed_c.tx = ed_c.tx ? 0 : ed_c.rx; mod_list_row(lst_i); return; }	// #: receive only / back
 	if (k == K_OK || k == K_P1 || k == K_P2) {
 		int dir = k == K_P1 ? -1 : 1;
 		if (ed_typing) ched_commit_typing();	// (P1 / P2 while typing: what was typed first)
 		if (k == K_OK && (f == EF_NAME || f == EF_RX || f == EF_TX || f == EF_TG || f == EF_ID || f == EF_ROOM || f == EF_M17REF || f == EF_DSRPT || f == EF_DSNUM)) {
-			ed_typing = 1; ed_buf[0] = 0; mt_tap = -1; list_row(lst_i); list_hint(ched_keys()); return;	// OK types these (P1 / P2 step)
+			ed_typing = 1; ed_buf[0] = 0; mod_tap_reset(); mod_list_row(lst_i); mod_list_hint(ched_keys()); return;	// OK types these (P1 / P2 step)
 		}
 		int n = ed_nr; uint8_t was[20]; memcpy(was, ed_rows, sizeof was);
 		if (f != EF_NAME && f != EF_RX && f != EF_TX) ed_change(f, dir);
@@ -395,3 +384,6 @@ static void ched_key(int k)
 		ed_show(n != ed_nr || memcmp(was, ed_rows, sizeof was));
 	}
 }
+
+static void ched_draw_mod(int full) { (void)full; ched_draw(); }
+const module_t chedit_module = { .draw = ched_draw_mod, .key = ched_key };

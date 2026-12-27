@@ -151,7 +151,8 @@ const char *mod_share_chan(int z, int i)	// share this channel over DMR (to the 
 	if (rv.mode != 1) return "Sharing goes over DMR: switch to DMR";
 	return radio_text_send(t) ? "Channel shared" : radio_tx_why();
 }
-void mod_ched_edit(int z, int i) { ched_open(z, i, zone_chan(z, i)); }
+void ched_open(int z, int i, const chan_t *src, int back);	// the channel editor (chedit_app.c, chedit.rs; i < 0: a new one; back: its place in the zone)
+void mod_ched_edit(int z, int i) { ched_open(z, i, zone_chan(z, i), 0); }
 void mod_ched_add(int z)		// a new channel after this one: what the radio is on now
 {
 	chan_t c; memset(&c, 0, sizeof c);
@@ -164,10 +165,20 @@ void mod_ched_add(int z)		// a new channel after this one: what the radio is on 
 	}
 	else c = *zone_chan(radio_zone(), radio_index());
 	c.cc = c.cc ? c.cc : 1; c.ts = c.ts ? c.ts : 1;
-	ed_back_app = lst_n ? lst_i + 1 : 0;
-	ched_open(z, -1, &c);
+	ched_open(z, -1, &c, lst_n ? lst_i + 1 : 0);
 }
 void mod_open_find(void) { open_app(A_FIND); }
+char *mod_put_tone(char *p, uint16_t t) { return put_tone(p, t); }
+char *mod_put_hex3(char *p, int v) { return put_hex3(p, v); }
+uint32_t mod_parse_mhz(const char *b) { return ed_parse_mhz(b); }
+void mod_open_ched(void) { open_app(A_CHEDIT); }
+void mod_list_clear(void) { lst_n = 0; }
+int mod_mt_hit(int d) { return d == mt_tap && mt_ms < 1000; }
+void mod_mt_note(int d) { mt_tap = d; mt_ms = 0; }
+uint16_t mod_ctcss(int i) { return ctcss[i]; }
+uint16_t mod_dcs(int i) { return dcs_codes[i]; }
+const char *mod_m17_refl(int i) { return m17_refl[i]; }
+const char *mod_dstar_refl(int i) { return dstar_refl[i]; }
 void mod_set_app_channels(void) { app_id = A_CHANNELS; }
 void mod_list_icon(void (*f)(int i, int x, int y, color_t bg), int w) { lst_icon = f; lst_icon_w = w; }
 int mod_list_top(void) { return lst_top; }

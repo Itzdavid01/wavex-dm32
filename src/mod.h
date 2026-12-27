@@ -29,6 +29,7 @@ extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs 
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
 extern const module_t pickct_module, pickq_module;	// pick_app.c (C), or src/rust/pick.rs (the default; "make PICK=c")
 extern const module_t text_module;	// text_app.c (C), or src/rust/text.rs (the default; "make TEXT=c")
+extern const module_t chedit_module;	// chedit_app.c (C), or src/rust/chedit.rs (the default; "make CHEDIT=c")
 extern const module_t channels_module, zones_module;	// zones_app.c (C), or src/rust/zones.rs (the default; "make ZONES=c")
 extern const module_t qmenu_module;	// qmenu_app.c (C), or src/rust/qmenu.rs (the default; "make QMENU=c")
 extern const module_t waypts_module;	// waypts_app.c (C), or src/rust/waypts_app.rs (the default; "make WAYPTS=c")
@@ -225,6 +226,17 @@ void mod_mem_rename(int i, const char *name);
 int mod_offer(void);			// a channel shared to you is waiting
 int mod_offer_save(void);		// saves it to Memories: 1 when done
 const char *mod_share_chan(int z, int i);	// shares channel i over DMR: the message to show
+char *mod_put_tone(char *p, uint16_t t);	// "Off", "88.5", "D023N"
+char *mod_put_hex3(char *p, int v);
+uint32_t mod_parse_mhz(const char *b);	// "14652" -> 146520000, "." the point
+void mod_open_ched(void);
+void mod_list_clear(void);
+int mod_mt_hit(int d);		// the same key again within a second
+void mod_mt_note(int d);
+uint16_t mod_ctcss(int i);
+uint16_t mod_dcs(int i);
+const char *mod_m17_refl(int i);
+const char *mod_dstar_refl(int i);
 void mod_ched_edit(int z, int i);	// the channel editor on it
 void mod_ched_add(int z);		// ... on a new one after the chosen, from what the radio is on
 void mod_open_find(void);

@@ -3495,7 +3495,6 @@ static void app_draw(void)
 	case A_SSTV: sstv_draw(); return;
 	case A_SAT: sats_draw(); return;
 	case A_CONTACTS: contacts_draw(); return;
-	case A_CHEDIT: ched_draw(); return;
 	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
 	case A_TRACKAPP: trackapp_draw(); return;
@@ -3577,7 +3576,7 @@ static void app_key(int k)
 	if (app_id == A_CALL) { call_key(k); return; }
 	if (app_id == A_QMENU) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
-	if (app_id == A_CHEDIT) { ched_key(k); return; }
+	if (app_id == A_CHEDIT) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_PICKCT) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_PICKQ) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_ZONES && zones_typing()) { mod_of(app_id)->key(k); return; }	// a zone's new name is typed: its keys come first, Back too

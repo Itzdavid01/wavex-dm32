@@ -3,7 +3,7 @@
 // weather alert screen, the sleep timer, the satellite pass alarm, Tools > GPS track, Freq counter and VOR ident.
 // Included by ui.c just before the key handling.
 
-static int light_home; static void home_live(void); static void ched_draw(void);
+static int light_home; static void home_live(void);
 
 // Quick settings (remko janse, PR #153): a short Settings page for the field, by a key action (SK2 held on a new radio):
 // what the channel in use has of its own first (1.7: DMR talk group, timeslot and colour code; the talk group of a P25,
@@ -118,7 +118,30 @@ static void multitap(char *s, int max, int k)
 	mt_tap = d; mt_ms = 0;
 }
 
-#include "chedit.inc"	// the channel editor (1.7: its own file, the rows of each mode)
+// the channel editor (chedit_app.c, chedit.rs) and the rest share these
+static char *put_tone(char *p, uint16_t t)
+{
+	if (!t) return put_s(p, "Off");
+	if (t & 0x8000) { *p++ = 'D'; *p++ = (char)('0' + ((t >> 6) & 7)); *p++ = (char)('0' + ((t >> 3) & 7)); *p++ = (char)('0' + (t & 7)); *p++ = t & 0x4000 ? 'I' : 'N'; *p = 0; return p; }
+	p = put_u(p, t / 10, 1, ' '); *p++ = '.'; return put_u(p, t % 10, 1, ' ');
+}
+static uint32_t ed_parse_mhz(const char *b)	// "14652" -> 146.520 MHz; "*" is the decimal point; 3 digits of MHz otherwise
+{
+	uint32_t mhz = 0, frac = 0; int fd = 0, dot = -1, nd = 0;
+	for (int i = 0; b[i]; i++) if (b[i] == '.') dot = i;
+	for (int i = 0; b[i]; i++) {
+		if (b[i] == '.') continue;
+		int d = b[i] - '0';
+		int in_mhz = dot >= 0 ? i < dot : nd < 3;
+		if (in_mhz) mhz = mhz * 10 + (uint32_t)d; else if (fd < 6) { frac = frac * 10 + (uint32_t)d; fd++; }
+		nd++;
+	}
+	while (fd < 6) { frac *= 10; fd++; }
+	return mhz * 1000000u + frac;
+}
+
+static char *put_hex3(char *p, int v) { static const char hx[] = "0123456789ABCDEF"; *p++ = hx[(v >> 8) & 15]; *p++ = hx[(v >> 4) & 15]; *p++ = hx[v & 15]; *p = 0; return p; }
+
 
 // ---- Find: type part of a name (letters on 2-9); every zone is searched ----
 #define NFOUND 40
