@@ -8,6 +8,8 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_SMETER, 0, &smeter_module },	// (Tools > S-meter)
 	{ A_KEYTEST, 0, &keytest_module },	// (Tools > Key test: every key lights up, Back three times leaves)
 	{ A_FCOUNT, 0, &fcount_module },	// (Tools > Freq counter)
+	{ A_NET, 0, &net_module },	// (Tools > Network)
+	{ A_LIGHT, 0, &light_module },	// (Tools > Flashlight; any key ends it: ui.c)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 
@@ -53,6 +55,13 @@ char *mod_put_u(char *p, uint32_t v, int digits, char pad) { return put_u(p, v, 
 int mod_key_down(void) { return raw_key; }
 const font_t *const mod_big = &f_big;
 void mod_open_tools(void) { open_app(A_TOOLS); }
+void mod_clear(color_t c) { gfx_clear(c); }
+void mod_light_full(void) { backlight_full(); }
+int mod_net_on(void) { return port_mode() == PORT_NET; }
+int mod_net_up(void) { return net_up(); }
+uint32_t mod_net_hits(void) { return net_hits(); }
+void mod_net_enable(void) { port_set_mode(PORT_NET); }
+int mod_toast_on(void) { return toast_ms != 0; }
 void mod_counter(int on) { rf_counter(on); }
 int mod_counter_read(uint32_t *r0d, uint32_t *r0e) { return rf_counter_read(r0d, r0e); }
 char *mod_put_freq(char *p, uint32_t hz, int decimals) { return put_freq(p, hz, decimals); }

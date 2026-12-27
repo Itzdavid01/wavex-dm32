@@ -511,39 +511,6 @@ static void wiresx_tick(int ms)
 	else if (ysf.wx_seq != wx_seen && !wx_view) wiresx_draw(0);
 }
 
-// ---- Network: the radio as a tiny IP host on the cable (net.h) ----
-static uint32_t net_seen = 0xFFFFFFFF; static int net_was = -1;
-static void net_draw(int full)
-{
-	char t[80], *p;
-	if (full) {
-		app_title("Network");
-		gfx_round(CARD_X, 160, CARD_W, 98, 14, C_CARD, C_BG);
-		gfx_text(&f_tiny, 14, 166, "ON THE COMPUTER", C_DIM, C_CARD);
-		gfx_text(&f_tiny, 14, 184, "pppd <port> 115200 noauth local", C_TEXT, C_CARD);
-		gfx_text(&f_tiny, 14, 200, "Browser: http://10.73.0.1", C_TEXT, C_CARD);
-		gfx_text(&f_tiny, 14, 216, "Hamlib: NET rigctl 10.73.0.1:4532", C_TEXT, C_CARD);
-		gfx_text(&f_tiny, 14, 232, "Full guide: the WaveX install page", C_DIM, C_CARD);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 268, "OK: Cable port to Network", C_DIM, C_BG);
-	}
-	int on = port_mode() == PORT_NET, up = on && net_up();
-	gfx_round(CARD_X, 52, CARD_W, 98, 14, C_CARD, C_BG);
-	gfx_text(&f_tiny, 14, 58, "LINK", C_DIM, C_CARD);
-	gfx_text(&f_med, 14, 74, !on ? "Cable: not Network" : up ? "Connected" : "Waiting for PC", !on ? C_DIM : up ? C_GREEN : C_ORANGE, C_CARD);
-	p = put_s(t, "Radio 10.73.0.1   "); put_s(p, up ? "PC .2" : "");
-	gfx_text(&f_small, 14, 102, t, C_TEXT, C_CARD);
-	p = put_s(t, "Requests "); put_u(p, net_hits(), 1, ' ');
-	gfx_text(&f_small, 14, 124, t, C_DIM, C_CARD);
-	net_seen = net_hits(); net_was = up;
-}
-static void net_key(int k)
-{
-	if (k == K_OK && port_mode() != PORT_NET) { port_set_mode(PORT_NET); toast("Cable port: Network"); net_draw(0); }
-}
-
-// ---- Flashlight: the screen all white at full light; any key ends it ----
-static void light_draw(void) { gfx_clear(RGB(255, 255, 255)); backlight_full(); }
-
 // ---- Signal graph: dBm on this frequency over the last 20 s, even with the squelch shut (antenna pointing) ----
 #define GR_X 34			// 1.7: the scale is left of the graph (it was in it, and the sweep wiped it each time round)
 #define GR_Y 96

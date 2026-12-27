@@ -354,8 +354,9 @@ int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; 
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
 int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
 const char *const port_names[6] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };	// (as src/port.c: PORT_N of them)
-void port_set_mode(int m) { (void)m; }
-int port_mode(void) { return 0; }
+static int sim_pm = -1, sim_nu, sim_nh; static void sim_net_env(void) { if (sim_pm >= 0) return; const char *e = getenv("SIM_NET"); sim_pm = 0; if (e) sscanf(e, "%d,%d,%d", &sim_pm, &sim_nu, &sim_nh); }	// tests: SIM_NET=mode,up,hits (mode 5 is Network)
+void port_set_mode(int m) { sim_net_env(); sim_pm = m; }
+int port_mode(void) { sim_net_env(); return sim_pm; }
 void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
 int hotspot_on(void) { return 0; }
 #include "../src/m17.h"
@@ -391,7 +392,7 @@ void port_nmea(char c) { (void)c; }
 void ysftx_wx(const ysftx_cfg_t *c, const uint8_t *u, int len) { (void)c; (void)u; (void)len; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
 int ysftx_wx_req(int cmd, uint32_t r, const char *n, uint8_t s, uint8_t o[60]) { (void)n; (void)s; (void)o; return cmd >= 1 && cmd <= 5 && !(cmd == 2 && r > 99999) ? 20 : 0; }
 void ysftx_dtmf(const ysftx_cfg_t *c, const char *k) { (void)c; (void)k; } int ysftx_dtmf_done(void) { return 1; }
-int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
+int net_up(void) { sim_net_env(); return sim_nu; } uint32_t net_hits(void) { sim_net_env(); return (uint32_t)sim_nh; }
 void net_sstv_row(const uint16_t *px, int y0, int y1) { (void)px; (void)y0; (void)y1; }
 int net_audio_on(void) { return 0; } void net_audio(const int16_t *s, int n) { (void)s; (void)n; }
 void dmr_set_alias(const char *t) { (void)t; }

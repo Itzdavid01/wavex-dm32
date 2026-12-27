@@ -21,6 +21,8 @@ typedef struct {			// what the firmware asks of a module; 0 for what it doesn't 
 } module_t;
 
 extern const module_t callid_module;	// callid_app.c
+extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
+extern const module_t light_module;	// light_app.c (C), or src/rust/light.rs (the default; "make LIGHT=c")
 extern const module_t keytest_module;	// keytest_app.c (C), or src/rust/keytest.rs (the default; "make KEYTEST=c")
 extern const module_t fcount_module;	// fcount_app.c (C), or src/rust/fcount.rs (the default; "make FCOUNT=c")
 extern const module_t smeter_module;	// smeter_app.c (C), or src/rust/smeter.rs (Rust: the default, "make SMETER=c" for the C one)
@@ -43,6 +45,13 @@ void ui_toast(const char *s);
 char *mod_put_s(char *p, const char *s);	// text into a buffer; both give its new end
 char *mod_put_u(char *p, uint32_t v, int digits, char pad);
 // The keys
+void mod_clear(color_t c);		// the whole screen one colour
+void mod_light_full(void);		// the backlight and the key light at full (Flashlight)
+int mod_net_on(void);			// Settings > Cable port is Network
+int mod_net_up(void);			// the computer has an address (PPP up)
+uint32_t mod_net_hits(void);		// requests served
+void mod_net_enable(void);		// Cable port to Network
+int mod_toast_on(void);			// a message is showing
 void mod_open_tools(void);		// leaves for the Tools list
 void mod_counter(int on);		// the receiver chip's frequency counter (Freq counter)
 int mod_counter_read(uint32_t *r0d, uint32_t *r0e);	// its reading in 10 kHz steps (0 none) and the two raw registers
