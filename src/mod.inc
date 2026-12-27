@@ -17,6 +17,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_RECENT, 0, &recent_module },	// (Recent: every signal heard)
 	{ A_CB, 0, &cb_module },
 	{ A_REPEAT, 0, &repeaters_module },
+	{ A_DUAL, 0, &dual_module },
 	{ A_SCAN, 0, &scan_module },
 	{ A_SCOPE, 0, &scope_module },
 	{ A_HUNT, 0, &hunt_module },	// (Hunt: find a nearby transmitter, or fox-hunt)

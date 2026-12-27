@@ -2793,32 +2793,6 @@ static gfx_item_t fit_line(const font_t *f, int x, int y, char *s, int w, color_
 	fit_dots(f, s, w);
 	return (gfx_item_t){ f, (int16_t)x, (int16_t)y, fg, s };
 }
-static void dual_part(void)		// the card and the on / off line, each painted whole (no clear first: no blink)
-{
-	char t1[80], t2[80], t3[80], *p;
-	int vfo, z, i; uint32_t hz;
-	other_get(&vfo, &z, &i, &hz);
-	int b = saved.x[150] == 1;		// this side is B (the other one is A)
-	p = put_s(t1, rv.name); p = put_s(p, "  "); put_freq(p, rv.hz, 3);
-	p = put_s(t2, b ? "SIDE A  " : "SIDE B  "); put_s(p, vfo ? "VFO" : zone_name(z));
-	if (vfo) { p = put_freq(t3, hz, 4); put_s(p, " MHz"); }
-	else { const chan_t *c = zone_chan(z, i); p = put_s(t3, c->name); p = put_s(p, "  "); put_freq(p, c->rx, 3); }
-	gfx_item_t it[4] = { { &f_small, 16, 122, C_DIM, b ? "SIDE B  (this side)" : "SIDE A  (this side)" },
-			     fit_line(&f_med, 16, 140, t1, 184, C_TEXT), fit_line(&f_small, 16, 174, t2, 184, C_TEAL), fit_line(&f_med, 16, 192, t3, 184, C_TEXT) };
-	gfx_text_panel(CARD_X + 6, 120, CARD_W - 12, 116, C_CARD, it, 4);
-	const char *s = radio_dual_on() ? "Dual watch ON" : "Dual watch off";
-	gfx_text_box(&f_med, 0, 244, SAFE_W, 28, (SAFE_W - gfx_text_w(&f_med, s)) / 2, 2, s, radio_dual_on() ? C_GREEN : C_DIM, C_BG);
-}
-static void dual_draw(void)
-{
-	app_title("Dual watch");
-	gfx_round(83, 54, 54, 54, 14, C_ORANGE, C_BG);
-	gfx_icon(95, 66, icons[IC_DUAL], ICON_SIZE, C_WHITE, C_ORANGE);
-	gfx_round(CARD_X, 116, CARD_W, 124, 14, C_CARD, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 274, "OK: on / off   Up Dn: its channel", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 290, "P1 P2: its zone   * at home: swap", C_DIM, C_BG);
-	dual_part();
-}
 static void dual_key(int k)
 {
 	int vfo, z, i; uint32_t hz;
@@ -3442,7 +3416,6 @@ static void app_draw(void)
 	case A_P25: p25_draw(1); return;
 	case A_CALL: call_open(); return;
 	case A_GAME: games_draw(); return;
-	case A_DUAL: dual_draw(); return;
 	case A_RADIOCHK: radiochk_draw(1); return;
 	case A_DMRCHK: dmrchk_draw(1); return;
 	case A_APRS: aprs_draw(); return;
@@ -3803,10 +3776,6 @@ static void app_key(int k)
 		if (k == K_P1 || k == K_P2) { pager_i = (pager_i + (k == K_P2 ? 1 : NPAGER - 1)) % NPAGER; radio_vfo(pager_freq(pager_i)); pager_lines(); return; }
 		if (k == K_OK && lst_n) { page_view = lst_i; pager_draw(); return; }
 		list_key(k);
-		break;
-	case A_DUAL:
-		dual_key(k);
-		dual_part();	// (only what changed: the card and on / off)
 		break;
 	}
 }

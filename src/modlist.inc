@@ -206,6 +206,25 @@ void mod_scan_info(char *line, char *name, uint32_t *hz, int *rx, int *scanning)
 }
 void mod_scan_key(int k) { if (k == K_OK) radio_scan(!radio_scanning()); else if (k == K_UP || k == K_DOWN) radio_step(k == K_UP ? 1 : -1); }
 void mod_icon_scan(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_SCAN], ICON_SIZE, fg, bg); }
+void mod_dual_lines(char *t1, char *t2, char *t3, int *b, int *on)	// the three lines of the card (not cut to fit yet), which side this is, on or off
+{
+	char *p; int vfo, z, i; uint32_t hz;
+	other_get(&vfo, &z, &i, &hz);
+	*b = saved.x[150] == 1;
+	p = put_s(t1, rv.name); p = put_s(p, "  "); put_freq(p, rv.hz, 3);
+	p = put_s(t2, *b ? "SIDE A  " : "SIDE B  "); put_s(p, vfo ? "VFO" : zone_name(z));
+	if (vfo) { p = put_freq(t3, hz, 4); put_s(p, " MHz"); }
+	else { const chan_t *c = zone_chan(z, i); p = put_s(t3, c->name); p = put_s(p, "  "); put_freq(p, c->rx, 3); }
+	*on = radio_dual_on();
+}
+int mod_fit_line(int small, char *s, int w)	// cut s to w in the medium type (0) or the small (1); 1 when the medium one didn't fit and the small was used
+{
+	const font_t *f = small ? &f_small : &f_med;
+	if (f == &f_med && gfx_text_w(f, s) > w) { f = &f_small; fit_dots(f, s, w); return 1; }
+	fit_dots(f, s, w); return 0;
+}
+void mod_dual_key(int k) { dual_key(k); }
+void mod_icon_dual(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_DUAL], ICON_SIZE, fg, bg); }
 void mod_rpt_open(void) { rpt_open_now(); }
 int mod_rpt_detail(int i, char *t)		// the town and tone line of repeater i; which hint goes under it (0 nearest first, 1 last position, 2 by area)
 {
