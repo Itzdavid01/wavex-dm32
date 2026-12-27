@@ -116,35 +116,45 @@ RECENT_CSKY = build/rust/csky/recent.o
 RECENT_PC   = build/rust/pc/recent.o
 endif
 # scope, a whole app: the same, "make SCOPE=c"
-ifeq ($(SCOPE),c)
+ifneq ($(findstring WAVEX_NO_SCOPE,$(EXTRA)),)
+# (left out: no code, no app)
+else ifeq ($(SCOPE),c)
 SCOPE_SRC = src/scope_app.c
 else
 SCOPE_CSKY = build/rust/csky/scope.o
 SCOPE_PC   = build/rust/pc/scope.o
 endif
 # scan, a whole app: the same, "make SCAN=c"
-ifeq ($(SCAN),c)
+ifneq ($(findstring WAVEX_NO_SCAN,$(EXTRA)),)
+# (left out: no code, no app)
+else ifeq ($(SCAN),c)
 SCAN_SRC = src/scan_app.c
 else
 SCAN_CSKY = build/rust/csky/scan.o
 SCAN_PC   = build/rust/pc/scan.o
 endif
 # cb, a whole app: the same, "make CB=c"
-ifeq ($(CB),c)
+ifneq ($(findstring WAVEX_NO_CB,$(EXTRA)),)
+# (left out: no code, no app)
+else ifeq ($(CB),c)
 CB_SRC = src/cb_app.c
 else
 CB_CSKY = build/rust/csky/cb.o
 CB_PC   = build/rust/pc/cb.o
 endif
 # repeaters, a whole app: the same, "make REPEATERS=c"
-ifeq ($(REPEATERS),c)
+ifneq ($(findstring WAVEX_NO_REPEATERS,$(EXTRA)),)
+# (left out: no code, no app)
+else ifeq ($(REPEATERS),c)
 REPEATERS_SRC = src/repeaters_app.c
 else
 REPEATERS_CSKY = build/rust/csky/repeaters.o
 REPEATERS_PC   = build/rust/pc/repeaters.o
 endif
 # dual, a whole app: the same, "make DUAL=c"
-ifeq ($(DUAL),c)
+ifneq ($(findstring WAVEX_NO_DUAL,$(EXTRA)),)
+# (left out: no code, no app)
+else ifeq ($(DUAL),c)
 DUAL_SRC = src/dual_app.c
 else
 DUAL_CSKY = build/rust/csky/dual.o

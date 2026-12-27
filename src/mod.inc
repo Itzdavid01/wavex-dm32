@@ -15,11 +15,21 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_CLONE, 0, &clone_module },	// (Tools > Clone to radio)
 	{ 0xFF, 0, &sleep_module },	// (Settings > Sleep timer: no app, a tick and ui.c's setting)
 	{ A_RECENT, 0, &recent_module },	// (Recent: every signal heard)
+#ifndef WAVEX_NO_CB
 	{ A_CB, 0, &cb_module },
+#endif
+#ifndef WAVEX_NO_REPEATERS
 	{ A_REPEAT, 0, &repeaters_module },
+#endif
+#ifndef WAVEX_NO_DUAL
 	{ A_DUAL, 0, &dual_module },
+#endif
+#ifndef WAVEX_NO_SCAN
 	{ A_SCAN, 0, &scan_module },
+#endif
+#ifndef WAVEX_NO_SCOPE
 	{ A_SCOPE, 0, &scope_module },
+#endif
 	{ A_HUNT, 0, &hunt_module },	// (Hunt: find a nearby transmitter, or fox-hunt)
 	{ A_PICKCT, 0, &pickct_module },	// (Pick contact)
 	{ A_PICKQ, 0, &pickq_module },	// (Pick time slot, color code, RAN)

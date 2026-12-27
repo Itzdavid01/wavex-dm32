@@ -75,5 +75,14 @@ check "  and FM transmits" "$(run $less "modech:Eff,146520000,0 PTT txst PTTUP")
 build $less GAMES VOR M17 SAT SSTV CALLID MAP
 check "without all seven" "$(run $less apps)" "$(echo "$ALL" | sed 's/GAMES //; s/SAT //; s/IMAGES //; s/CALL ID //; s/MAP //')"
 check "  FM transmits" "$(run $less "modech:Eff,146520000,0 PTT txst PTTUP")" "1|"
+# the apps in Rust have a switch each (SCOPE SCAN CB REPEATERS DUAL): gone from the app screen, the others in their order, and still a message when opened some other way
+for f in SCOPE SCAN CB REPEATERS DUAL; do
+	build $less $f
+	check "without $f: gone" "$(run $less apps)" "$(echo "$ALL" | sed "s/$f //")"
+done
+build $less SCOPE SCAN CB REPEATERS DUAL
+check "without the five apps in Rust" "$(run $less apps)" "$(echo "$ALL" | sed 's/SCOPE //; s/SCAN //; s/CB //; s/REPEATERS //; s/DUAL //')"
+check "  opened some other way: the message (Scope, Scan, Repeaters, Dual, CB)" "$(run $less "open:201 msg app open:202 msg app open:210 msg app open:213 msg app open:229 msg app")" "Not in this firmware|home|Not in this firmware|home|Not in this firmware|home|Not in this firmware|home|Not in this firmware|home|"
+check "  the radio still takes keys at home (Up, Down, #)" "$(run $less "up down # app")" "home|"
 rm -f build/sim_h
 [ $fails = 0 ] && echo "features left out: all passed" || { echo "features left out: $fails failed"; exit 1; }

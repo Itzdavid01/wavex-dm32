@@ -1415,7 +1415,7 @@ static const app_t dock[] = {
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
 #include "mod.inc"	// the modules (features in their own files): the list and the calls to them
 // Features left out of a build, to make room (make EXTRA="-DWAVEX_NO_GAMES -DWAVEX_NO_VOR -DWAVEX_NO_SAT
-// -DWAVEX_NO_SSTV -DWAVEX_NO_M17 -DWAVEX_NO_CALLID -DWAVEX_NO_MAP", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
+// -DWAVEX_NO_SSTV -DWAVEX_NO_M17 -DWAVEX_NO_CALLID -DWAVEX_NO_MAP, and the apps in Rust: -DWAVEX_NO_SCOPE -DWAVEX_NO_SCAN -DWAVEX_NO_CB -DWAVEX_NO_REPEATERS -DWAVEX_NO_DUAL", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
 // image. Their apps keep their place in apps[] and their A_ number, so the hide mask below means the same in every build;
 // they are not on the app screen, and open_app says so when something else opens one
 static int app_out(int id)
@@ -1434,6 +1434,21 @@ static int app_out(int id)
 #endif
 #ifdef WAVEX_NO_MAP
 	if (id == A_MAP) return 1;
+#endif
+#ifdef WAVEX_NO_CB
+	if (id == A_CB) return 1;
+#endif
+#ifdef WAVEX_NO_REPEATERS
+	if (id == A_REPEAT) return 1;
+#endif
+#ifdef WAVEX_NO_DUAL
+	if (id == A_DUAL) return 1;
+#endif
+#ifdef WAVEX_NO_SCAN
+	if (id == A_SCAN) return 1;
+#endif
+#ifdef WAVEX_NO_SCOPE
+	if (id == A_SCOPE) return 1;
 #endif
 	if (id == A_CALLID && !mod_of(id)) return 1;	// (Test: the call sign ID; apps[] entry 23, key action 26)
 	return 0;
@@ -4854,7 +4869,9 @@ void ui_tick(uint32_t ms)
 		}
 		{ int pn = pocsag_new(); if (pn && !(screen == S_APP && app_id == A_PAGER)) led_unread |= 4; if (pn && screen == S_APP && app_id == A_PAGER && page_view < 0) { list_set(npages, 0, pager_row); list_tall(); pager_draw(); } }
 		if (sstv_new() && screen == S_APP && app_id == A_SSTV) sstv_status();
+#ifndef WAVEX_NO_SCOPE
 		scope_slow();
+#endif
 		hunt_slow();
 	}
 	redraw_acc += ms;
