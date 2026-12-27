@@ -191,6 +191,7 @@ test: sim
 	# Reference, the whole app in Rust against its C twin
 	$(if $(REFERENCE_PC),sh tests/reference_test.sh)
 	$(if $(SMETER_PC),sh tests/smeter_test.sh)
+	$(if $(findstring WAVEX_NO_VOR,$(EXTRA)),,sh tests/toolsrow_test.sh)
 	python3 -I tests/txlock_test.py
 	gcc -O1 -w -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/mcw.c -lm
 	./build/dmr_host

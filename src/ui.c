@@ -5143,6 +5143,10 @@ void ui_screen_report(uint8_t *o)
 		const char *nm = app_i < NV ? APP(app_i).name : app_i - NV < 4 ? dock[app_i - NV].name : "";
 		if (nm) strncpy((char *)o + 48, nm, 15);
 	}
+	if (screen == S_APP && app_id == A_TOOLS) {	// the Tools list: the selected row, the first one shown, the rows, and its name (so a test can see where it is before it presses OK)
+		o[4] = (uint8_t)lst_i; o[5] = (uint8_t)lst_top; o[6] = (uint8_t)NTOOL;
+		if (lst_i >= 0 && lst_i < NTOOL) strncpy((char *)o + 48, tool_name[lst_i], 15);
+	}
 	if (screen == S_SETTINGS) {
 		int n = set_n(); o[6] = (uint8_t)n;
 		if (set_grp < 0) { if (set_i >= 0 && set_i < NGRP) strncpy((char *)o + 48, grp_name[set_i], 15); }
