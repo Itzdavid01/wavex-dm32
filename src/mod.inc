@@ -6,6 +6,8 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 #endif
 	{ A_REF, 0, &reference_module },	// (Tools > Reference; the page and scroll are the module's own)
 	{ A_SMETER, 0, &smeter_module },	// (Tools > S-meter)
+	{ A_KEYTEST, 0, &keytest_module },	// (Tools > Key test: every key lights up, Back three times leaves)
+	{ A_FCOUNT, 0, &fcount_module },	// (Tools > Freq counter)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 
@@ -27,6 +29,9 @@ static void mods_tick(uint32_t ms)
 
 // ---- the modules' side ----
 static void fm_toggle(void);
+static void open_app(int id);
+static void home_draw(void);
+static int vfo_clean(void); static void vfo_clean_note(int was);
 static void scope_off_for_tx(void);
 static void home_live(void);
 static void app_title(const char *t);
@@ -46,6 +51,12 @@ void mod_home_refresh(void) { if (screen == S_HOME) home_live(); }
 char *mod_put_s(char *p, const char *s) { return put_s(p, s); }
 char *mod_put_u(char *p, uint32_t v, int digits, char pad) { return put_u(p, v, digits, pad); }
 int mod_key_down(void) { return raw_key; }
+const font_t *const mod_big = &f_big;
+void mod_open_tools(void) { open_app(A_TOOLS); }
+void mod_counter(int on) { rf_counter(on); }
+int mod_counter_read(uint32_t *r0d, uint32_t *r0e) { return rf_counter_read(r0d, r0e); }
+char *mod_put_freq(char *p, uint32_t hz, int decimals) { return put_freq(p, hz, decimals); }
+void mod_tune_home(uint32_t hz) { int was = vfo_clean(); rf_counter(0); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); }
 static void line(int x0, int y0, int x1, int y1, int w, color_t c);	// (extras.inc)
 void mod_line(int x0, int y0, int x1, int y1, int w, color_t c) { line(x0, y0, x1, y1, w, c); }
 int mod_dbm(void) { return rf.dbm; }

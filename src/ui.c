@@ -2451,29 +2451,11 @@ static void clock_draw(void) { clock_part(1); }
 
 // ---- tools: key test, battery, about ----
 
-static const char *const key_names[K_COUNT] = { "", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#",
-	"OK", "Back", "Up", "Down", "P1", "P2", "SK1", "SK2", "PTT" };
-static uint32_t keys_seen;
-static int key_now;
-static void keytest_draw(void)
-{
-	app_title("Key test");
-	for (int k = 1; k < K_COUNT; k++) {
-		int i = k - 1, x = 8 + (i % 4) * 52, y = 54 + (i / 4) * 36;
-		color_t c = k == key_now ? C_GREEN : (keys_seen >> k) & 1 ? C_BLUE : C_CARD;
-		gfx_round(x, y, 48, 31, 10, c, C_BG);
-		gfx_text_c(&f_small, x + 24, y + 7, key_names[k], C_TEXT, c);
-	}
-	gfx_text_c(&f_tiny, SAFE_W / 2, 284, "Blue: worked   Back 3 times: exit", C_DIM, C_BG);
-}
-
 static uint32_t raw_ms;
 static void morse_air_end(const char *note);	// (extras.inc)
 void ui_key_raw(int k)
 {
 	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; mods_key_raw(k); if (k != K_NONE) morse_air_end("Stopped"); }	// (here: also with the screen dark)
-	if (screen != S_APP || app_id != A_KEYTEST) return;
-	if (k != key_now) { key_now = k; if (k) keys_seen |= 1u << k; keytest_draw(); }
 }
 
 // ---- lists: iOS grouped rows (channels, zones, weather) ----
@@ -3842,7 +3824,6 @@ static void app_draw(void)
 	case A_QMENU: qm_draw(); return;
 	case A_NET: net_draw(1); return;
 	case A_LIGHT: light_draw(); return;
-	case A_KEYTEST: keytest_draw(); return;
 	case A_CHANNELS: channels_draw(); return;
 	case A_ZONES: zones_draw(); return;
 	case A_SCAN: scan_draw_part(1); return;
@@ -3870,7 +3851,6 @@ static void app_draw(void)
 	case A_PICKQ: pk_draw(); return;
 	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
-	case A_FCOUNT: fcount_draw(1); return;
 	case A_TRACKAPP: trackapp_draw(); return;
 	case A_WXALERT: wxalert_draw(); return;
 	case A_NUMENT: nument_draw(); return;
@@ -3918,7 +3898,6 @@ static void open_app(int id)
 	if (id == A_RECENT) { list_set(recent_n, 0, recent_row); lst_small = 1; }
 	if (id == A_FIND) find_open();
 	if (id == A_VOR) vor_open();
-	if (id == A_FCOUNT) { fc_last = 0; fc_same = 0; rf_counter(1); }
 	app_draw();
 }
 
@@ -3950,12 +3929,7 @@ static void app_leave(void)
 
 static void app_key(int k)
 {
-	static uint32_t back_count;
-	if (app_id == A_KEYTEST) {			// every key is a test key: Back three times leaves
-		if (k == K_BACK && ++back_count >= 3) { back_count = 0; open_app(A_TOOLS); }
-		else if (k != K_BACK) back_count = 0;
-		return;
-	}
+	if (app_id == A_KEYTEST) { const module_t *m = mod_of(app_id); if (k == K_BACK) m->back(); else m->key(k); return; }	// every key is a test key (keytest_app.c): Back three times leaves
 	if (app_id == A_CALL) { call_key(k); return; }
 	if (app_id == A_QMENU) { qm_key(k); return; }
 	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
@@ -3982,7 +3956,8 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_FIND && find_back()) return;
 	if (k == K_BACK && app_id == A_VOR && vor_back()) return;
 	if (k == K_BACK && app_id == A_WEATHER && weather_back()) return;
-	if (k == K_BACK && (app_id == A_FIND || app_id == A_VOR || app_id == A_FCOUNT || app_id == A_TRACKAPP)) { if (app_id == A_VOR) radio_decoders(0); if (app_id == A_FCOUNT) rf_counter(0); open_app(A_TOOLS); return; }
+	if (k == K_BACK && app_id == A_FCOUNT) { mod_of(app_id)->back(); return; }
+	if (k == K_BACK && (app_id == A_FIND || app_id == A_VOR || app_id == A_TRACKAPP)) { if (app_id == A_VOR) radio_decoders(0); open_app(A_TOOLS); return; }
 	if (k == K_SK2 && !(app_id == A_GAME && gm_cur != GM_MENU)) { sk2_action(); return; }	// not in the middle of a game
 	if (k == K_BACK && app_id == A_GAME && games_back()) return;
 	if (k == K_BACK && app_id == A_FM && fm_list) { fm_list = 0; fm_redraw(); return; }
@@ -4129,7 +4104,6 @@ static void app_key(int k)
 	case A_NET: net_key(k); return;
 	case A_FIND: find_key(k); return;
 	case A_TRACKAPP: trackapp_key(k); return;
-	case A_FCOUNT: if (k == K_OK && fc_last) { int was = vfo_clean(); rf_counter(0); radio_vfo(fc_last * 10u); screen = S_HOME; home_draw(); vfo_clean_note(was); } return;
 	case A_VOR: vor_key(k); return;
 	case A_CB:
 		list_key(k);
@@ -5310,7 +5284,7 @@ void ui_tick(uint32_t ms)
 	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
 	dmrchk_track(ms);
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }
-	{ static uint32_t fc_t, vr_t; if (screen == S_APP && app_id == A_FCOUNT && (fc_t += ms) >= 250) { fc_t = 0; fcount_draw(0); }
+	{ static uint32_t vr_t;
 	  if (screen == S_APP && app_id == A_VOR && (vr_t += ms) >= 300) { vr_t = 0; vor_draw(0); }
 	  { static uint32_t tk_t, tk_n; if (screen == S_APP && app_id == A_TRACKAPP && !toast_ms && (tk_t += ms) >= 1000) { tk_t = 0; if (track_points() != tk_n) { tk_n = track_points(); trackapp_draw(); } } } }
 	// 1.1.2: unlocking works on every screen (auto-lock can lock in a menu, where only Home took the hold: issue #54)

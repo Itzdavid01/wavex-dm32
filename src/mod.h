@@ -21,6 +21,8 @@ typedef struct {			// what the firmware asks of a module; 0 for what it doesn't 
 } module_t;
 
 extern const module_t callid_module;	// callid_app.c
+extern const module_t keytest_module;	// keytest_app.c (C), or src/rust/keytest.rs (the default; "make KEYTEST=c")
+extern const module_t fcount_module;	// fcount_app.c (C), or src/rust/fcount.rs (the default; "make FCOUNT=c")
 extern const module_t smeter_module;	// smeter_app.c (C), or src/rust/smeter.rs (Rust: the default, "make SMETER=c" for the C one)
 extern const module_t reference_module;	// reference_app.c (C), or src/rust/reference.rs (Rust: the default, "make REFERENCE=c" for the C one)
 extern const module_t landmap_module;	// landmap_app.c: not in mod.inc's list, the APRS app opens it, draws it and gives it its keys
@@ -33,7 +35,7 @@ void mod_tx_stop(void);
 // The screen
 #define CARD_X	4			// (as ui.c's)
 #define CARD_W	212
-extern const font_t *const mod_tiny, *const mod_small, *const mod_med;
+extern const font_t *const mod_tiny, *const mod_small, *const mod_med, *const mod_big;
 void mod_title(const char *s);		// clears the screen: the status bar and a title
 int mod_app_open(const module_t *m);	// its app is on the screen
 void mod_home_refresh(void);		// the home screen, if it shows
@@ -41,6 +43,11 @@ void ui_toast(const char *s);
 char *mod_put_s(char *p, const char *s);	// text into a buffer; both give its new end
 char *mod_put_u(char *p, uint32_t v, int digits, char pad);
 // The keys
+void mod_open_tools(void);		// leaves for the Tools list
+void mod_counter(int on);		// the receiver chip's frequency counter (Freq counter)
+int mod_counter_read(uint32_t *r0d, uint32_t *r0e);	// its reading in 10 kHz steps (0 none) and the two raw registers
+char *mod_put_freq(char *p, uint32_t hz, int decimals);	// 146520000 -> "146.5200"
+void mod_tune_home(uint32_t hz);	// the VFO to hz and the home screen (the way the Freq counter's OK does it)
 int mod_key_down(void);			// the key in hand, K_NONE for none
 // Drawing and distances (aprs_ui.inc)
 void mod_line(int x0, int y0, int x1, int y1, int w, color_t c);
