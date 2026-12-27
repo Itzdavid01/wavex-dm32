@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ---- Dual watch (Apps > Dual), the C twin of src/rust/dual.rs: the side watched is the home screen's other side; OK on / off, Up Down its
 // channel, P1 P2 its zone. A module (mod.h) in its own file: the Rust one is the default, "make DUAL=c" builds this one;
-// tests/dual_test.sh compares the two.
+// tests/dual_app_test.sh compares the two.
 #include <stdint.h>
 #include "mod.h"
 #include "ui.h"

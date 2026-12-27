@@ -365,7 +365,7 @@ test: sim
 	$(if $(ZONES_PC),sh tests/zones_test.sh)
 	$(if $(CHEDIT_PC),sh tests/chedit_mod_test.sh)
 	$(if $(CONTACTS_PC),sh tests/contacts_mod_test.sh)
-	$(if $(DUAL_PC),sh tests/dual_test.sh)
+	$(if $(DUAL_PC),sh tests/dual_app_test.sh)
 	$(if $(REPEATERS_PC),sh tests/repeaters_test.sh)
 	$(if $(CB_PC),sh tests/cb_test.sh)
 	$(if $(SCAN_PC),sh tests/scan_test.sh)
