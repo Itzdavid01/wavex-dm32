@@ -19,3 +19,36 @@ void mod_goto_hz(uint32_t hz)		// the channel of the zone in use on that frequen
 	int was = vfo_clean(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was);
 }
 void mod_call_id(uint32_t id) { open_app(A_CALL); cl_num = id; cl_dial(id); }
+void mod_list_refresh(int n, mod_row_fn f) { lst_row = f; lst_n = n; if (lst_i >= lst_n) lst_i = lst_n - 1; }	// the same list, longer or shorter
+void mod_list_rows(void) { list_rows(); }
+void mod_gps(mod_gps_t *g) { g->fix = gps.fix; g->lat_e5 = gps.lat_e5; g->lon_e5 = gps.lon_e5; g->avg_n = gps.avg_n; g->course = gps.fix && gps.speed_kmh10 >= 30 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1; }
+int mod_gps_best(int32_t *la, int32_t *lo) { return gps_best(la, lo); }	// the averaged position, when standing still
+uint32_t mod_metres_to(int32_t la, int32_t lo) { return geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo); }
+int mod_bearing_to(int32_t la, int32_t lo) { return wp_bearing(la, lo); }
+char *mod_put_dist10(char *p, uint32_t v) { return put_dist10(p, v); }
+char *mod_put_coord(char *p, int32_t e5, int lon) { return put_coord(p, e5, lon); }
+void mod_multitap(char *s, int max, int k) { multitap(s, max, k); }
+void mod_tap_reset(void) { mt_tap = -1; }
+void mod_nav_goto(int kind, const char *name, int32_t la, int32_t lo) { nav_goto(kind, name, la, lo); }
+static void wp_arrow(int cx, int cy, int r, int b, int w, color_t c)
+{
+	double t2 = b * M_PI_D / 180, sn = m_sin(t2), cs = m_cos(t2);
+	int xe = cx + (int)((r - 4) * sn), ye = cy - (int)((r - 4) * cs);		// the tip
+	int xb = cx + (int)((r - 20) * sn), yb = cy - (int)((r - 20) * cs);		// the base of the head
+	line(cx, cy, xb, yb, w, c);
+	nav_tri(xe, ye, xb + (int)(9 * cs), yb + (int)(9 * sn), xb - (int)(9 * cs), yb - (int)(9 * sn), c);
+}
+void mod_wp_rose(int cx, int cy, int r, int fix, int there, int b, int course)	// Waypoints: the rose, north up, the arrow pointing at the waypoint (the trigonometry stays in C)
+{
+	circle(cx, cy, 2 * r + 8, C_CARD, C_CARD);
+	for (int a = 0; a < 360; a += 6) { double t2 = a * M_PI_D / 180; gfx_fill(cx + (int)(r * m_sin(t2)), cy - (int)(r * m_cos(t2)), 2, 2, a % 90 ? C_SEP : C_DIM); }
+	gfx_text_c(&f_tiny, cx, cy - r + 5, "N", C_RED, C_CARD);
+	gfx_text_c(&f_tiny, cx, cy + r - 16, "S", C_DIM, C_CARD);
+	gfx_text_c(&f_tiny, cx + r - 9, cy - 6, "E", C_DIM, C_CARD);
+	gfx_text_c(&f_tiny, cx - r + 9, cy - 6, "W", C_DIM, C_CARD);
+	if (course >= 0) { double t2 = course * M_PI_D / 180; line(cx, cy, cx + (int)((r - 10) * m_sin(t2)), cy - (int)((r - 10) * m_cos(t2)), 1, C_DIM); }
+	if (!fix) gfx_text_c(&f_small, cx, cy - 10, "Needs a GPS fix", C_DIM, C_CARD);
+	else if (there) { circle(cx, cy, 34, C_GREEN, C_CARD); gfx_text_c(&f_small, cx, cy - 9, "OK", ink_on(C_GREEN), C_GREEN); }
+	else { wp_arrow(cx, cy, r, b, 4, C_GREEN); circle(cx, cy, 10, C_TEXT, C_CARD); }
+}
+int mod_units(void) { return ui_units(); }	// Settings: 0 metric, 1 nautical, 2 imperial

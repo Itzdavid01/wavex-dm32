@@ -3634,7 +3634,6 @@ static void app_draw(void)
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
 	case A_CB: cb_draw(); return;
-	case A_WAYPT: waypt_draw(1); return;
 	case A_DTMF: dtmf_draw(1); return;
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
@@ -3708,7 +3707,6 @@ static void open_app(int id)
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
 	if (id == A_CONTACTS) contacts_open();
-	if (id == A_WAYPT) waypt_open();	// 1.7: the list of your waypoints
 #ifndef WAVEX_NO_SAT
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
 #endif
@@ -3807,7 +3805,6 @@ static void app_key(int k)
 		if (app_id == A_DMRCHK || app_id == A_P25) { dvapps_back(app_id); return; }	// EA7JRS: back to DV
 		if (app_id == A_RADIOCHK || app_id == A_RSSI || app_id == A_TONE || app_id == A_REF || app_id == A_CLONE || app_id == A_SMETER) { if (app_id == A_TONE) tone_leave(0); open_app(A_TOOLS); return; }
 		if (app_id == A_MORSE) { if (!morse_back()) open_app(A_TOOLS); return; }
-		if (app_id == A_WAYPT) { if (!waypt_back()) open_app(A_TOOLS); return; }	// 1.7: a point, typing: back to the list first
 		if (app_id == A_DTMF) { if (!dtmf_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_WIRESX) { if (!wiresx_back()) dvapps_back(A_WIRESX); return; }
 		if (app_id == A_INBOX || app_id == A_CHATS || (msg_from && (app_id == A_APRS || app_id == A_PAGER || app_id == A_TEXT))) { msgs_back(app_id); return; }	// EA7JRS: back to MESSAGES
@@ -3815,6 +3812,7 @@ static void app_key(int k)
 		if (app_id == A_SSDV || app_id == A_SSTV) { images_back(app_id); return; }	// EA7JRS (PR #123): back to IMAGES
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
 		{ const module_t *m = mod_of(app_id); if (m && m->back && m->back()) return; }
+		if (app_id == A_WAYPT) { open_app(A_TOOLS); return; }	// (Back left over from the module: out to Tools)
 		if (app_id == A_CHANNELS && zone_count() > 1) { open_app(A_ZONES); return; }
 		app_leave(); return;
 	}
@@ -3907,7 +3905,6 @@ static void app_key(int k)
 		tone_key(k);
 		break;
 	case A_MORSE: morse_key(k); return;
-	case A_WAYPT: waypt_key(k); return;
 	case A_DTMF: dtmf_key(k); return;
 	case A_WIRESX: wiresx_key(k); return;
 	case A_GW: gw_key(k); return;
@@ -5079,8 +5076,7 @@ void ui_tick(uint32_t ms)
 	}
 	if (screen == S_APP && app_id == A_GAME) games_tick(ms);
 	if (screen == S_APP && app_id == A_TONE) tone_tick(ms); else radio_tone_find(0);	// (the finder only while its app is up)
-	{ if (screen == S_APP && app_id == A_WAYPT) waypt_tick(ms);	// 1.7: the list's distances, the rose; second presses time out
-	  if (screen == S_APP && app_id == A_WIRESX) wiresx_tick(ms);	// (PR #120: the node's answers and its rooms as they come)
+	{ if (screen == S_APP && app_id == A_WIRESX) wiresx_tick(ms);	// (PR #120: the node's answers and its rooms as they come)
 	}
 	call_tick(ms);
 	if (rf_atten_on() && !(screen == S_APP && app_id == A_HUNT)) { rf_atten(0); radio_retune(); }	// 1.5: Hunt's attenuator, Hunt's alone

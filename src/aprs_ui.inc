@@ -186,7 +186,6 @@ int mod_you(int32_t *lat, int32_t *lon) { if (!gps.fix && saved.last_lat == LM_N
 int mod_gps_fix(void) { return gps.fix; }
 void mod_map_open(void) { lm_open(&map_area_pr, m_cos((map_area_pr.south + map_area_pr.north) / 2e5 * M_PI_D / 180.0)); }
 const char *mod_map_name(void) { return map_area_pr.name; }
-int mod_units(void) { return ui_units(); }
 const char *mod_unit(int u) { return unit_dist[u]; }
 char *mod_put_dist(char *p, int32_t lat, int32_t lon) { return put_dist10(p, miles10(lat, lon) * 1609 / 1000); }
 #endif

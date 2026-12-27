@@ -27,6 +27,7 @@ extern const module_t clone_module;	// clone_app.c (C), or src/rust/clone.rs (th
 extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (the default; "make SLEEP=c")
 extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
 extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
+extern const module_t waypts_module;	// waypts_app.c (C), or src/rust/waypts_app.rs (the default; "make WAYPTS=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
 extern const module_t light_module;	// light_app.c (C), or src/rust/light.rs (the default; "make LIGHT=c")
 extern const module_t keytest_module;	// keytest_app.c (C), or src/rust/keytest.rs (the default; "make KEYTEST=c")
@@ -88,6 +89,19 @@ void mod_scope_peak(int *dbm, uint32_t *hz);	// the strongest point of the last 
 void mod_hunt_go(uint32_t hz);		// leaves Hunt for the VFO on this frequency (the home screen, listening)
 void hunt_slow(void);			// ui.c: every 100 ms (hunt_app.c / hunt.rs)
 int hunt_fox(void);			// Hunt is in fox mode (the sweep is off)
+typedef struct { int fix; int32_t lat_e5, lon_e5; int avg_n; int course; } mod_gps_t;	// the GPS: a fix, where, fixes averaged (standing still), your course (-1 none)
+void mod_gps(mod_gps_t *g);
+int mod_gps_best(int32_t *la, int32_t *lo);	// where you are: averaged when standing still
+uint32_t mod_metres_to(int32_t la, int32_t lo);	// from where you are
+int mod_bearing_to(int32_t la, int32_t lo);	// degrees from north
+char *mod_put_dist10(char *p, uint32_t tenths);	// a distance in tenths of a mile, as the settings' units say
+char *mod_put_coord(char *p, int32_t e5, int lon);	// "36.53000 N"
+void mod_multitap(char *s, int max, int k);	// a key of the phone-style letter typing
+void mod_tap_reset(void);
+void mod_nav_goto(int kind, const char *name, int32_t la, int32_t lo);	// the Go-to arrow (2: a waypoint)
+void mod_list_refresh(int n, mod_row_fn f);	// the same list, now n rows
+void mod_list_rows(void);			// its rows drawn again
+void mod_wp_rose(int cx, int cy, int r, int fix, int there, int b, int course);	// Waypoints' rose
 void mod_clear(color_t c);		// the whole screen one colour
 void mod_light_full(void);		// the backlight and the key light at full (Flashlight)
 int mod_net_on(void);			// Settings > Cable port is Network
