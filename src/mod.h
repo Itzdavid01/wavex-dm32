@@ -26,6 +26,7 @@ extern const module_t graph_module;	// graph_app.c (C), or src/rust/graph.rs (th
 extern const module_t clone_module;	// clone_app.c (C), or src/rust/clone.rs (the default; "make CLONE=c")
 extern const module_t sleep_module;	// sleep_app.c (C), or src/rust/sleep.rs (the default; "make SLEEP=c")
 extern const module_t recent_module;	// recent_app.c (C), or src/rust/recent.rs (the default; "make RECENT=c")
+extern const module_t hunt_module;	// hunt_app.c (C), or src/rust/hunt.rs (the default; "make HUNT=c")
 extern const module_t net_module;	// net_app.c (C), or src/rust/net.rs (the default; "make NET=c")
 extern const module_t light_module;	// light_app.c (C), or src/rust/light.rs (the default; "make LIGHT=c")
 extern const module_t keytest_module;	// keytest_app.c (C), or src/rust/keytest.rs (the default; "make KEYTEST=c")
@@ -42,7 +43,7 @@ void mod_tx_stop(void);
 // The screen
 #define CARD_X	4			// (as ui.c's)
 #define CARD_W	212
-extern const font_t *const mod_tiny, *const mod_small, *const mod_med, *const mod_big;
+extern const font_t *const mod_tiny, *const mod_small, *const mod_med, *const mod_big, *const mod_freq;
 void mod_title(const char *s);		// clears the screen: the status bar and a title
 int mod_app_open(const module_t *m);	// its app is on the screen
 void mod_home_refresh(void);		// the home screen, if it shows
@@ -77,6 +78,16 @@ void mod_recent(int i, mod_recent_t *r);
 int mod_hours24(void);			// Settings: 24 hour clock
 void mod_goto_hz(uint32_t hz);		// to this frequency (its channel in the zone, else the VFO) and the home screen
 void mod_call_id(uint32_t id);		// the Call app, dialing this DMR ID
+int mod_atten_on(void);			// Hunt's attenuator (the band LNA off) is on
+void mod_atten_toggle(void);
+void mod_quick_tune(void);		// the receiver to the frequency now (the sweep takes it at its next step)
+void mod_scope_start(uint32_t center, uint32_t step);	// the receiver's sweep: 41 points step apart round center
+void mod_scope_stop(void);
+int mod_scope_pass(void);		// full sweeps done
+void mod_scope_peak(int *dbm, uint32_t *hz);	// the strongest point of the last sweep and its frequency
+void mod_hunt_go(uint32_t hz);		// leaves Hunt for the VFO on this frequency (the home screen, listening)
+void hunt_slow(void);			// ui.c: every 100 ms (hunt_app.c / hunt.rs)
+int hunt_fox(void);			// Hunt is in fox mode (the sweep is off)
 void mod_clear(color_t c);		// the whole screen one colour
 void mod_light_full(void);		// the backlight and the key light at full (Flashlight)
 int mod_net_on(void);			// Settings > Cable port is Network

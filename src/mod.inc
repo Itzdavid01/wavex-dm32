@@ -15,6 +15,7 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 	{ A_CLONE, 0, &clone_module },	// (Tools > Clone to radio)
 	{ 0xFF, 0, &sleep_module },	// (Settings > Sleep timer: no app, a tick and ui.c's setting)
 	{ A_RECENT, 0, &recent_module },	// (Recent: every signal heard)
+	{ A_HUNT, 0, &hunt_module },	// (Hunt: find a nearby transmitter, or fox-hunt)
 	{ A_NONE, 0, 0 } };
 #define EACH_MOD(i, hook) for (int i = 0; mods[i].m; i++) if (mods[i].m->hook)
 
@@ -60,6 +61,7 @@ char *mod_put_s(char *p, const char *s) { return put_s(p, s); }
 char *mod_put_u(char *p, uint32_t v, int digits, char pad) { return put_u(p, v, digits, pad); }
 int mod_key_down(void) { return raw_key; }
 const font_t *const mod_big = &f_big;
+const font_t *const mod_freq = &f_freq;
 void mod_open_tools(void) { open_app(A_TOOLS); }
 void mod_heard(mod_heard_t *h) { memcpy(h->dtmf, an_heard.dtmf, sizeof h->dtmf); h->mdc_unit = an_heard.mdc_unit; h->mdc_op = an_heard.mdc_op; h->mdc_arg = an_heard.mdc_arg; h->mdc_count = an_heard.mdc_count; memcpy(h->cw, an_heard.cw, sizeof h->cw); h->cw_wpm = an_heard.cw_wpm; h->decode_on = settings[SET_DECODE].v; }
 uint32_t mod_heard_seq(void) { return an_heard.seq; }
@@ -67,6 +69,20 @@ void mod_empty_card(int y, int icon, color_t col, const char *l1, const char *l2
 const char *mod_version(void) { return VERSION; }
 const char *mod_clone(void) { return port_clone(); }
 int mod_restoring(void) { return restoring; }
+int mod_atten_on(void) { return rf_atten_on(); }
+void mod_atten_toggle(void) { rf_atten(!rf_atten_on()); }
+void mod_quick_tune(void) { rf_quick_tune(rv.hz); }
+void mod_scope_start(uint32_t center, uint32_t step) { scope_start(center, step); }
+void mod_scope_stop(void) { scope_stop(); }
+int mod_scope_pass(void) { return scope_pass(); }
+void mod_scope_peak(int *dbm, uint32_t *hz)	// the strongest point of the sweep done and its frequency
+{
+	int best = 0;
+	for (int i = 0; i < SCOPE_N; i++) if (scope_dbm[i] > scope_dbm[best]) best = i;
+	*dbm = scope_dbm[best];
+	*hz = scope_center() + (uint32_t)((best - SCOPE_N / 2) * (int)scope_step());
+}
+void mod_hunt_go(uint32_t hz) { vfo_clean(); scope_stop(); radio_vfo(hz); screen = S_HOME; home_draw(); detect_start(); }
 void mod_clear(color_t c) { gfx_clear(c); }
 void mod_light_full(void) { backlight_full(); }
 int mod_net_on(void) { return port_mode() == PORT_NET; }
