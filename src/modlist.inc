@@ -206,6 +206,11 @@ void mod_scan_info(char *line, char *name, uint32_t *hz, int *rx, int *scanning)
 }
 void mod_scan_key(int k) { if (k == K_OK) radio_scan(!radio_scanning()); else if (k == K_UP || k == K_DOWN) radio_step(k == K_UP ? 1 : -1); }
 void mod_icon_scan(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_SCAN], ICON_SIZE, fg, bg); }
+uint32_t mod_cb_hz(int i) { return cb_hz(i); }
+int mod_cb_region(void) { return settings[SET_CBREG].v; }
+int mod_cb_is_fm(void) { return cb_is_fm(); }
+void mod_cb_toggle(void) { cb_toggle_now(); }
+void mod_cb_listen(uint32_t hz) { int was = vfo_clean(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); }
 void mod_open_ched(void) { open_app(A_CHEDIT); }
 void mod_list_clear(void) { lst_n = 0; }
 int mod_mt_hit(int d) { return d == mt_tap && mt_ms < 1000; }

@@ -3450,7 +3450,6 @@ static void app_draw(void)
 	case A_TOOLS: tools_draw(); return;
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
-	case A_CB: cb_draw(); return;
 	case A_DTMF: dtmf_draw(1); return;
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
@@ -3504,7 +3503,6 @@ static void open_app(int id)
 	if (id == A_MSGS || id == A_INBOX) { led_unread &= (uint8_t)~2; unread_txt = 0; }	// 1.6: MESSAGES (PR #133) shows the DMR texts too: the top bar's message icon goes
 	if (id == A_GAME) games_open();
 	if (id == A_TOOLS) tools_list();
-	if (id == A_CB) cb_open();
 	if (id == A_TONE) tone_open();
 	{ const module_t *m = mod_of(id); if (m && m->open) m->open(); }
 	if (id == A_WEATHER) weather_open();
@@ -3702,12 +3700,6 @@ static void app_key(int k)
 	case A_FIND: find_key(k); return;
 	case A_TRACKAPP: trackapp_key(k); return;
 	case A_VOR: vor_key(k); return;
-	case A_CB:
-		list_key(k);
-		cb_i = lst_i;
-		if (k == K_OK) { int was = vfo_clean(); radio_vfo(cb_hz(cb_i)); screen = S_HOME; home_draw(); vfo_clean_note(was); return; }
-		if (k == K_HASH) cb_mod_toggle();
-		break;
 	case A_WEATHER: if (weather_key(k)) return; break;
 	case A_SIGNALS:
 		if (k == K_STAR) { an_clear(); mod_of(A_SIGNALS)->draw(1); }

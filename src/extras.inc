@@ -69,22 +69,11 @@ static uint32_t cb_hz(int i)
 	if (r == 4) return 27601250u + 10000u * (uint32_t)i;		// UK FM: 27.60125-27.99125 MHz
 	return (uint32_t)cb_khz[i] * 1000u - (r == 2 || r == 3 ? 5000u : 0u);
 }
-static void cb_row(int i, char *a, char *b)
-{
-	char *p = put_s(a, "CH "); p = put_u(p, (uint32_t)i + 1, 1, ' ');
-	if (settings[SET_CBREG].v != 4) { if (i == 8) put_s(p, "  emergency"); else if (i == 18) put_s(p, "  highway"); }
-	uint32_t hz = cb_hz(i);
-	p = put_u(b, hz / 1000000u, 1, ' '); *p++ = '.'; p = put_u(p, hz / 1000u % 1000u, 3, '0');
-	if (hz % 1000u) put_u(p, hz % 1000u / 10u, 2, '0');
-}
-static int cb_i = 18;
-static void cb_open(void) { list_set(40, cb_i, cb_row); }
-static void cb_draw(void) { list_draw(cb_is_fm() ? "CB radio  FM" : "CB radio  AM", cb_is_fm() ? "OK: listen (receive only)  #: AM" : "OK: listen (receive only)  #: FM"); }
-static void cb_mod_toggle(void)		// EA7JRS: # in the list: AM <-> FM, kept (x[45] bits 3-4) until the CB band changes
+int cb_toggle_now(void)		// EA7JRS: # in the list: AM <-> FM, kept (x[45] bits 3-4) until the CB band changes
 {
 	xbits_set(45, 3, 2, cb_is_fm() ? 1u : 2u); settings_dirty(); cb_apply();
 	radio_retune();			// on a CB channel now: heard the new way at once
-	cb_draw(); toast(cb_is_fm() ? "CB in FM" : "CB in AM");
+	return cb_is_fm();
 }
 
 // ---- a line, pixel by pixel (the needle, the compass arrow) ----
