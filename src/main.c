@@ -18,6 +18,7 @@
 #include "ui.h"
 #include "track.h"
 #include "boot.h"
+#include "looptime.h"
 
 extern uint32_t __data_start, __data_end, __data_load, __bss_start, __bss_end, __noinit_end;
 int main(void);
@@ -68,6 +69,9 @@ static void read_battery(void)
 int main(void)
 {
 	board_init();
+#ifdef WAVEX_LOOPTIME
+	lt_boot();
+#endif
 	dbg_puts("\nWaveX DM-32 " WAVEX_VERSION "\n");
 #ifdef WAVEX_RTC_PROBE
 	board_rtc_probe();
@@ -114,8 +118,8 @@ int main(void)
 	int held = K_NONE, count = 0, lit = 1, off_scans = 0;
 	uint32_t last = millis(), held_ms = 0, idle_ms = 0, batt_ms = 0;
 	for (;;) {
-		gps_poll();
-		port_poll();
+		LT_B(LT_GPS_POLL); gps_poll(); LT_E();
+		LT_B(LT_PORT_POLL); port_poll(); LT_E();
 		// the channel knob, read on every pass (not by interrupt): one step for each change of B, the way by A
 		{
 			static int enc_b = -1;
@@ -132,18 +136,20 @@ int main(void)
 		{ static uint32_t pk; if (now - pk >= 3) { pk = now; rf_sub_peek(); } }	// 1.2.1: tone / code flags, every 3 ms
 		if (dt < 10) continue;
 		last = now;
+		LT_B(LT_ROUND);
 		wd_feed();
 		if (up_ms < 10000 && (up_ms += dt) >= 10000) wd_up_10s();
-		gps_tick(dt);
-		radio_tick(dt);
-		ui_tick(dt);
+		LT_B(LT_GPS_TICK); gps_tick(dt); LT_E();
+		LT_B(LT_RADIO); radio_tick(dt); LT_E();
+		LT_B(LT_UI); ui_tick(dt); LT_E();
 		batt_ms += dt;
-		if (batt_ms >= 5000) { batt_ms = 0; read_battery(); stack_watch(); }
+		if (batt_ms >= 5000) { LT_B(LT_BATT); batt_ms = 0; read_battery(); stack_watch(); LT_E(); }
 		off_scans = pin_get(PIN_PWR_SENSE) ? off_scans + 1 : 0;
 		if (off_scans > 30) { if (rf_transmitting()) radio_ptt(0); track_flush(); settings_flush(); power_off(); }	// knob off 0.3 s
-		settings_tick(dt);
-		int k = keys_scan();
-		ui_key_raw(k);
+		LT_B(LT_SETTINGS); settings_tick(dt); LT_E();
+		LT_B(LT_KEYS); int k = keys_scan();
+		ui_key_raw(k); LT_E();
+		LT_B(LT_REST);
 		// PTT: its own pin, read every scan, two scans to change (it shares the cable's RX line)
 		static int ptt_now, ptt_n;
 		int p = !pin_get(PIN_PTT) && !port_ptt_masked();	// the PC talking on the line is not PTT
@@ -187,5 +193,6 @@ int main(void)
 			held = k;
 			count = 0;
 		}
+		LT_E(); LT_RE();
 	}
 }

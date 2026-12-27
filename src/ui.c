@@ -1523,6 +1523,9 @@ static void open_app(int id);
 static void settings_draw(void);
 static void call_open(void);
 
+#if defined(WAVEX_LOOPTIME) && defined(__csky__) && !defined(WASM)
+int ui_app_open(void) { return screen == S_HOME ? -1 : screen == S_APP ? app_id : -2; }	// the loop's stopwatch notes the app open (looptime.c)
+#endif
 // The web demo's "try this" buttons: open an app by its place in the list (dock: NAPPS + 0..3), -1 home
 #if defined(WASM) || !defined(__csky__)	// (the website, and the PC simulator's tests)
 const char *ui_app_shown(int i) { return i < NV ? APP(i).name : 0; }	// tests: the app screen's names, in order

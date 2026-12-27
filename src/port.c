@@ -25,6 +25,7 @@
 #include "pcread.h"
 #include "contacts.h"
 #include "cal.h"
+#include "looptime.h"
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
@@ -383,7 +384,12 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
 		o[13] = 127 | 128;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints); bit 5 'a' (factory calibration, read only), bit 6 'x' (WaveX's extra settings, read only); bit 7: the transmit lock (Settings > Transmit lock, key action 27; S byte 60 reads it)
-		o[14] = 1;			// more, byte 13 being full: bit 0: key action 28 "Set NAC"
+#ifdef WAVEX_LOOPTIME
+		o[14] = 1 | 2;		// bit 1: 't' (the loop's stopwatch, only in a build made with WAVEX_LOOPTIME)
+#else
+		o[14] = 1;
+#endif
+		// more knowledge, bit 0: key action 28 "Set NAC" exists (byte 13 is full: bits 0-4 the standard ones, 5 'a', 6 'x', 7 the transmit lock)
 		reply(cmd, o, 16);
 		return;
 	}
@@ -466,6 +472,9 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 	case 'l': if (n) ui_txlock_set(p[0] != 0, 0); a[0] = (uint8_t)rf_tx_locked(); reply(cmd, a, 1); return;	// transmit lock (1 on, 0 off, empty: just asks); the answer is the lock as it is now
 	case 'g': { static uint8_t o[64]; ui_screen_report(o); reply(cmd, o, 64); return; }	// what the screen shows, as text state (ui.c ui_screen_report)
 	case 'M': if (n && p[0] < PORT_N) port_set_mode(p[0]); a[0] = (uint8_t)port_mode(); reply(cmd, a, 1); return;
+#ifdef WAVEX_LOOPTIME
+	case 't': { static uint8_t o[8 + 4 + LT_N * 16]; reply(cmd, o, lt_report(o)); return; }	// the main loop's stopwatch (looptime.h); read only
+#endif
 	case 'x': reply(cmd, wxs, WX_N); return;	// WaveX's own settings bytes (wxs: Call sign ID, Morse pitch, Hear only, keys...), kept outside saved_t so 'R' never returns them; read only
 	case 'a': {					// the factory calibration page, READ ONLY (flash_read only; nothing here can write it)
 		// no payload: page address (u32, 0 = none found), radio ID (u32, CRC-32 of the working image), working image size (u32), 0 (u32)
