@@ -51,6 +51,7 @@ FASTOBJ = $(patsubst src/%.c,build/fast/%.o,$(FAST))
 # 1.7: dPMR transmit, and the channel coding it shares with the receiver
 SRC    += src/dpmrfec.c src/dpmrtx.c
 
+.DEFAULT_GOAL := all	# (settings-check is first in the file: without this a plain make would only run the check)
 # settings.list names every saved setting; the build stops if two overlap (tools/settings_check.py)
 settings-check:
 	python3 -I tools/settings_check.py settings.list .
