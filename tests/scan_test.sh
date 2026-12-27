@@ -1,34 +1,26 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
-# Scan, the whole app in Rust (src/rust/scan.rs) against its C twin (src/scan_app.c, "make SCAN=c"): the same keys and waiting are drawn by
-# both (on a zone, on the VFO, scanning, stopped on a signal) and compared pixel for pixel. Needs build/sim.
-sim=${SIM:-build/sim}; twin=build/sim_scanc; fails=0
-[ -f build/rust/pc/scan.o ] || { echo "ok   (Scan is built from the C twin: nothing to compare)"; exit 0; }
-val() { printf '#include "ui.h"\nint v = (int)(%s);\n' "$1" | gcc -Isrc -S -o - -x c - | sed -n 's/.*\.\(word\|long\)[[:space:]]*\([0-9-]*\).*/\2/p' | head -1; }
-n=0; for k in $(sed -n 's/^const \(K_[A-Z0-9_]*\): [a-z0-9_]* = \([0-9]*\);.*/\1=\2/p' src/rust/scan.rs); do
-	n=$((n+1)); [ "${k#*=}" = "$(val "${k%%=*}")" ] || { echo "FAIL $k in Rust, $(val "${k%%=*}") in ui.h"; fails=1; }
-done; [ $n = 3 ] || { echo "FAIL $n of 3 numbers found"; fails=1; }
-make -s -n sim SCAN=c EXTRA="$EXTRA" | sed "s|-o build/sim |-o $twin |" | sh 2>/dev/null || { echo "FAIL the simulator doesn't build with the C twin"; exit 1; }
-python3 -I - "$sim" "$twin" <<'P' || fails=1
-import hashlib, os, subprocess, sys
-from concurrent.futures import ThreadPoolExecutor
-def shot(sim, script, tag):
-    out = "/tmp/scan_test_%s_%d.rgb" % (tag, abs(hash(script)) % 1000000)
-    env = dict(os.environ, SIM_FLASH="/nonexistent", SIM_CODEC="1")
-    p = subprocess.run([sim, "quiet " + script, out], env=env, stdout=subprocess.PIPE, check=True)
-    d = p.stdout + open(out, "rb").read(); os.unlink(out); return d
-O = "open:202"
-pre = ["", "vfo:146520000", "vfo:446000000", "st:0,146520000,-60", "vfo:146520000 st:0,146520000,-60", "open:4 down ok", "open:4 down ok ok"]
-tails = ["", "t:500", "ok", "ok t:500", "ok t:3000", "ok t:10000", "ok ok", "ok ok t:500", "up", "down", "up up up", "down down t:300", "ok up", "ok down t:2000", "back", "ok back", "ok t:5000 up t:1000", "ok t:5000 ok"]
-runs = [p + " " + O + " " + t for p in pre for t in tails]
-def one(r): return r, shot(sys.argv[1], r, "a"), shot(sys.argv[2], r, "b")
-bad = 0; seen = set()
-with ThreadPoolExecutor(max_workers=8) as ex:
-    for r, a, b in ex.map(one, runs):
-        seen.add(hashlib.md5(a).hexdigest())
-        if a != b: bad += 1; print("DIFF", r)
-ok = not bad and len(seen) >= 15
-print(("ok   " if ok else "FAIL ") + "Scan in Rust and in C: %d runs (%d different results), %d differ" % (len(runs), len(seen), bad))
-sys.exit(0 if ok else 1)
-P
-rm -f $twin; exit $fails
+# The scan on the PC (needs build/sim): which channels it visits, in which order. "quiet": nothing on the air, so it
+# moves on every 80 ms; "who" prints the channel the radio is on. SIM_POKE: v1 squelch 4, x211 the Scan setting
+# (0 this zone, 1 my zones, 2 all zones), x227 the WaveX zone hidden, m<slot> a memory.
+sim=${SIM:-build/sim}; fails=0; n=0
+steps() { s=""; i=0; while [ $i -lt $1 ]; do s="$s t:80 who"; i=$((i+1)); done; echo "$s"; }
+P="v0=0,v1=4,x254=3"; M="m0=146520000,m5=446000000,m9=147000000"
+run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" /tmp/scan_test.rgb565; }
+check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
+W="2M CALL|70CM CALL|APRS|ISS VOICE|GMRS 1|GMRS 2|GMRS 3|GMRS 4|GMRS 5|GMRS 6|GMRS 7|GMRS 8|GMRS 9|GMRS 10|GMRS 11|GMRS 12|GMRS 13|GMRS 14|GMRS 15|GMRS 16|GMRS 17|GMRS 18|GMRS 19|GMRS 20|GMRS 21|GMRS 22|MURS 1|MURS 2|MURS 3|MURS 4|MURS 5|MARINE 16|AIR GUARD|"
+check "this zone: the WaveX zone round, its NOAA channels left out" "$(run "$P" "quiet # who $(steps 34)")" "${W}2M CALL|70CM CALL|"
+check "my zones: on from the WaveX zone into the Memories, and round them" "$(run "$P,x211=1,$M" "quiet # $(steps 38)" | cut -d'|' -f31-)" "MARINE 16|AIR GUARD|M0|M5|M9|M0|M5|M9|"
+check "my zones with nothing of yours: the zone you are in" "$(run "$P,x211=1" "quiet # $(steps 35)" | cut -d'|' -f31-)" "MARINE 16|AIR GUARD|2M CALL|70CM CALL|APRS|"
+check "all zones: the WaveX zone, the Memories, and round again" "$(run "$P,x211=2,$M" "quiet # $(steps 38)" | cut -d'|' -f31-)" "MARINE 16|AIR GUARD|M0|M5|M9|2M CALL|70CM CALL|APRS|"
+check "all zones, the WaveX zone hidden: not gone back into" "$(run "$P,x211=2,x227=1,$M" "quiet # $(steps 38)" | cut -d'|' -f31-)" "MARINE 16|AIR GUARD|M0|M5|M9|M0|M5|M9|"
+check "downwards: the last channel of the last zone first" "$(run "$P,x211=1,$M" "quiet # down who t:80 who t:80 who t:80 who")" "M9|M5|M0|M9|"
+check "* once: out until the radio is switched off; the others go on" "$(run "$P,x211=1,$M" "quiet # down who t:80 who * who t:80 who t:80 who")" "M9|M5|M0|M9|M0|"
+check "* twice: out for good (still out after the scan is stopped and started)" "$(run "$P,x211=1,$M" "quiet # down who t:80 who * * # # who t:80 who t:80 who t:80 who")" "M9|M5|M0|M9|M0|M9|"
+check "4 in the channel list puts a NOAA channel back in" "$(run "$P" "quiet open:5 down down down down 4 back back back # who $(steps 5)")" "2M CALL|70CM CALL|APRS|ISS VOICE|NOAA 1|GMRS 1|"
+# 1.5 (Discord: encrypted P25 traffic): a P25 call that turns out encrypted doesn't hold the scan; one in the clear does.
+# The VFO in P25 on a signal; "hz" prints its frequency (s: scanning); p25enc:<algorithm> as the call's sync gives it
+V="vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz p25call:100 t:500 hz"
+check "P25 scan: an encrypted call is passed over" "$(run "$P" "$V p25enc:132 t:40 hz")" "156000000s|156000000s|156002500s|"
+check "P25 scan: a call in the clear holds it" "$(run "$P" "$V p25enc:128 t:40 hz t:4000 hz")" "156000000s|156000000s|156000000s|156000000s|"
+check "P25 scan: no call found, on after 3 s (as before)" "$(run "$P" "vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz t:2000 hz t:1000 hz")" "156000000s|156000000s|156002500s|"
+echo "$n checks, $fails failed"; [ $fails = 0 ]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! WaveX DM-32: Scan (Apps > Scan) as a whole app in Rust, its screen included: the zone or the VFO band being scanned, what it is on,
-//! OK starts and stops, Up and Down go to the next. It is scan_app.c's twin (`make SCAN=c`); tests/scan_test.sh draws both and compares
+//! OK starts and stops, Up and Down go to the next. It is scan_app.c's twin (`make SCAN=c`); tests/scan_app_test.sh draws both and compares
 //! the pictures. `unsafe` is only at the border with C. A panic is one trap instruction (rust.mk).
 #![no_std]
 

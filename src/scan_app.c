@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ---- Scan (Apps > Scan), the C twin of src/rust/scan.rs: the zone or the VFO band being scanned, what it is on, OK starts and stops,
 // Up and Down go to the next. A module (mod.h) in its own file: the Rust one is the default, "make SCAN=c" builds this one;
-// tests/scan_test.sh compares the two.
+// tests/scan_app_test.sh compares the two.
 #include <stdint.h>
 #include "mod.h"
 #include "ui.h"

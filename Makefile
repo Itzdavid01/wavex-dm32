@@ -368,7 +368,7 @@ test: sim
 	$(if $(DUAL_PC),sh tests/dual_app_test.sh)
 	$(if $(REPEATERS_PC),sh tests/repeaters_test.sh)
 	$(if $(CB_PC),sh tests/cb_test.sh)
-	$(if $(SCAN_PC),sh tests/scan_test.sh)
+	$(if $(SCAN_PC),sh tests/scan_app_test.sh)
 	$(if $(SCOPE_PC),sh tests/scope_test.sh)
 	$(if $(SIGNALS_PC),sh tests/signals_test.sh)
 	$(if $(GRAPH_PC),sh tests/graph_test.sh)
