@@ -18,7 +18,7 @@ static void track_draw(int full)
 	gfx_text(mod_small, 16, 66, t, ev ? C_GREEN : C_DIM, C_CARD);
 	p = mod_put_u(t, mod_track_points(), 1, ' '); mod_put_s(p, " points saved");
 	gfx_text(mod_med, 16, 96, t, C_TEXT, C_CARD);
-	gfx_text(mod_small, 16, 130, mod_gps_fix() ? "GPS: fix" : "GPS: no fix yet", mod_gps_fix() ? C_GREEN : C_ORANGE, C_CARD);
+	gfx_text(mod_small, 16, 130, mod_track_fix() ? "GPS: fix" : "GPS: no fix yet", mod_track_fix() ? C_GREEN : C_ORANGE, C_CARD);
 	gfx_text(mod_tiny, 16, 160, "GPX file: on the cable, at", C_DIM, C_CARD);
 	gfx_text(mod_tiny, 16, 178, "wavexradio.com/dm32 > Track", C_DIM, C_CARD);
 	gfx_text_c(mod_tiny, SAFE_W / 2, 262, "OK: start / stop   * twice: clear", C_DIM, C_BG);

@@ -294,6 +294,7 @@ const char *mod_menu_what(int which, int i);
 void mod_menu_open(int which, int i);
 uint32_t mod_track_every(void);
 uint32_t mod_track_points(void);
+int mod_track_fix(void);
 int mod_track_here(void);
 void mod_track_toggle(void);
 int mod_track_clear(void);

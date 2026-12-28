@@ -264,6 +264,7 @@ void mod_menu_open(int which, int i) { open_app(which ? img_apps[i].app : dv_app
 // GPS track (trackapp_app.c, rust/trackapp.rs): the log is track.c's and the setting is ui's
 uint32_t mod_track_every(void) { return track_every(); }
 uint32_t mod_track_points(void) { return track_points(); }
+int mod_track_fix(void) { return gps.fix; }
 int mod_track_here(void) { return screen == S_APP && app_id == A_TRACKAPP; }
 void mod_track_toggle(void)
 {

@@ -34,7 +34,7 @@ unsafe extern "C" {
     fn mod_track_here() -> c_int;
     fn mod_track_toggle();
     fn mod_track_clear() -> c_int;
-    fn mod_gps_fix() -> c_int;
+    fn mod_track_fix() -> c_int;
     fn mod_toast_on() -> c_int;
     fn gfx_round(x: c_int, y: c_int, w: c_int, h: c_int, r: c_int, c: u16, bg: u16);
     fn gfx_text(f: *const Font, x: c_int, y: c_int, s: *const c_char, fg: u16, bg: u16) -> c_int;
@@ -72,7 +72,7 @@ unsafe fn draw_all() {
         p = mod_put_u(tp, mod_track_points(), 1, b' ' as c_char);
         mod_put_s(p, z!(" points saved"));
         gfx_text(mod_med, 16, 96, tp, pal(4), pal(1));
-        let fix = mod_gps_fix() != 0;
+        let fix = mod_track_fix() != 0;
         gfx_text(mod_small, 16, 130, if fix { z!("GPS: fix") } else { z!("GPS: no fix yet") }, if fix { GREEN } else { ORANGE }, pal(1));
         gfx_text(mod_tiny, 16, 160, z!("GPX file: on the cable, at"), pal(5), pal(1));
         gfx_text(mod_tiny, 16, 178, z!("wavexradio.com/dm32 > Track"), pal(5), pal(1));
