@@ -36,27 +36,17 @@ static const struct { const char *name, *what; uint8_t app; } dv_apps[4] = {
 	{ "P25 trunking", "Systems, talk groups, NAC", A_P25 }, { "Reflectors", "M17, D-STAR, YSF, DMR rooms", A_GW },
 	{ "WIRES-X", "C4FM rooms", A_WIRESX }, { "DMR check", "Your ID on the air", A_DMRCHK } };
 static void dvapp_row(int i, char *a, char *b) { put_s(a, dv_apps[i].name); put_s(b, ">"); }
-static void dvapps_draw(void)
-{
-	if (lst_row != dvapp_row || lst_n != 4) list_set(4, 0, dvapp_row);
-	list_draw("Digital", dv_apps[lst_i < 4 ? lst_i : 0].what);
-}
 static void dvapps_back(int app)	// back from one of DV's apps: DV, on that app's row
 {
 	int i = 0; while (i < 3 && dv_apps[i].app != app) i++;
-	open_app(A_DV); list_set(4, i, dvapp_row); dvapps_draw();
+	open_app(A_DV); list_set(4, i, dvapp_row); mod_of(A_DV)->draw(1);
 }
 // ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS, PR #123): IMAGES, a home tile (the SSTV tile's place) with SSTV
 // (receive and send) and SSDV (FSK packet images, out of Tools); Back from either comes back here, on its row ----
 static const struct { const char *name, *what; uint8_t app; } img_apps[2] = {
 	{ "SSTV", "Receive and send pictures", A_SSTV }, { "SSDV", "Packet images (FSK)", A_SSDV } };
 static void images_row(int i, char *a, char *b) { put_s(a, img_apps[i].name); put_s(b, ">"); }
-static void images_draw(void)
-{
-	if (lst_row != images_row || lst_n != 2) list_set(2, 0, images_row);
-	list_draw("Images", img_apps[lst_i < 2 ? lst_i : 0].what);
-}
-static void images_back(int app) { open_app(A_IMAGES); list_set(2, app == A_SSDV, images_row); images_draw(); }
+static void images_back(int app) { open_app(A_IMAGES); list_set(2, app == A_SSDV, images_row); mod_of(A_IMAGES)->draw(1); }
 
 // ---- CB: the 40 US channels, receive only (the radio may not transmit there), AM like most CB traffic; # AM / FM ----
 static const uint16_t cb_khz[40] = { 26965, 26975, 26985, 27005, 27015, 27025, 27035, 27055, 27065, 27075, 27085, 27105, 27115,

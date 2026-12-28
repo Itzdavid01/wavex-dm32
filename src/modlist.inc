@@ -254,6 +254,13 @@ int mod_dtmf_send(const char *txt, int n)	// OK in the dialer: the digits on the
 	return 1;
 }
 int mod_text_fit(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg, int right) { return text_fit(f, x, y, s, fg, bg, right); }
+void mod_menu_list(int which, int sel)	// the menu's list: sel < 0: as it is if it is this menu's already (the selection kept), else row sel
+{
+	int n = which ? 2 : 4; mod_row_fn f = which ? images_row : dvapp_row;
+	if (sel >= 0) list_set(n, sel, f); else if (lst_row != f || lst_n != n) list_set(n, 0, f);
+}
+const char *mod_menu_what(int which, int i) { return which ? img_apps[i < 2 ? i : 0].what : dv_apps[i < 4 ? i : 0].what; }
+void mod_menu_open(int which, int i) { open_app(which ? img_apps[i].app : dv_apps[i].app); }
 void mod_rpt_open(void) { rpt_open_now(); }
 int mod_rpt_detail(int i, char *t)		// the town and tone line of repeater i; which hint goes under it (0 nearest first, 1 last position, 2 by area)
 {

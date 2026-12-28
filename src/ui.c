@@ -3428,8 +3428,6 @@ static void app_draw(void)
 	case A_MSGS: msgs_draw(); return;	// EA7JRS
 	case A_INBOX: inbox_draw(1); return;
 	case A_CHATS: chats_draw(); return;
-	case A_DV: dvapps_draw(); return;	// EA7JRS
-	case A_IMAGES: images_draw(); return;	// EA7JRS (PR #123)
 	case A_WEATHER: weather_draw(); return;
 	case A_FM: fm_draw_part(1); return;
 	case A_P25: p25_draw(1); return;
@@ -3582,14 +3580,6 @@ static void app_key(int k)
 	case A_MSGS:
 		if (k == K_UP || k == K_DOWN) { if (list_key(k)) list_hint(msg_apps[lst_i < NMSGAPPS ? lst_i : 0].what); break; }	// (only the rows and the line under them)
 		if (k == K_OK || (k >= K_1 && k <= K_5)) { int i = k == K_OK ? lst_i : k - K_1; if (i < NMSGAPPS) msgs_open(i); }
-		break;
-	case A_IMAGES:			// EA7JRS (PR #123): SSTV and SSDV
-		if (k == K_UP || k == K_DOWN) { if (list_key(k)) list_hint(img_apps[lst_i < 2 ? lst_i : 0].what); break; }
-		if (k == K_OK || k == K_1 || k == K_2) { int i = k == K_OK ? lst_i : k - K_1; if (i < 2) open_app(img_apps[i].app); }
-		break;
-	case A_DV:			// EA7JRS: the DV tile's list
-		if (k == K_UP || k == K_DOWN) { if (list_key(k)) list_hint(dv_apps[lst_i < 4 ? lst_i : 0].what); break; }	// (only the rows and the line under them)
-		if (k == K_OK || (k >= K_1 && k <= K_4)) { int i = k == K_OK ? lst_i : k - K_1; if (i < 4) open_app(dv_apps[i].app); }
 		break;
 	case A_CLOCK:
 		if (ck_set) {			// the time typed
