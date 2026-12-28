@@ -261,6 +261,21 @@ void mod_menu_list(int which, int sel)	// the menu's list: sel < 0: as it is if 
 }
 const char *mod_menu_what(int which, int i) { return which ? img_apps[i < 2 ? i : 0].what : dv_apps[i < 4 ? i : 0].what; }
 void mod_menu_open(int which, int i) { open_app(which ? img_apps[i].app : dv_apps[i].app); }
+// GPS track (trackapp_app.c, rust/trackapp.rs): the log is track.c's and the setting is ui's
+uint32_t mod_track_every(void) { return track_every(); }
+uint32_t mod_track_points(void) { return track_points(); }
+int mod_track_here(void) { return screen == S_APP && app_id == A_TRACKAPP; }
+void mod_track_toggle(void)
+{
+	settings[SET_TRACK].v = track_every() ? 0 : (settings[SET_TRACK].v ? settings[SET_TRACK].v : 2);
+	if (!track_every() && !settings[SET_TRACK].v) settings[SET_TRACK].v = 2;
+	settings_apply(SET_TRACK);
+}
+int mod_track_clear(void)	// * pressed: the second one within two seconds clears the log (1), the first one only asks (0)
+{
+	if (tr_clear_ms < 2000) { track_clear(); toast("Track cleared"); tr_clear_ms = 999999; return 1; }
+	tr_clear_ms = 0; toast("Press * again to clear"); return 0;
+}
 // Find (find_app.c, rust/find.rs): the search is here, the screen is the module's
 void mod_find_open(void) { fd_q[0] = 0; fd_n = 0; lst_i = lst_top = 0; lst_n = 0; mt_tap = -1; }
 const char *mod_find_query(void) { return fd_q; }

@@ -1453,6 +1453,9 @@ static int app_out(int id)
 #ifdef WAVEX_NO_DTMF
 	if (id == A_DTMF) return 1;
 #endif
+#ifdef WAVEX_NO_TRACKAPP
+	if (id == A_TRACKAPP) return 1;
+#endif
 #ifdef WAVEX_NO_FIND
 	if (id == A_FIND) return 1;
 #endif
@@ -3443,7 +3446,6 @@ static void app_draw(void)
 	case A_SSTV: sstv_draw(); return;
 	case A_SAT: sats_draw(); return;
 	case A_VOR: vor_draw(1); return;
-	case A_TRACKAPP: trackapp_draw(); return;
 	case A_WXALERT: wxalert_draw(); return;
 	case A_NUMENT: nument_draw(); return;
 	}
@@ -3650,7 +3652,6 @@ static void app_key(int k)
 	case A_WIRESX: wiresx_key(k); return;
 	case A_GW: gw_key(k); return;
 	case A_SSDV: ssdv_key(k); return;
-	case A_TRACKAPP: trackapp_key(k); return;
 	case A_VOR: vor_key(k); return;
 	case A_WEATHER: if (weather_key(k)) return; break;
 	case A_SIGNALS:
@@ -4696,7 +4697,7 @@ void ui_tick(uint32_t ms)
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }
 	{ static uint32_t vr_t;
 	  if (screen == S_APP && app_id == A_VOR && (vr_t += ms) >= 300) { vr_t = 0; vor_draw(0); }
-	  { static uint32_t tk_t, tk_n; if (screen == S_APP && app_id == A_TRACKAPP && !toast_ms && (tk_t += ms) >= 1000) { tk_t = 0; if (track_points() != tk_n) { tk_n = track_points(); trackapp_draw(); } } } }
+	}
 	// 1.1.2: unlocking works on every screen (auto-lock can lock in a menu, where only Home took the hold: issue #54)
 	if (raw_key == K_BACK && (screen == S_HOME || key_lock) && !lock_fired && (raw_ms += ms) >= 1500) {
 		lock_fired = 1; key_lock = !key_lock;

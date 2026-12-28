@@ -32,6 +32,7 @@ extern const module_t dual_module;	// dual_app.c (C), or src/rust/dual.rs ("make
 extern const module_t tone_module;	// tone_app.c (C), or src/rust/tone.rs ("make TONE=c")
 extern const module_t dtmf_module;	// dtmf_app.c (C), or src/rust/dtmf.rs ("make DTMF=c")
 extern const module_t digital_module, images_module;	// menus_app.c (C), or src/rust/menus.rs ("make MENUS=c")
+extern const module_t trackapp_module;	// trackapp_app.c (C), or src/rust/trackapp.rs ("make TRACKAPP=c")
 extern const module_t find_module;	// find_app.c (C), or src/rust/find.rs ("make FIND=c")
 extern const module_t scan_module;	// scan_app.c (C), or src/rust/scan.rs (the default; "make SCAN=c")
 extern const module_t scope_module;	// scope_app.c (C), or src/rust/scope.rs (the default; "make SCOPE=c")
@@ -291,6 +292,11 @@ int mod_text_fit(const font_t *f, int x, int y, const char *s, color_t fg, color
 void mod_menu_list(int which, int sel);
 const char *mod_menu_what(int which, int i);
 void mod_menu_open(int which, int i);
+uint32_t mod_track_every(void);
+uint32_t mod_track_points(void);
+int mod_track_here(void);
+void mod_track_toggle(void);
+int mod_track_clear(void);
 void mod_find_open(void);
 const char *mod_find_query(void);
 int mod_find_n(void);

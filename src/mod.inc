@@ -34,6 +34,9 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 #ifndef WAVEX_NO_SSTV
 	{ A_IMAGES, 0, &images_module },
 #endif
+#ifndef WAVEX_NO_TRACKAPP
+	{ A_TRACKAPP, 0, &trackapp_module },
+#endif
 #ifndef WAVEX_NO_FIND
 	{ A_FIND, 0, &find_module },
 #endif
