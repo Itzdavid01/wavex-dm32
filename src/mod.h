@@ -32,6 +32,7 @@ extern const module_t dual_module;	// dual_app.c (C), or src/rust/dual.rs ("make
 extern const module_t tone_module;	// tone_app.c (C), or src/rust/tone.rs ("make TONE=c")
 extern const module_t dtmf_module;	// dtmf_app.c (C), or src/rust/dtmf.rs ("make DTMF=c")
 extern const module_t digital_module, images_module;	// menus_app.c (C), or src/rust/menus.rs ("make MENUS=c")
+extern const module_t find_module;	// find_app.c (C), or src/rust/find.rs ("make FIND=c")
 extern const module_t scan_module;	// scan_app.c (C), or src/rust/scan.rs (the default; "make SCAN=c")
 extern const module_t scope_module;	// scope_app.c (C), or src/rust/scope.rs (the default; "make SCOPE=c")
 void scope_slow(void);			// ui.c: every 100 ms (a sweep is done)
@@ -290,6 +291,14 @@ int mod_text_fit(const font_t *f, int x, int y, const char *s, color_t fg, color
 void mod_menu_list(int which, int sel);
 const char *mod_menu_what(int which, int i);
 void mod_menu_open(int which, int i);
+void mod_find_open(void);
+const char *mod_find_query(void);
+int mod_find_n(void);
+void mod_find_row(int i, char *a, char *b);
+int mod_list_h(void);
+void mod_find_type(int k);
+void mod_find_listen(int i);
+int mod_find_back(void);
 void mod_rpt_open(void);
 int mod_rpt_detail(int i, char *t);
 void mod_rpt_listen(int i);

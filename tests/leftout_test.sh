@@ -90,5 +90,8 @@ check "  opened some other way: the message" "$(run $less "open:224 msg app")" "
 build $less DTMF
 check "without DTMF (a Tools row): the app screen is the same" "$(run $less apps)" "$ALL"
 check "  opened some other way: the message" "$(run $less "open:233 msg app")" "Not in this firmware|home|"
+build $less FIND
+check "without FIND (a Tools row): the app screen is the same" "$(run $less apps)" "$ALL"
+check "  opened some other way: the message" "$(run $less "open:237 msg app")" "Not in this firmware|home|"
 rm -f build/sim_h
 [ $fails = 0 ] && echo "features left out: all passed" || { echo "features left out: $fails failed"; exit 1; }

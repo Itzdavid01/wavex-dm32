@@ -261,6 +261,15 @@ void mod_menu_list(int which, int sel)	// the menu's list: sel < 0: as it is if 
 }
 const char *mod_menu_what(int which, int i) { return which ? img_apps[i < 2 ? i : 0].what : dv_apps[i < 4 ? i : 0].what; }
 void mod_menu_open(int which, int i) { open_app(which ? img_apps[i].app : dv_apps[i].app); }
+// Find (find_app.c, rust/find.rs): the search is here, the screen is the module's
+void mod_find_open(void) { fd_q[0] = 0; fd_n = 0; lst_i = lst_top = 0; lst_n = 0; mt_tap = -1; }
+const char *mod_find_query(void) { return fd_q; }
+int mod_find_n(void) { return fd_n; }
+void mod_find_row(int i, char *a, char *b) { find_row(i, a, b); }
+int mod_list_h(void) { return LROWS * LROW_H - 30 + 30; }	// the height under the search box that is cleared
+void mod_find_type(int k) { multitap(fd_q, 12, k); fd_dirty = 1; find_run(); lst_i = lst_top = 0; }
+void mod_find_listen(int i) { radio_select(fd_z[i], fd_i[i]); screen = S_HOME; home_draw(); }
+int mod_find_back(void) { int n = (int)strlen(fd_q); if (!n) return 0; fd_q[n - 1] = 0; mt_tap = -1; find_run(); lst_i = lst_top = 0; return 1; }
 void mod_rpt_open(void) { rpt_open_now(); }
 int mod_rpt_detail(int i, char *t)		// the town and tone line of repeater i; which hint goes under it (0 nearest first, 1 last position, 2 by area)
 {

@@ -169,43 +169,6 @@ static void find_row(int i, char *a, char *b)
 	strncpy(a, c->name, 12); a[12] = 0;
 	put_freq(b, c->rx, 3);
 }
-static void find_draw(void)
-{
-	app_title("Find");
-	gfx_round(CARD_X, LIST_Y - 6, CARD_W, 30, 10, C_CARD, C_BG);
-	gfx_fill(16, LIST_Y, 190, 18, C_CARD);
-	gfx_text(&f_small, 16, LIST_Y, fd_q[0] ? fd_q : "Type a name: keys 2-9", fd_q[0] ? C_TEXT : C_DIM, C_CARD);	// 1.7: it ran out of its box
-	gfx_fill(0, LIST_Y + 30, SAFE_W, LROWS * LROW_H - 30 + 30, C_BG);
-	int save_top = lst_top;
-	// the results under the search box: four rows
-	int rows = fd_n - lst_top < 4 ? fd_n - lst_top : 4;
-	for (int r = 0; r < rows; r++) {
-		int i = lst_top + r, y = LIST_Y + 32 + r * 40, sel = i == lst_i;
-		char a[64] = "", b[64] = "";
-		find_row(i, a, b);
-		fit_dots(&f_small, a, 204 - gfx_text_w(&f_small, b) - 8 - 16);	// 1.7: a long name stops short of the frequency
-		gfx_round(6, y, 208, 38, 10, sel ? C_SELBG : C_CARD, C_BG);
-		gfx_text(&f_small, 16, y + 10, a, sel ? C_SELTX : C_TEXT, sel ? C_SELBG : C_CARD);
-		gfx_text_r(&f_small, 204, y + 10, b, sel ? C_SELTX : C_DIM, sel ? C_SELBG : C_CARD);
-	}
-	if (fd_q[0] && !fd_n) gfx_text_c(&f_small, SAFE_W / 2, LIST_Y + 60, "Nothing found", C_DIM, C_BG);
-	lst_top = save_top;
-	gfx_text_c(&f_tiny, SAFE_W / 2, 276, "OK: listen   Up Dn: pick   Back: delete", C_DIM, C_BG);
-}
-static void find_open(void) { fd_q[0] = 0; fd_n = 0; lst_i = lst_top = 0; lst_n = 0; mt_tap = -1; }
-static void find_key(int k)
-{
-	if (k >= K_0 && k <= K_9) { multitap(fd_q, 12, k); fd_dirty = 1; find_run(); lst_i = lst_top = 0; find_draw(); return; }
-	if (k == K_OK && fd_n) { radio_select(fd_z[lst_i], fd_i[lst_i]); screen = S_HOME; home_draw(); return; }
-	if ((k == K_UP || k == K_DOWN) && fd_n) {
-		lst_i = (lst_i + (k == K_DOWN ? 1 : fd_n - 1)) % fd_n;
-		if (lst_i < lst_top) lst_top = lst_i;
-		if (lst_i >= lst_top + 4) lst_top = lst_i - 3;
-		find_draw();
-	}
-}
-static int find_back(void) { int n = (int)strlen(fd_q); if (!n) return 0; fd_q[n - 1] = 0; mt_tap = -1; find_run(); lst_i = lst_top = 0; find_draw(); return 1; }
-
 // ---- the weather alert: a full screen, a chime every 3 s, any key ends it ----
 static uint32_t wxa_chime;
 static void wxalert_draw(void)

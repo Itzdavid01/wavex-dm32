@@ -1453,6 +1453,9 @@ static int app_out(int id)
 #ifdef WAVEX_NO_DTMF
 	if (id == A_DTMF) return 1;
 #endif
+#ifdef WAVEX_NO_FIND
+	if (id == A_FIND) return 1;
+#endif
 #ifdef WAVEX_NO_TONE
 	if (id == A_TONE) return 1;
 #endif
@@ -3439,7 +3442,6 @@ static void app_draw(void)
 	case A_PAGER: pager_draw(); return;
 	case A_SSTV: sstv_draw(); return;
 	case A_SAT: sats_draw(); return;
-	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
 	case A_TRACKAPP: trackapp_draw(); return;
 	case A_WXALERT: wxalert_draw(); return;
@@ -3478,7 +3480,6 @@ static void open_app(int id)
 #ifndef WAVEX_NO_SAT
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
 #endif
-	if (id == A_FIND) find_open();
 	if (id == A_VOR) vor_open();
 	app_draw();
 }
@@ -3520,10 +3521,10 @@ static void app_key(int k)
 	if (app_id == A_PICKQ) { mod_of(app_id)->key(k); return; }
 	if (app_id == A_ZONES && zones_typing()) { mod_of(app_id)->key(k); return; }	// a zone's new name is typed: its keys come first, Back too
 	if (app_id == A_NUMENT) { nument_key(k); return; }
-	if (k == K_BACK && app_id == A_FIND && find_back()) return;
 	if (k == K_BACK && app_id == A_VOR && vor_back()) return;
 	if (k == K_BACK && app_id == A_WEATHER && weather_back()) return;
 	if (k == K_BACK && app_id == A_FCOUNT) { mod_of(app_id)->back(); return; }
+	if (k == K_BACK && app_id == A_FIND && mod_of(app_id)->back()) return;
 	if (k == K_BACK && (app_id == A_FIND || app_id == A_VOR || app_id == A_TRACKAPP)) { if (app_id == A_VOR) radio_decoders(0); open_app(A_TOOLS); return; }
 	if (k == K_SK2 && !(app_id == A_GAME && gm_cur != GM_MENU)) { sk2_action(); return; }	// not in the middle of a game
 	if (k == K_BACK && app_id == A_GAME && games_back()) return;
@@ -3649,7 +3650,6 @@ static void app_key(int k)
 	case A_WIRESX: wiresx_key(k); return;
 	case A_GW: gw_key(k); return;
 	case A_SSDV: ssdv_key(k); return;
-	case A_FIND: find_key(k); return;
 	case A_TRACKAPP: trackapp_key(k); return;
 	case A_VOR: vor_key(k); return;
 	case A_WEATHER: if (weather_key(k)) return; break;
