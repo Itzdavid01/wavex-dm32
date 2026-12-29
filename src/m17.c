@@ -279,7 +279,7 @@ static void frame(const int8_t *s, int n)
 	if (fn_run < 2 && !m17.active) return;
 	m17.fn = fn; m17.active = 1; last_frame_t = board_ticks();
 	if (vq_h - vq_t < VQ2) { memcpy(vq[vq_h % VQ2], data, 16); WX_SYNC(); vq_h++; }
-	if (fn & 0x8000) m17.active = 0;			// the last frame of the stream
+	if (fn & 0x8000) { m17.active = 0; fn_run = 0; }			// the last frame of the stream
 	(void)n;
 }
 static fsk4_cfg_t cfg = { 5, str_sync, 8, 192, frame, 0, 0, 1, 0, 0 };
@@ -296,9 +296,10 @@ int m17_codec_ms(void) { return codec_ms10; }
 void m17_poll(void)
 {
 	if (vq_h != vq_t && dvmem_owner != DV_M17) dec_take();	// (EA7JRS: another receiver had the RAM)
-	while (vq_h != vq_t && voice_room()) {
+	while (vq_h != vq_t) {
 		static int16_t pcm[160];
 		if (voice_gated()) { WX_SYNC(); vq_t++; continue; }	// 1.7: another CAN
+		if (!voice_room_frames(2)) break;
 		for (int h = 0; h < 2; h++) {
 			uint32_t t0 = board_ticks();
 			codec2_hifi_3200_decode(&dec, pcm, vq[vq_t % VQ2] + 8 * h);
@@ -309,6 +310,7 @@ void m17_poll(void)
 		WX_SYNC(); vq_t++;
 	}
 	if (m17.active && board_ticks() - last_frame_t > 400u * TICK_MS) { m17.active = 0; fn_run = 0; }
+	voice_idle_check();
 }
 
 // ---- transmit: a preamble, the LSF, stream frames of two Codec 2 frames, the EOT ----
@@ -343,8 +345,10 @@ void m17tx_start(const char *src, const char *dst, uint8_t can)
 	lsf_tx_make(src, dst, can);
 	q_head = q_tail = q_last = 0; p_head = p_tail = 0; c_head = c_tail = 0;
 	tfn = 0; tcnt = 0; tstate = 0; twant_end = 0;
+	// (silence's code from the encoder itself, then the encoder started again: a second one cost 1 KB of RAM)
 	codec2_fixed_3200_init(&enc);
-	{ static int16_t z[160]; static struct CODEC2 e2; codec2_fixed_3200_init(&e2); for (int i = 0; i < 3; i++) codec2_fixed_3200_encode(&e2, sil, z); }
+	{ static const int16_t z[160]; for (int i = 0; i < 3; i++) codec2_fixed_3200_encode(&enc, sil, (short *)z); }
+	codec2_fixed_3200_init(&enc);
 	uint8_t s[192];
 	for (int i = 0; i < 192; i++) s[i] = (uint8_t)(i & 1 ? 3 : 1);	// preamble: +3 -3 ... (before the LSF)
 	push(s, 192);

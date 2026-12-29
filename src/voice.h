@@ -3,6 +3,7 @@
 #pragma once
 #include <stdint.h>
 void voice_init(void);			// the 2 ms feeder timer (once)
+int voice_room_frames(int frames);	// room for all frames in a decoded burst
 int voice_room(void);			// room for another 160-sample frame
 void voice_out(const int16_t *pcm);	// one 20 ms frame; playing starts after two are queued
 void voice_idle_check(void);		// stops the speaker 200 ms after the last frame

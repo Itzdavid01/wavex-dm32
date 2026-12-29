@@ -25,7 +25,7 @@ FAST    = src/fsk4.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdn.c src
           src/mbe/mbe_synth.c src/mbe/golay.c src/mbe/imbe_enc.c src/mbe/imbe_dec.c
 FASTOBJ = $(patsubst src/%.c,build/fast/%.o,$(FAST))
 # 1.7: dPMR transmit, and the channel coding it shares with the receiver
-SRC    += src/dpmrfec.c src/dpmrtx.c
+SRC    += src/dpmrfec.c src/dpmrtx.c src/msgkeep.c
 
 all: build/wavex-dm32.bin build/wavex-dm32-baofeng.bin
 
@@ -51,8 +51,10 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
 
+SIM_OUT ?= build/sim
+SIM_FLAGS ?= -O1 -Wall -Wextra -Wno-unused-parameter
 sim: | build
-	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
+	gcc $(EXTRA) $(SIM_FLAGS) -Isrc -o $(SIM_OUT) sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -132,6 +134,23 @@ test: sim
 	sh tests/chats_test.sh
 	sh tests/quick_test.sh
 	sh tests/p25stall_test.sh
+	sh tests/selftx_test.sh
+	gcc -O2 -Wall -Wextra -Isrc -o build/waypts_test tests/waypts_test.c src/waypts.c
+	./build/waypts_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/msgkeep_test tests/msgkeep_test.c src/msgkeep.c src/inbox.c
+	./build/msgkeep_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/net_regression tests/net_regression_test.c
+	./build/net_regression
+	gcc -O2 -Isrc -o build/knobsim tests/knobsim.c
+	./build/knobsim | tail -1 | grep ": 0 of 12 clicks wrong"
+	# (1.8's M17 voice encoder, tests/c2enc_test.c, is left out: its pitch and voicing lose a steady tone, so Morse on M17 stops reading. See notes/STATUS.md)
+	sh tests/sides241_test.sh
+	# 1.8 (PR #204): SK1 / SK2 held as PTT B (key action 29)
+	sh tests/pttb_test.sh
+	# 1.8 (#212): Zone name, setting 102, kept in extras byte 27
+	sh tests/zcard_test.sh
+	sh tests/qmlabel_test.sh
+	sh tests/talkb_test.sh
 	sh tests/p25nac_test.sh
 	sh tests/migrate17_test.sh
 	sh tests/monitor_test.sh
@@ -211,6 +230,8 @@ test: sim
 	./build/sstv_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/dpmr_test tests/dpmr_test.c src/dpmrfec.c
 	./build/dpmr_test
+	gcc -O1 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/fsk4_idle_test tests/fsk4_idle_test.c src/fsk4.c -lm
+	./build/fsk4_idle_test
 	gcc -O1 -w -Isrc -o build/dpmr_loop tests/dpmr_loop.c src/dpmr.c src/dpmrtx.c src/mcw.c src/dpmrfec.c src/fsk4.c src/ambe.c src/conceal.c src/mini.c -lm
 	./build/dpmr_loop
 	sh tests/dpmrtx_test.sh

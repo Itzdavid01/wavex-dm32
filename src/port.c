@@ -5,6 +5,7 @@
 #include "waypts.h"
 #include <string.h>
 #include "port.h"
+#include "chans.h"
 #include "version.h"
 #include "hw.h"
 #include "board.h"
@@ -273,7 +274,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (sc >= (FLASH_CH_END - FLASH_CH) / 4096u || part > 3) break;
 		memcpy(sect + 1024 * part, p + 3, 1024);
 		a[0] = 1;
-		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); }
+		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); else chans_cache_clear(); }	// 1.8 (Discord, TG 0 until a restart): no channel kept decoded from before the write
 		if (part == 3) { if (sc) ui_pc_note("writing channels", sc, 47, 0); else ui_pc_note("Channels written", 0, 0, 1); }	// 1.3.1 (sector 0, the header, comes last)
 		reply(cmd, a, 1);
 		return;
@@ -362,7 +363,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
 		o[13] = 127 | 128;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints); bit 5 'a' (factory calibration, read only), bit 6 'x' (WaveX's extra settings, read only); bit 7: the transmit lock (Settings > Transmit lock, key action 27; S byte 60 reads it)
-		o[14] = 1;			// more knowledge, bit 0: key action 28 "Set NAC" exists (byte 13 is full: bits 0-4 the standard ones, 5 'a', 6 'x', 7 the transmit lock)
+		o[14] = 3;			// more knowledge, bit 0: key action 28 "Set NAC" exists; bit 1: the quick menu's slot choice 24 is Set NAC (byte 13 is full: bits 0-4 the standard ones, 5 'a', 6 'x', 7 the transmit lock)
 		reply(cmd, o, 16);
 		return;
 	}

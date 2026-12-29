@@ -28,20 +28,27 @@ uint32_t net_hits(void) { return hits; }
 // ---- PPP framing ----
 static uint16_t fcs16(uint16_t f, uint8_t c) { f ^= c; for (int i = 0; i < 8; i++) f = (f & 1) ? (uint16_t)((f >> 1) ^ 0x8408) : (uint16_t)(f >> 1); return f; }
 static uint8_t ob[1300]; static int on; static uint16_t ofcs;
-static void o_byte(uint8_t c) { ofcs = fcs16(ofcs, c); if (c == 0x7E || c == 0x7D || c < 0x20) { ob[on++] = 0x7D; c ^= 0x20; } ob[on++] = c; }
+static void o_byte(uint8_t c)
+{
+	int escaped = c == 0x7E || c == 0x7D || c < 0x20;
+	if (on < 0 || on + 1 + escaped >= (int)sizeof ob) { on = -1; return; }	// reserve the closing flag
+	ofcs = fcs16(ofcs, c);
+	if (escaped) { ob[on++] = 0x7D; c ^= 0x20; }
+	ob[on++] = c;
+}
 static void o_bytes(const uint8_t *p, int n) { while (n-- > 0) o_byte(*p++); }
 static void o_begin(uint16_t proto) { on = 0; ofcs = 0xFFFF; ob[on++] = 0x7E; o_byte(0xFF); o_byte(0x03); o_byte((uint8_t)(proto >> 8)); o_byte((uint8_t)proto); }
-static void o_end(void) { uint16_t f = (uint16_t)~ofcs; o_byte((uint8_t)f); o_byte((uint8_t)(f >> 8)); ob[on++] = 0x7E; net_out(ob, on); }
+static int o_end(void) { uint16_t f = (uint16_t)~ofcs; o_byte((uint8_t)f); o_byte((uint8_t)(f >> 8)); if (on < 0) return 0; ob[on++] = 0x7E; net_out(ob, on); return 1; }
 
 // ---- LCP and IPCP ----
 enum { LCP, IPCP };
 static struct { uint8_t acked_us, acked_them, id, sent; uint16_t t; } cp[2];	// t: ms since our Configure-Request
 static uint8_t lcp_open, ip_open;
 int net_up(void) { return ip_open; }
-static void cp_send(int w, uint8_t code, uint8_t id, const uint8_t *d, int n)
+static int cp_send(int w, uint8_t code, uint8_t id, const uint8_t *d, int n)
 {
 	uint8_t h[4] = { code, id, (uint8_t)((n + 4) >> 8), (uint8_t)(n + 4) };
-	o_begin(w == LCP ? 0xC021 : 0x8021); o_bytes(h, 4); o_bytes(d, n); o_end();
+	o_begin(w == LCP ? 0xC021 : 0x8021); o_bytes(h, 4); o_bytes(d, n); return o_end();
 }
 static void cp_req(int w)
 {
@@ -67,11 +74,12 @@ static void cp_in(int w, const uint8_t *p, int n)
 	switch (code) {
 	case 1: {					// Configure-Request
 		static uint8_t rej[64], nak[16]; int rn = 0, nn = 0;
-		for (int i = 0; i + 2 <= dn;) {
+		for (int i = 0; i < dn;) {
+			if (i + 2 > dn) return;
 			int t = d[i], l = d[i + 1];
 			if (l < 2 || i + l > dn) return;
 			int ok = w == LCP ? (t == 1 || t == 2 || t == 5 || t == 7 || t == 8) : t == 3 && l == 6;
-			if (!ok) { if (rn + l <= (int)sizeof rej) { memcpy(rej + rn, d + i, (size_t)l); rn += l; } }
+			if (!ok) { if (rn + l > (int)sizeof rej) return; memcpy(rej + rn, d + i, (size_t)l); rn += l; }
 			else if (w == IPCP) {
 				uint32_t a = (uint32_t)d[i + 2] << 24 | (uint32_t)d[i + 3] << 16 | (uint32_t)d[i + 4] << 8 | d[i + 5];
 				if (a != PEER_IP) { static const uint8_t give[6] = { 3, 6, 10, 73, 0, 2 }; memcpy(nak + nn, give, 6); nn = 6; }
@@ -83,7 +91,7 @@ static void cp_in(int w, const uint8_t *p, int n)
 		if (rn) { cp_send(w, 4, id, rej, rn); return; }
 		if (nn) { cp_send(w, 3, id, nak, nn); return; }
 		if (w == IPCP && !dn) { static const uint8_t give[6] = { 3, 6, 10, 73, 0, 2 }; cp_send(w, 3, id, give, 6); return; }	// tell it its address
-		cp_send(w, 2, id, d, dn);
+		if (!cp_send(w, 2, id, d, dn)) return;
 		cp[w].acked_them = 1;
 		if (!cp[w].sent) cp_req(w);
 		break;
@@ -118,7 +126,7 @@ static void ip_send(uint8_t proto, const uint8_t *h, int hn, const uint8_t *d, i
 #define NCONN 3
 #define DYN 768
 typedef struct {
-	uint8_t st, fin_want, fin_sent, peer_fin;	// st: 0 free, 1 SYN received, 2 open
+	uint8_t st, fin_want, fin_sent, peer_fin, rig_drop;	// st: 0 free, 1 SYN received, 2 open
 	uint16_t lport, rport, rwin, rtx_ms, tries;
 	uint32_t iss, una, nxt, rcv;
 	uint8_t in[256]; int in_n;
@@ -172,21 +180,25 @@ static void add(tcb_t *c, const char *s, int n) { if (n < 0) n = (int)strlen(s);
 
 // ---- small text helpers ----
 static char *u2s(char *p, uint32_t v) { char t[11]; int n = 0; do t[n++] = (char)('0' + v % 10); while (v /= 10); while (n) *p++ = t[--n]; *p = 0; return p; }
-static char *i2s(char *p, int32_t v) { if (v < 0) { *p++ = '-'; v = -v; } return u2s(p, (uint32_t)v); }
+static char *i2s(char *p, int32_t v) { uint32_t u = (uint32_t)v; if (v < 0) { *p++ = '-'; u = 0u - u; } return u2s(p, u); }
 static char *cat(char *p, const char *s) { while (*s) *p++ = *s++; *p = 0; return p; }
 static char *jstr(char *p, const char *s, int max) { *p++ = '"'; for (int i = 0; i < max && s[i]; i++) *p++ = (s[i] == '"' || s[i] == '\\' || s[i] < ' ') ? '?' : s[i]; *p++ = '"'; *p = 0; return p; }
 static const char *mode_str(void) { static const char *const n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "dPMR", "YSF", "M17", "D-STAR", "SSB" }; return rv.am ? "AM" : n[rv.mode < 10 ? rv.mode : 0]; }
 static uint32_t parse_u(const char *s, int *frac_digits)	// "146.52" with *frac_digits on return; stops at a non-digit
 {
-	uint32_t v = 0; int f = -1;
-	for (; *s; s++) {
+	uint32_t v = 0; int f = -1, digits = 0;
+	*frac_digits = 0;
+	for (; *s && *s != '&' && *s != ' '; s++) {
 		if (*s == '.' && f < 0) { f = 0; continue; }
-		if (*s < '0' || *s > '9') break;
+		if (*s < '0' || *s > '9') return UINT32_MAX;
+		digits++;
 		if (f >= 0) { if (f >= 6) continue; f++; }
-		v = v * 10 + (uint32_t)(*s - '0');
+		uint32_t d = (uint32_t)(*s - '0');
+		if (v > (UINT32_MAX - d) / 10u) return UINT32_MAX;
+		v = v * 10u + d;
 	}
 	*frac_digits = f < 0 ? 0 : f;
-	return v;
+	return digits ? v : UINT32_MAX;
 }
 
 // ---- the status page (port 80) ----
@@ -227,7 +239,7 @@ static char *e5(char *p, int32_t v)		// 4912345 -> "49.12345"
 // the lists for the computer's page (tools/wavex_net.py), four at a time from ?i= (a reply has to fit
 // the connection's buffer): /pages.json the pager's pages (newest first), /aprs.json the stations heard, /sstv.json
 static const char *query(const char *path, const char *key);
-static int list_from(const char *path) { int f; const char *v = query(path, "i"); return v ? (int)parse_u(v, &f) : 0; }
+static int list_from(const char *path) { int f; const char *v = query(path, "i"); uint32_t i = v ? parse_u(v, &f) : 0; return i > INT32_MAX ? INT32_MAX : (int)i; }
 static void pages_json(char *p, int i0)	// up to four; fewer when the texts are long (FLEX: 200 characters), the buffer is 512
 {
 	char *p0 = p;
@@ -244,9 +256,11 @@ static void pages_json(char *p, int i0)	// up to four; fewer when the texts are 
 }
 static void aprs_json(char *p, int i0)
 {
+	char *p0 = p;
 	p = cat(p, "{\"n\":"); p = u2s(p, (uint32_t)nstations); p = cat(p, ",\"p\":[");
 	for (int i = i0; i < nstations && i < i0 + 4; i++) {
 		const station_t *st = &stations[i];
+		if (i > i0 && p - p0 + 150 > 500) break;	// bound the next record, including worst-case numeric fields
 		if (i > i0) p = cat(p, ",");
 		p = cat(p, "{\"c\":"); p = jstr(p, st->call, 9);
 		if (st->lat_e5 != 0x7FFFFFFF) { p = cat(p, ",\"la\":"); p = e5(p, st->lat_e5); p = cat(p, ",\"lo\":"); p = e5(p, st->lon_e5); }
@@ -286,7 +300,7 @@ static void sv_send(void)
 	static uint8_t d[4 + 12 + 2 * SV_CH];
 	int k = 0, n = SSTV_W - sv_x < SV_CH ? SSTV_W - sv_x : SV_CH;
 	d[k++] = 'S'; d[k++] = sv_y0[0]; d[k++] = sv_y1[0]; d[k++] = sv_x;
-	if (!sv_x) { const char *m = sstv_mode(); int e = 0; for (int i = 0; i < 12; i++) { if (!m[i]) e = 1; d[k++] = e ? 0 : (uint8_t)m[i]; } }
+	if (!sv_x) { const char *m = sstv_mode(); int e = 0; for (int i = 0; i < 12; i++) { if (!e && !m[i]) e = 1; d[k++] = e ? 0 : (uint8_t)m[i]; } }
 	for (int i = 0; i < n; i++) { uint16_t v = sv_px[0][sv_x + i]; d[k++] = (uint8_t)(v >> 8); d[k++] = (uint8_t)v; }
 	udp_out(d, k);
 	sv_x = (uint8_t)(sv_x + n);
@@ -386,7 +400,7 @@ static void http(tcb_t *c)
 		if (k > 0 && k < K_PTT) { ui_key(k); cat(b, "{\"ok\":1}"); } else { code = 400; cat(b, "{\"ok\":0}"); }
 	} else if (is(path, "/tune")) {
 		const char *v = query(path, "mhz"); int f = 0; uint32_t m = v ? parse_u(v, &f) : 0, hz = m;
-		for (int i = f; i < 6; i++) hz *= 10;
+		for (int i = f; i < 6; i++) { if (hz > UINT32_MAX / 10u) { hz = UINT32_MAX; break; } hz *= 10u; }
 		if (v && hz >= 16000000 && hz <= rf_rx_max()) { radio_vfo(hz); ui_refresh(); cat(b, "{\"ok\":1}"); } else { code = 400; cat(b, "{\"ok\":0}"); }
 	} else { code = 404; cat(b, "{\"error\":\"not found\"}"); }
 	char h[160], *p = h;
@@ -404,7 +418,19 @@ static const char dump_state[] =
 "0\n2\n2\n16000000.000000 1300000000.000000 0x1ff -1 -1 0x10000003 0x3\n0 0 0 0 0 0 0\n"
 "16000000.000000 1300000000.000000 0x1ff 1000 5000 0x10000003 0x3\n0 0 0 0 0 0 0\n"
 "0x1ff 1000\n0 0\n0x1ff 12500\n0x1ff 25000\n0 0\n0\n0\n0\n0\n0\n0\n0x30\n0x30\n0x40000000\n0x0\n0x0\n0x0\n";
-static uint32_t rig_hz(const char *a) { uint32_t v = 0; for (const char *q = a; *q >= '0' && *q <= '9' && v < 400000000u; q++) v = v * 10 + (uint32_t)(*q - '0'); return v; }	// "146520000.000000" -> Hz
+static uint32_t rig_hz(const char *a)
+{
+	uint32_t v = 0;
+	if (*a < '0' || *a > '9') return UINT32_MAX;
+	for (; *a >= '0' && *a <= '9'; a++) {
+		uint32_t d = (uint32_t)(*a - '0');
+		if (v > (UINT32_MAX - d) / 10u) return UINT32_MAX;
+		v = v * 10u + d;
+	}
+	if (*a == '.') { a++; while (*a >= '0' && *a <= '9') a++; }
+	while (*a == ' ') a++;
+	return *a ? UINT32_MAX : v;
+}	// "146520000.000000" -> Hz
 static int rig_md(const char *a) { return !ncmp(a, "FM", 2) || !ncmp(a, "PKTFM", 5) ? 4 : !ncmp(a, "USB", 3) || !ncmp(a, "PKTUSB", 6) ? 2 : !ncmp(a, "AM", 2) ? 5 : 0; }
 static char *rig_mode(char *p) { int m = cat_md(-1); p = cat(p, m == 5 ? "AM\n10000\n" : m == 2 ? "USB\n3000\n" : "FM\n12500\n"); return p; }
 static void rig_line(tcb_t *c, char *l)
@@ -421,6 +447,7 @@ static void rig_line(tcb_t *c, char *l)
 		{ "\\get_split_freq", 'i' }, { "\\set_split_freq", 'I' }, { "\\get_split_mode", 'x' }, { "\\set_split_mode", 'X' },
 		{ "\\get_ctcss_tone", 'c' }, { "\\set_ctcss_tone", 'C' }, { "\\get_func", 'u' }, { "\\set_func", 'U' } };
 	char k = l[0];
+	if (k && k != '\\' && l[1] && l[1] != ' ') { add(c, "RPRT -4\n", -1); return; }
 	if (l[0] == '\\') {
 		k = 0;
 		for (unsigned i = 0; i < sizeof longs / sizeof longs[0]; i++) { int n = (int)strlen(longs[i].n); if (!ncmp(l, longs[i].n, n) && (l[n] == ' ' || !l[n])) { k = longs[i].k; break; } }
@@ -434,7 +461,16 @@ static void rig_line(tcb_t *c, char *l)
 	case 'm': case 'x': rig_mode(o); break;
 	case 'M': case 'X': { int m = rig_md(a); cat(o, m && cat_md(m) ? "RPRT 0\n" : "RPRT -1\n"); break; }
 	case 't': cat(o, rv.tx ? "1\n" : "0\n"); break;
-	case 'T': if (*a == '0') { radio_ptt(0); ui_refresh(); cat(o, "RPRT 0\n"); } else if (radio_ptt(1)) { ui_refresh(); cat(o, "RPRT 0\n"); } else cat(o, "RPRT -1\n"); break;
+	case 'T': {
+		const char *end = a;
+		if (*end) end++;
+		while (*end == ' ') end++;
+		if ((*a != '0' && *a != '1') || *end) { cat(o, "RPRT -1\n"); break; }
+		if (*a == '0') { radio_ptt(0); ui_refresh(); cat(o, "RPRT 0\n"); }
+		else if (radio_ptt(1)) { ui_refresh(); cat(o, "RPRT 0\n"); }
+		else cat(o, "RPRT -1\n");
+		break;
+	}
 	case 'v': cat(o, cat_vfo(-1) ? "VFOB\n" : "VFOA\n"); break;
 	case 'V': if (sstr(a, "VFOB") || sstr(a, "Sub")) cat_vfo(1); else if (sstr(a, "VFOA") || sstr(a, "Main")) cat_vfo(0); cat(o, "RPRT 0\n"); break;
 	case 's': cat(o, cat_split(-1) ? "1\nVFOB\n" : "0\nVFOA\n"); break;
@@ -460,10 +496,12 @@ static void rigctl(tcb_t *c)
 {
 	for (;;) {
 		int e = 0; while (e < c->in_n && c->in[e] != '\n') e++;
-		if (e == c->in_n) { if (c->in_n == (int)sizeof c->in) c->in_n = 0; return; }
+		if (e == c->in_n) { if (c->in_n == (int)sizeof c->in) { c->in_n = 0; c->rig_drop = 1; } return; }
+		int invalid = c->rig_drop; c->rig_drop = 0;
+		for (int i = 0; i < e; i++) if (!c->in[i]) invalid = 1;
 		c->in[e] = 0; if (e && c->in[e - 1] == '\r') c->in[e - 1] = 0;
 		if (c->acked == total(c)) { c->dyn_n = 0; c->body_n = 0; c->acked = 0; }	// all sent: start the buffer over
-		rig_line(c, (char *)c->in); hits++;
+		if (invalid) add(c, "RPRT -1\n", -1); else { rig_line(c, (char *)c->in); hits++; }
 		memmove(c->in, c->in + e + 1, (size_t)(c->in_n - e - 1)); c->in_n -= e + 1;
 	}
 }
@@ -542,6 +580,7 @@ static void frame_in(void)
 	if (f != 0xF0B8 || in_n < 4) return;
 	const uint8_t *p = ib; int n = in_n - 2;
 	if (p[0] == 0xFF && p[1] == 0x03) { p += 2; n -= 2; }
+	if (n < 1 || (!(p[0] & 1) && n < 2)) return;	// no protocol field in a truncated frame
 	uint16_t proto; if (p[0] & 1) { proto = p[0]; p++; n--; } else { proto = (uint16_t)(p[0] << 8 | p[1]); p += 2; n -= 2; }
 	heard_ms = 1;
 	if (proto == 0xC021) cp_in(LCP, p, n);

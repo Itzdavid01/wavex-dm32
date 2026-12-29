@@ -23,6 +23,7 @@ int ambe_decode_e0(const uint8_t v[9], uint8_t bits[49], int *e0) { (void)v; (vo
 void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME]) { (void)bits; (void)pcm; }
 void voice_out(const int16_t *pcm) { (void)pcm; }
 int voice_room(void) { return 1; }
+int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_idle_check(void) {}
 
 static int fails, n;

@@ -9,6 +9,7 @@
 #include "../src/ysftx.h"
 #include "../src/ysf_gps.h"
 int voice_room(void) { return 1; }
+int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_out(const int16_t *p) { (void)p; }
 void voice_idle_check(void) {}
 void codec_decode(const uint8_t *bits, int16_t *pcm) { (void)bits; memset(pcm, 0, 320); }

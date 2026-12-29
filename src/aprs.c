@@ -274,9 +274,17 @@ static station_t *st_get(const char *key)
 	station_t *s = &stations[0];
 	memset(s, 0, sizeof *s);
 	strcpy(s->call, key);
-	s->lat_e5 = s->lon_e5 = 0x7FFFFFFF; s->alt = -32768; s->course = s->speed = -1; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1; s->wx_dir = -1; s->wx_wind = 255; s->wx_press = 0;
+	s->lat_e5 = s->lon_e5 = 0x7FFFFFFF; s->alt = -32768; s->course = s->speed = -1; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1; s->wx_dir = -1; s->wx_wind = s->wx_gust = s->wx_rain = 255; s->wx_press = 0;
 	if (nstations < NSTATIONS) nstations++;
 	return s;
+}
+// EA7JRS: drop a station from the heard list (its card, key 9)
+void aprs_station_del(int i)
+{
+	if (i < 0 || i >= nstations) return;
+	memmove(&stations[i], &stations[i + 1], sizeof stations[0] * (size_t)(nstations - 1 - i));
+	nstations--;
+	changed = 1;
 }
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): an M17 radio's position (its LSF's GNSS META): on the list as a station
 // heard by M17, and for the group watch, as an APRS beacon would be. The symbol by its station type (a house fixed, a
@@ -317,7 +325,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 		s->course = p->course; s->speed = p->speed;
 		s->alt = p->alt != APRS_NOALT && p->alt > -32768 && p->alt < 32767 ? (int16_t)p->alt : -32768;
 	}
-	if (p->type == AP_WX) { s->flags |= ST_WX; s->wx_temp = p->wx_temp; s->wx_hum = (int8_t)p->wx_hum; s->wx_dir = p->wx_dir; s->wx_wind = (uint8_t)(p->wx_wind < 0 ? 255 : p->wx_wind > 254 ? 254 : p->wx_wind); s->wx_press = p->wx_press > 0 ? p->wx_press : s->wx_press; }
+	if (p->type == AP_WX) { s->flags |= ST_WX; s->wx_temp = p->wx_temp; s->wx_hum = (int8_t)p->wx_hum; s->wx_dir = p->wx_dir; s->wx_wind = (uint8_t)(p->wx_wind < 0 ? 255 : p->wx_wind > 254 ? 254 : p->wx_wind); s->wx_press = p->wx_press > 0 ? p->wx_press : s->wx_press; s->wx_gust = (uint8_t)(p->wx_gust < 0 ? 255 : p->wx_gust > 254 ? 254 : p->wx_gust); s->wx_rain = (uint8_t)(p->wx_rain < 0 ? 255 : p->wx_rain > 254 ? 254 : p->wx_rain); }
 	const char *t = p->type == AP_MICE && !p->text[0] ? aprs_mice_names[p->mice < 9 ? p->mice : 0] : p->text;
 	if (p->type == AP_MICE && p->mice == MICE_EMERG) t = "EMERGENCY";
 	if (t[0] && p->type != AP_MSG && p->type != AP_ACK && p->type != AP_REJ && p->type != AP_QUERY && p->type != AP_TELEM && p->type != AP_BULLETIN) {
@@ -647,7 +655,7 @@ static uint32_t beacon_every(int mode)	// the time between beacons now, ms (mode
 {
 	uint32_t due;
 	if (mode == 6) due = 60000;				// your emergency: every minute
-	else if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }
+	else if (mode <= 3 || mode >= 7) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800, 0, 0, 0, 120, 120, 120, 180, 900, 1200, 3600 }; due = fixed_s[mode] * 1000u; }
 	else {
 		const int p = aprs_cfg.sb < N_SB ? aprs_cfg.sb : 0;
 		int v = gps.speed_kmh10 / 10;
@@ -685,6 +693,7 @@ static void beacon_timers(uint32_t ms)
 	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
 	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
 	uint32_t due = beacon_every(mode);
+	if (radio_digital() && due < 60000) due = 60000;		// 1.8 test10 (wavex-uv32 #203): over DMR a minute apart at least, corners too
 	if (!first_fix_done) { first_fix_done = 1; due = 0; }	// the first fix after power on: a beacon at once
 	if (since_beacon >= due) {
 		const char *w = radio_beacon();

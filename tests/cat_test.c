@@ -10,9 +10,9 @@
 radio_view_t rv;
 static char out[4096]; static int outn;
 void port_write(const uint8_t *p, int n) { memcpy(out + outn, p, (size_t)n); outn += n; out[outn] = 0; }
-static uint32_t tun_rx, tun_tx; static int tunes, mode_now, ptt, refresh;
+static uint32_t tun_rx, tun_tx; static int defer_tune; static int tunes, mode_now, ptt, refresh;
 static uint16_t tone_tx, tone_rx;
-void radio_cat_tune(uint32_t rx, uint32_t tx) { tun_rx = rx; tun_tx = tx; tunes++; rv.hz = rx; rv.tx_hz = tx; }
+void radio_cat_tune(uint32_t rx, uint32_t tx) { tun_rx = rx; tun_tx = tx; tunes++; if (!defer_tune) { rv.hz = rx; rv.tx_hz = tx; } }
 void radio_set_tone(uint16_t t) { tone_tx = t; }
 void radio_set_rtone(uint16_t t) { tone_rx = t; }
 int radio_ptt(int d) { if (d && rv.tx_hz > 146000000 && rv.tx_hz < 430000000) return 0; ptt = d; rv.tx = (uint8_t)d; return 1; }
@@ -50,6 +50,7 @@ int main(void)
 	// SSB (linear transponder), no LSB
 	send("MD2;"); ok("MD2 = SSB", mode_now == 9); send("MD;"); is("MD2", out, "MD2;");
 	send("MD1;"); is("no LSB", out, "?;");
+	send("MD/;"); is("malformed mode refused", out, "?;");
 	send("MD5;"); ok("MD5 = AM", mode_now == 10); send("MD4;");
 	send("CN08;CT1;"); ok("tone squelch 85.4 Hz", tone_rx == 854); send("IF;"); ok("IF CTCSS", out[33] == '2' && !memcmp(out + 34, "08", 2)); send("CT0;");
 	// a repeater: VFO A on 145.600, transmitting on B 145.000
@@ -71,6 +72,19 @@ int main(void)
 	ok("rigctld M USB", cat_md(2) && mode_now == 9 && cat_md(-1) == 2); ok("rigctld M LSB refused", !cat_md(1));
 	cat_split(0); ok("rigctld split off", tun_tx == tun_rx && !cat_split(-1));
 	cat_vfo(1); ok("rigctld V VFOB", tun_rx == 145990000 && cat_vfo(-1) == 1); cat_vfo(0);
+	// A too-long frame must not turn into a new command when its buffer fills.
+	send("RX;"); send("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXTX;");
+	ok("overlong CAT frame cannot key PTT", !ptt); is("overlong frame rejected", out, "?;");
+	send("TXgarbage;"); ok("malformed TX cannot key PTT", !ptt); is("bad TX rejected", out, "?;");
+	send("TX0;"); ok("valid TX0 still keys", ptt); send("RX;");
+	t0 = tunes; send("FA04440467296;"); ok("overflowing decimal frequency refused", tunes == t0);
+	send("FAoops;"); is("malformed frequency not a query", out, "?;");
+	send("FA00145500000;FT0;"); defer_tune = 1; rv.tx = 1;
+	send("FA00145501000;FA;"); is("pending CAT frequency remains the requested value", out, "FA00145501000;");
+	send("FA00145502000;"); ok("successive deferred tuning retains latest request", tun_rx == 145502000 && tun_tx == 145502000);
+	defer_tune = 0; rv.tx = 0;
+	send("FA;"); is("RX release before deferred tune still retains request", out, "FA00145502000;");
+	rv.hz = tun_rx; rv.tx_hz = tun_tx; send("FA;"); is("deferred tune applied", out, "FA00145502000;");
 	printf("cat_test: %d of %d checks passed\n", checks - fails, checks);
 	return fails != 0;
 }

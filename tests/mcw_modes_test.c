@@ -15,6 +15,7 @@
 uint32_t board_ticks(void) { static uint32_t t; return t += 84; }
 void voice_out(const int16_t *p) { hear(p); }
 int voice_room(void) { return 1000; } void voice_idle_check(void) {}
+int voice_room_frames(int frames) { (void)frames; return 1; }
 int codec_ready(void) { return 1; }
 static int given;
 void codec_encode(const int16_t *pcm, uint8_t *bits) { hear(pcm); given++; memset(bits, 0, 49); }

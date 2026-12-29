@@ -14,6 +14,7 @@ int (*voice_gate)(void);
 static int rx_dgid;
 static int gate(void) { return !rx_dgid || ysf.dgid == rx_dgid; }	/* radio.c dv_gate_fn, case 6 */
 int voice_room(void) { return 1; }
+int voice_room_frames(int frames) { (void)frames; return 1; }
 static int outs;
 void voice_out(const int16_t *p) { (void)p; outs++; }
 void voice_idle_check(void) {}

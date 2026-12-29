@@ -10,6 +10,8 @@
 #include "../src/m17.h"
 
 int voice_room(void) { return 1; }
+void voice_idle_check(void) {}
+int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_out(const int16_t *p) { (void)p; }
 uint32_t board_ticks(void) { return 0; }
 static int fails, n;

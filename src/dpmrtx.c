@@ -98,7 +98,7 @@ static void build(void)
 // other AMBE+2 modes (nxdntx.c) and P25 (miclimit.h, header only)
 #include "mbe/miclimit.h"
 static miclimit_t mic_lim;
-#define MIC_GAIN_Q8 1019u	/* +12 dB */
+#define MIC_GAIN_Q8 511u	/* +6 dB (1.8, Discord "12 dB distortion": 1.7 had +12 dB, too hot for many; 1.6 had none) */
 void dpmrtx_start(const dpmrtx_cfg_t *cfg)
 {
 	c = *cfg; c.own &= 0xFFFFFF; c.dst &= 0xFFFFFF; c.cc &= 63;

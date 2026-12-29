@@ -29,9 +29,14 @@ static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v
 
 // a small cache of decoded channels: zone_chan() is called many times for the same channel
 #define NC 16
-static struct { int rec; chan_t c; } cache[NC];
-static int cache_next;
-static void cache_clear(void) { for (int i = 0; i < NC; i++) cache[i].rec = -1; }
+// 1.8 (Discord: talk groups showing 0 or "-", those channels silent; GitHub #241: DMR and dual watch broken in 1.7): the
+// cache went round robin, so the channel in use was thrown out after 16 other lookups (scan, dual watch and the home
+// card do many) while code still held its pointer, which then showed another channel. Now the least recently used one
+// goes, so the channel in use stays; and a failed flash read is tried again instead of showing a blank channel
+static struct { int rec; uint32_t used; chan_t c; } cache[NC];
+static uint32_t cache_clock;
+static void cache_clear(void) { for (int i = 0; i < NC; i++) { cache[i].rec = -1; cache[i].used = 0; } }
+void chans_cache_clear(void) { cache_clear(); }	// 1.8: a channel sector written over the cable: decode again from flash
 
 static int tgn_n = -1;			// 1.3: talk group names: how many (-1: not looked at yet)
 void chans_load(void)
@@ -135,11 +140,12 @@ const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);
 	if (rec < 0) return &blank;
-	for (int k = 0; k < NC; k++) if (cache[k].rec == rec) return &cache[k].c;
+	for (int k = 0; k < NC; k++) if (cache[k].rec == rec) { cache[k].used = ++cache_clock; return &cache[k].c; }
 	uint8_t r[CH_REC];
-	if (!rd(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) return &blank;
-	int k = cache_next; cache_next = (cache_next + 1) % NC;
-	decode(r, &cache[k].c); cache[k].rec = rec;
+	if (!rd(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) return &blank;	// (not kept: the next look reads it again)
+	int k = 0;
+	for (int j = 1; j < NC; j++) if (cache[j].used < cache[k].used) k = j;	// the least recently used (an empty one first)
+	decode(r, &cache[k].c); cache[k].rec = rec; cache[k].used = ++cache_clock;
 	return &cache[k].c;
 }
 int chans_total(void)

@@ -112,7 +112,9 @@ void *sim_load(const char *path, long *n)
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_keyed++; return 1; } return 0; }
+uint32_t sim_fm_hz;	// tests: the frequency of the last FM key-up
+int sim_fm_keys;	// tests (upstream 1.8 test10): FM key-ups
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { sim_fm_keys++; sim_fm_hz = hz; if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_keyed++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
 #ifdef WAVEX_TX_LOCK_AT_START
 static uint8_t sim_tx_lock = 1;
@@ -201,6 +203,7 @@ void c7_rf_mode_gain(int g) { sim_rf_mode = (sim_rf_mode & ~0x00FF0000u) | ((uin
 void c7_rf_mode_flip(void) { sim_rf_mode ^= 0x8000; }
 uint32_t dmr_phase_now(void) { return dmr_diag.phase; }
 uint32_t fsk4_syncs, fsk4_lost;
+int sim_fsk4_idle; void fsk4_idle(int on) { sim_fsk4_idle = on; }	// (the dPMR hunt gate, upstream 1.8: nothing hunts in the simulator)
 static int sim_dmr;
 extern int sim_codec;
 void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; at = hz;	/* EA7JRS: the receiver on it (its level for roaming) */ dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B')); if (sim_codec) return;
@@ -220,13 +223,16 @@ void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 static int sim_dmrtx;
 uint32_t sim_gw_dst; int sim_gw_grp;	// APRS+: the last destination sent (gateway tests)
-int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { if (on && !tx_policy_ok(a, 1)) return 0;	// as dmr.c: the same door as every transmission (tx_policy_ok)
+int sim_dmr_keys, sim_dmr_pos;	// tests (upstream 1.8 test10): DMR voice key-ups, positions sent
+int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { if (on && !tx_policy_ok(a, 1)) return 0; sim_dmr_keys += on != 0;	// as dmr.c: the same door as every transmission (tx_policy_ok)
 	sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; }
 #ifndef WASM
 	if (on && getenv("SIM_DMRFAIL")) sim_dmrtx = 0;	// EA7JRS: tests: the repeater doesn't answer the wake-up
 #endif
 	return on; }
-int dmr_transmitting(void) { return sim_dmrtx; }
+static int sim_pos_left;	// 1.8 test10: a position takes its time on the air, as on the radio
+int dmr_transmitting(void) { if (sim_pos_left > 0) { sim_pos_left--; return 1; } return sim_dmrtx; }
+int dmr_data_busy(void) { return 0; }
 void dmr_poll(void)
 {
 #ifndef WASM
@@ -307,6 +313,7 @@ void phy_poll(void) { int16_t x[80]; if (sim_tx && mcw_on() && !sim_stall_pcm) m
  int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;
 void p25_rx_reset(void) { p25.alg = 0x80; p25.prot = 0; }	// 1.5: (as p25.c: the last call's encryption forgotten)
+void p25_trunked(int on) { (void)on; }
 int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }	// 1.7 (GitHub #178): as p25.c
 #include "../src/nxdntx.h"
 nxdntx_stats_t nxdntx_stats;
@@ -320,6 +327,7 @@ void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
 void voice_out(const int16_t *p) { sim_vframes++; unsigned c = 0; for (int i = 0; i < 160; i++) { if (i && (p[i] < 0) != (p[i - 1] < 0)) c++; } for (int i = 0; i < 160; i++) if (p[i]) { sim_vnz++; if (c > sim_vcmax) sim_vcmax = c; break; } }	// (sim_vcmax: most sign changes in a 20 ms frame: Hz = that x 25)
 int voice_room(void) { return 1; }
+int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_idle_check(void) {}
 void voice_agc(int on) { (void)on; }
 void voice_gain_db(int db) { (void)db; }	// EA7JRS (#76)
@@ -352,7 +360,7 @@ int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *
 dmr_sig_t dmr_sig;
 int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
-int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
+int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { sim_dmr_pos++; sim_pos_left = 80; return 1; }
 const char *const port_names[6] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };	// (as src/port.c: PORT_N of them)
 void port_set_mode(int m) { (void)m; }
 int port_mode(void) { return 0; }
@@ -377,6 +385,7 @@ char sim_dstar_ur[9], sim_dstar_rpt1[9];	// APRS+: what the last D-STAR transmis
 void dstartx_start_via(const char *a, const char *b, const char *r1, const char *r2, const char *c) { (void)a; (void)r2; (void)c; strncpy(sim_dstar_ur, b ? b : "", 8); strncpy(sim_dstar_rpt1, r1 ? r1 : "DIRECT", 8); } void dstartx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
 void dstartx_poll(void) {} void dstartx_stop(void) {} int dstartx_chunk(uint8_t o[36]) { (void)o; return 0; }
 static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
+void rf_cb_auto(int on) { (void)on; }
 int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || (hz >= 26960000u && hz <= 27410000u); }
 int rf_is_air(uint32_t hz) { return hz >= 108000000u && hz < 136000000u; }
 dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;
@@ -391,6 +400,7 @@ void port_nmea(char c) { (void)c; }
 void ysftx_wx(const ysftx_cfg_t *c, const uint8_t *u, int len) { (void)c; (void)u; (void)len; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
 int ysftx_wx_req(int cmd, uint32_t r, const char *n, uint8_t s, uint8_t o[60]) { (void)n; (void)s; (void)o; return cmd >= 1 && cmd <= 5 && !(cmd == 2 && r > 99999) ? 20 : 0; }
 void ysftx_dtmf(const ysftx_cfg_t *c, const char *k) { (void)c; (void)k; } int ysftx_dtmf_done(void) { return 1; }
+int ysftx_wx_connect_id(const char *id, uint8_t serial, uint8_t out[20]) { (void)id; (void)serial; (void)out; return 20; }	// 1.8 (PR #207)
 int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
 void net_sstv_row(const uint16_t *px, int y0, int y1) { (void)px; (void)y0; (void)y1; }
 int net_audio_on(void) { return 0; } void net_audio(const int16_t *s, int n) { (void)s; (void)n; }
@@ -412,3 +422,8 @@ uint8_t cal_tx_center(void) { return 0x80; }
 uint16_t cal_rx_adjust(void) { return 0x80 + 384; }
 uint32_t port_frames_ok(void) { return 12; }
 uint32_t port_errors(void) { return 0; }
+int sim_dcs_way; static uint16_t dcs_asked;	// 1.8: tests: what the chip's DCS decoder answers (1 as named, -1 upside down)
+void rf_dcs_probe(uint16_t code) { dcs_asked = code; }
+int rf_dcs_probe_read(void) { return dcs_asked ? sim_dcs_way : 0; }
+void rf_sub_scan(int on) { (void)on; }
+int rf_sub_scan_read(uint16_t *v) { (void)v; return 0; }

@@ -108,7 +108,7 @@ static void build(void)
 // has had +12 dB with the peak limiter since 1.1.2 (miclimit.h, header only); now the AMBE+2 modes too
 #include "mbe/miclimit.h"
 static miclimit_t mic_lim;
-#define MIC_GAIN_Q8 1019u	/* +12 dB */
+#define MIC_GAIN_Q8 511u	/* +6 dB (1.8, Discord "12 dB distortion": 1.7 had +12 dB, too hot for many; 1.6 had none) */
 void nxdntx_start(const nxdntx_cfg_t *cfg)
 {
 	c = *cfg;

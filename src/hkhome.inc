@@ -121,7 +121,9 @@ static void hk_meter(int all)
 	if (all || k != pill_key) { pill_key = k; gfx_round(2, y, 100, 25, 12, bg, C_BG); gfx_text_c(&f_small, 52, y + 3, st, fg, bg); }
 	const int seg = 12, mx = 108, sw = (SAFE_W - 2 - mx) / seg;
 	int lit = rv.tx ? 0 : rv.level * seg / 15; if (lit > seg) lit = seg;
-	for (int i = 0; i < seg; i++) gfx_fill(mx + i * sw, y + 1, sw - 2, 9, i >= lit ? HK_PANEL : i < 7 ? HK_GREEN : i < 10 ? HK_AMBER : HK_RED);
+	if (rv.tx) pk_lv = 0; else if (rv.level >= pk_lv) { pk_lv = (int8_t)rv.level; pk_ms = 0; }	// 1.8 (PR #218): the peak held for 2 s
+	int pks = pk_lv * seg / 15 - 1;
+	for (int i = 0; i < seg; i++) gfx_fill(mx + i * sw, y + 1, sw - 2, 9, i >= lit && i != pks ? HK_PANEL : i < 7 ? HK_GREEN : i < 10 ? HK_AMBER : HK_RED);
 	if (rv.tx) { p = put_u(t, radio_tx_seconds(), 1, ' '); put_s(p, " s"); } else { p = put_s(t, "S"); put_u(p, (uint32_t)(rv.level > 9 ? 9 : rv.level), 1, '0'); }
 	int w = gfx_text_w(&f_tiny, t);
 	if (!all && w < lab_w) gfx_fill(SAFE_W - 3 - lab_w, y + 10, lab_w - w, f_tiny.h, C_BG);	// only what the shorter figure leaves
@@ -172,7 +174,7 @@ static void hk_draw(void)
 	  char badge[8] = "", side[2] = "", name[48], d[8], line[80]; color_t line_c = HK_CYAN;
 	  if (!radio_is_vfo()) put_u(badge, rv.ch, 3, '0');
 	  if (rv.dual) { side[0] = (side_b_now() ^ (rv.dual == 2)) ? 'B' : 'A'; side[1] = 0; }
-	  strncpy(name, rv.tx ? (rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO", 40); name[40] = 0;
+	  strncpy(name, rv.tx ? (pttb_hold ? "TX B" : rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO", 40); name[40] = 0;
 	  if (entry[0]) { int n = (int)strlen(entry); for (int i = 0; i < 6; i++) d[i] = i < n ? entry[i] : '-'; }
 	  else { uint32_t khz = (rv.tx ? (rv.tx_hz ? rv.tx_hz : rv.hz) : rv.hz) / 1000u; for (int i = 5; i >= 0; i--) { d[i] = (char)('0' + khz % 10u); khz /= 10u; } if (d[0] == '0') d[0] = ' '; }
 	  d[6] = 0;

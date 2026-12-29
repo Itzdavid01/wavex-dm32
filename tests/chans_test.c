@@ -6,8 +6,9 @@
 #include "../src/flash.h"
 static unsigned char fl[0x30000];
 uint8_t port_sect[4096];
+int reads;		// tests: flash reads so far
 int fail_reads;		// tests: this many reads fail (return 0) before they work again
-int flash_read(uint32_t a, void *b, uint32_t n) { if (fail_reads > 0) { fail_reads--; return 0; } if (a < FLASH_CH || a + n > FLASH_CH_END) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
+int flash_read(uint32_t a, void *b, uint32_t n) { reads++; if (fail_reads > 0) { fail_reads--; return 0; } if (a < FLASH_CH || a + n > FLASH_CH_END) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
 int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || a + n > FLASH_CH_END || (a & 4095)) { printf("bad save %x\n", a); exit(1); } memcpy(fl + a - FLASH_CH, b, n); return 1; }
 #define MZ 6
 static int model[MZ][3000], mn[MZ], nwhere; static unsigned id;
@@ -213,6 +214,18 @@ int main(void) {
 		fail_reads = 1000; chans_refresh(); fail_reads = 0;			// a flash that can't be read now: what there is stays
 		if (chans_zone_len(z) != 5) { printf("flaky: chans_refresh with the flash unreadable left %d channels want 5\n", chans_zone_len(z)); return 1; }
 		printf("ok: a flash read that fails is tried again; chans_refresh puts back a zone table read wrong, and leaves a good one alone when the flash cannot be read\n");
+	}
+	{	// the decoded-channel cache (upstream 1.8: talk groups showing 0 or "-"): the channel in use stays while others are looked up
+		int z = chans_new_zone("Cache"); chan_t c; memset(&c, 0, sizeof c); strcpy(c.name, "K"); c.cc = 1; c.ts = 1;
+		for (int i = 0; i < 40; i++) { c.rx = 430000000u + 5000u * (uint32_t)i; c.tx = c.rx; if (!chans_add(z, i, &c)) { printf("cache: add %d\n", i); return 1; } }
+		const chan_t *p = chans_get(z, 0); uint32_t want = p->rx; int bad = 0;
+		for (int round = 0; round < 3; round++)
+			for (int i = 1; i < 40; i++) { chans_get(z, i); if (chans_get(z, 0) != p || p->rx != want) bad++; }	// (scan, dual watch and the home card look at many)
+		if (bad) { printf("cache: the channel in use was thrown out %d times (round robin)\n", bad); return 1; }
+		chans_get(z, 7); int r0 = reads; chans_get(z, 7); int hit = reads - r0;	// (looking the channel up reads the zone's table either way)
+		chans_cache_clear(); r0 = reads; chans_get(z, 7);
+		if (reads - r0 <= hit) { printf("cache: chans_cache_clear left a channel decoded from before (%d reads, %d cached)\n", reads - r0, hit); return 1; }
+		printf("ok: the channel in use stays in the cache over 117 other lookups (the least recently used goes), and chans_cache_clear makes the next look read the flash\n");
 	}
 	return 0;
 }

@@ -130,7 +130,7 @@ void settings_load(void)
 	wx_migrate_legacy(0);
 	memset(&saved, 0, sizeof saved);
 	saved.magic = MAGIC;
-	saved.v[0] = 0xFF;		// "no values yet": ui.c keeps its defaults
+	saved.v[0] = 0xFF;		// "no values yet": the UI keeps its defaults
 	saved.vfo_hz = 146520000;
 	saved.fm_khz = 100000;
 	saved.b_idx = 11;

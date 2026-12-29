@@ -13,7 +13,7 @@ typedef struct {
 
 typedef struct {
 	uint32_t magic;
-	uint8_t v[24];			// the Settings rows' values (ui.c SET_*)
+	uint8_t v[24];			// the Settings rows' values (ui/preferences.h SET_*)
 	uint8_t vfo, zone, idx, b_idx;
 	uint32_t vfo_hz, fm_khz;
 	mem_t mem[NMEM];		// your own channels (the Memories zone)
@@ -24,7 +24,7 @@ typedef struct {
 	// layout 5
 	uint16_t nxdn_id, nxdn_tg;	// NXDN: your unit ID, the group you call (0: defaults)
 	uint8_t nxdn_ran;
-	uint8_t x[255];			// later settings: reserved, zero = default ([60..63]: the SSTV app's frequency, ui.c)
+	uint8_t x[255];			// later settings: reserved, zero = default ([60..63]: the SSTV app's frequency)
 	uint32_t check;
 } saved_t;
 
@@ -47,7 +47,9 @@ enum {
 	WXS_KEYS = 12,		// [12..23] the knob, P1, P2 and the quick menu's nine slots (Settings rows SET_KNOB..SET_QM9); 0xFF: never set
 	WXS_MIG = 24,		// 1: the 1.7 move (migrate17.inc) is done
 	WXS_LAY = 25,		// 1: this block has been through the layout move
-	WXS_TXLOCK = 26		// 1: the transmit lock is on (Settings > Transmit lock, the key action); 0 or anything else: off
+	WXS_TXLOCK = 26,	// 1: the transmit lock is on (Settings > Transmit lock, the key action); 0 or anything else: off
+	WXS_ZCARD = 27,		// 1: Settings > Display & sound > Zone name is Off (the Classic home card shows the zone over the channel name); 0: shown
+	WXS_TALKB = 28		// 1: DUAL app > Talkaround on B is on (TX B talks on the receive frequency); 0 or anything else: off
 };
 void settings_load(void);		// from flash, or the defaults
 void settings_dirty(void);		// something changed: saved a few seconds later

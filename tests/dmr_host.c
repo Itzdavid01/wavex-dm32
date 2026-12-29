@@ -122,6 +122,7 @@ void crypt_tx_late(uint8_t *f27, int sf, int vi) { (void)f27; (void)sf; (void)vi
 void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot) { (void)dtype; (void)b; (void)crc_ok; (void)slot; }
 void voice_init(void) {}
 int voice_room(void) { return 1; }
+int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_out(const int16_t *pcm) { (void)pcm; stat_voice_out++; }
 void voice_idle_check(void) {}
 void voice_stop(void) {}
@@ -754,6 +755,34 @@ static void test_alias(void)
 	  CHECK(!strcmp(got, "W1AW"), "another make's 7-bit header: \"%s\"", got); }
 }
 
+static void test_data_hold(uint32_t t0)
+{
+	fresh('A', 0, t0);
+	dmr_set_my_id(0x123456);
+	uint8_t pre[10] = {0xBD, 0, 0x80, 3, 0x12, 0x34, 0x57};
+	CHECK(!dmr_data_busy(), "initially no data hold");
+	csbk_rx(pre);
+	CHECK(!dmr_data_busy(), "unrelated private preamble does not hold");
+	pre[6] = 0x56; csbk_rx(pre);
+	CHECK(dmr_data_busy(), "addressed preamble holds");
+	run_ms(260);
+	CHECK(!dmr_data_busy(), "data hold times out");
+	pre[2] = 0xC0; csbk_rx(pre);
+	CHECK(dmr_data_busy(), "group preamble holds");
+	uint8_t h[10] = {2, 0x40, 0x12, 0x34, 0x56, 1, 2, 3, 2, 0};
+	data_header(h);
+	run_ms(100);
+	CHECK(dmr_data_busy() && data_left == 2, "addressed data header holds");
+	uint8_t block[12] = {0};
+	data_block(block, sizeof block);
+	run_ms(100);
+	CHECK(dmr_data_busy() && data_left == 1, "packet block refreshes hold");
+	run_ms(260);
+	CHECK(!dmr_data_busy() && !data_left && !data_len, "incomplete packet expires");
+	data_header(h); rx_restart();
+	CHECK(!dmr_data_busy() && !data_left && !data_len, "retune clears partial data");
+}
+
 int main(void)
 {
 	// the buffers the driver reaches by address: TX / RX RAM and the voice RAM (0x16000000), the mic's samples (0x18000000)
@@ -763,7 +792,7 @@ int main(void)
 	test_start(); test_alias();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
 		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); test_gate("AB"[s], starts[i]); }
-		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]); test_morse(0, starts[i]); test_morse(1, starts[i]);
+		test_data_hold(starts[i]); test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]); test_morse(0, starts[i]); test_morse(1, starts[i]);
 	}
 	if (fails) { printf("dmr_host: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("dmr_host: %d checks passed (start-up words on both RF sections, a direct over, a key-up without slot ticks, receive and its restarts, a lost request, the repeater path left alone, the standard CSBKs answered, texts in three formats; with the clock wrapping)\n", checks);

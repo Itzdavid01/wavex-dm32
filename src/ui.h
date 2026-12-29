@@ -51,10 +51,16 @@ void ui_txlock_set(int on, int keep);	// the transmit lock now; keep: also the c
 void ui_screen_report(uint8_t *o64);	// the PC link's screen report (port.c 'g')
 void ui_refresh(void);			// redraw the screen (a change made from the cable)		// a key press
 int ui_cat_mode(int v);			// CAT: the VFO's mode (0 FM, 9 SSB, 10 AM)
+void ui_knob_n(int n);		// n clicks at once (those that came while the last ones were handled)
 void ui_knob(int dir);		// the channel knob: +1 one step clockwise, -1 back
 void ui_redraw(void);		// the whole screen
 void ui_tick(uint32_t ms);	// time passes: clock, GPS, toasts
 uint32_t ui_backlight_ms(void);	// Settings > Backlight in ms, 0 = always on
+int ui_wake_on_signal(void);
+int ui_page_wake(void);		// consume the pending display-wake request
+int ui_batt_trim_mv(void);
+int ui_led_mode(void);
+int ui_led_flags(void);
 int ui_gps_on(void);		// Settings > GPS
 int ui_boot_sound(void);
 int ui_sleep_due(void);
