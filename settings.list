@@ -165,3 +165,5 @@ w 23 1 set_qm9 row=97  # Settings row: Key 9
 w 24 1 wx_mig  # 1: the 1.7 move is done
 w 25 1 wx_lay  # 1: the extras block went through the layout move
 w 26 1 set_txlock row=101  # Settings row: Transmit lock
+w 27 1 set_zcard row=102  # Settings row: Zone name (1.8; 1 = Off)
+w 28 1 wx_talkb  # 1: DUAL app > Talkaround on B is on (TX B talks on the receive frequency)

@@ -42,6 +42,12 @@ static int ask(char cmd, const uint8_t *p, int n, int sum_off)
 	uint8_t s = 0; for (int i = 2; i < 5 + n; i++) s += f[i]; f[5 + n] = (uint8_t)(s + sum_off);
 	on = 0; send_raw(f, n + 6); pump(); return on;
 }
+static int ask_big(char cmd, const uint8_t *p, int n)	// (a frame of 1 KB takes more than one pass to read)
+{
+	uint8_t f[1100]; f[0] = 0xAB; f[1] = 0xCD; f[2] = (uint8_t)cmd; f[3] = (uint8_t)n; f[4] = (uint8_t)(n >> 8); memcpy(f + 5, p, n);
+	uint8_t s = 0; for (int i = 2; i < 5 + n; i++) s += f[i]; f[5 + n] = s;
+	pcq_h = pcq_t = 0; on = 0; send_raw(f, n + 6); for (int k = 0; k < 400; k++) pump(); return on;	// (the test queue does not wrap on the read side: empty, so start again)
+}
 // the reply as the PC would parse it: AB CD cmd|0x80 len16 payload sum; 0 if not whole or the sum is wrong
 static int reply_ok(char cmd, const uint8_t **pl, int *pn)
 {
@@ -68,12 +74,23 @@ int main(int argc, char **argv)
 	ask('l', 0, 0, 0); CHECK(reply_ok('l', &pl, &pn) && pl[0] == 1, "'l' asks again: still on");
 	ask('S', 0, 0, 0); CHECK(reply_ok('S', &pl, &pn) && pn == 64 && pl[60] == 1, "'S' status byte 60 is 1 with the lock on");
 	ask('N', 0, 0, 0); CHECK(reply_ok('N', &pl, &pn) && pn == 16 && (pl[13] & 128) && (pl[13] & 31) == 31, "'N' byte 13 bit 7: this firmware has the transmit lock setting and key 27 (the older bits stay)");
-	CHECK(pl[14] == 1, "'N' byte 14 bit 0: this firmware has key action 28, Set NAC");
+	CHECK(pl[14] & 1, "'N' byte 14 bit 0: this firmware has key action 28, Set NAC");
+	CHECK(pl[14] & 2, "'N' byte 14 bit 1: the quick menu's slot choice 24 is Set NAC");
+	CHECK(!(pl[14] & ~3), "'N' byte 14: no other bit set yet");
 	ask('g', 0, 0, 0);
 	CHECK(reply_ok('g', &pl, &pn) && pn == 64 && pl[0] == 1 && pl[1] == 2 && pl[4] == 5 && !strcmp((const char *)pl + 16, "Settings") && !strcmp((const char *)pl + 48, "Squelch"), "'g' returns the 64-byte screen report");
 	uint8_t key[1] = { 13 }; nkeys = 0; ask('P', key, 1, 0); CHECK(reply_ok('P', &pl, &pn) && nkeys == 1 && keys[0] == 13, "'P' 13 presses OK");
 	uint8_t off0[1] = { 0 }; ask('l', off0, 1, 0); CHECK(reply_ok('l', &pl, &pn) && pl[0] == 0 && rf_tx_locked() == 0, "'l' 0 turns it off");
 	ask('S', 0, 0, 0); CHECK(reply_ok('S', &pl, &pn) && pl[60] == 0, "'S' byte 60 is 0 with the lock off");
+	// a channel sector written over the cable (upstream 1.8, talk groups 0 until a restart): the decoded channels are forgotten; the header (sector 0) reloads
+	{
+		extern int chans_cache_clears, chans_reloads; static uint8_t h[3 + 1024];
+		int c0 = chans_cache_clears, r0 = chans_reloads;
+		for (int part = 0; part < 4; part++) { h[0] = 5; h[1] = 0; h[2] = (uint8_t)part; ask_big('H', h, 3 + 1024); }
+		CHECK(reply_ok('H', &pl, &pn) && pl[0] == 1 && chans_cache_clears == c0 + 1 && chans_reloads == r0, "'H' sector 5 written: the channel cache is cleared once, no reload");
+		for (int part = 0; part < 4; part++) { h[0] = 0; h[1] = 0; h[2] = (uint8_t)part; ask_big('H', h, 3 + 1024); }
+		CHECK(reply_ok('H', &pl, &pn) && pl[0] == 1 && chans_reloads == r0 + 1, "'H' sector 0 (the header) written: the channels reload");
+	}
 	// a bad checksum: no answer, nothing done, and the next good frame still works
 	uint32_t bad0 = port_errors(); ask('l', on1, 1, 1);
 	CHECK(on == 0 && rf_tx_locked() == 0 && port_errors() == bad0 + 1, "'l' 1 with a wrong checksum: no answer, lock not set, counted as an error");

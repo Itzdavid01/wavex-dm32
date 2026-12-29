@@ -11,6 +11,7 @@
 #include <math.h>
 #include "sstvtx.h"
 #include "sstv.h"
+#define UI_ASSETS_IMPLEMENTATION	// 1.8: the fonts are defined where this is set (ui.c in the firmware)
 #include "fonts.h"
 #include "port.h"
 

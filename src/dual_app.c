@@ -19,7 +19,9 @@ static void dual_part(void)		// the card and the on / off line, each painted who
 	(void)s2;
 	gfx_text_panel(CARD_X + 6, 120, CARD_W - 12, 116, C_CARD, it, 4);
 	const char *s = on ? "Dual watch ON" : "Dual watch off";
-	gfx_text_box(mod_med, 0, 244, SAFE_W, 28, (SAFE_W - gfx_text_w(mod_med, s)) / 2, 2, s, on ? C_GREEN : C_DIM, C_BG);
+	gfx_text_box(mod_med, 0, 240, SAFE_W, 26, (SAFE_W - gfx_text_w(mod_med, s)) / 2, 2, s, on ? C_GREEN : C_DIM, C_BG);
+	s = mod_talk_b() ? "Talkaround on B: ON" : "Talkaround on B: off";	// #: TX B talks direct, dual watch on or off
+	gfx_text_box(mod_tiny, 0, 266, SAFE_W, 16, (SAFE_W - gfx_text_w(mod_tiny, s)) / 2, 0, s, mod_talk_b() ? C_ORANGE : C_DIM, C_BG);
 }
 static void dual_draw(int full)
 {
@@ -28,8 +30,8 @@ static void dual_draw(int full)
 	gfx_round(83, 54, 54, 54, 14, C_ORANGE, C_BG);
 	mod_icon_dual(95, 66, C_WHITE, C_ORANGE);
 	gfx_round(CARD_X, 116, CARD_W, 124, 14, C_CARD, C_BG);
-	gfx_text_c(mod_tiny, SAFE_W / 2, 274, "OK: on / off   Up Dn: its channel", C_DIM, C_BG);
-	gfx_text_c(mod_tiny, SAFE_W / 2, 290, "P1 P2: its zone   * at home: swap", C_DIM, C_BG);
+	gfx_text_c(mod_tiny, SAFE_W / 2, 284, "OK: on / off   #: talkaround on B", C_DIM, C_BG);
+	gfx_text_c(mod_tiny, SAFE_W / 2, 298, "Up Dn: channel  P1 P2: zone  * home: swap", C_DIM, C_BG);
 	dual_part();
 }
 static void dual_key(int k) { mod_dual_key(k); dual_part(); }	// (only what changed: the card and on / off)

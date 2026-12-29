@@ -19,7 +19,8 @@ void backlight() {} void disp_window() {} void disp_push() {}
 void hotspot_enable() {} void hotspot_poll() {} void net_byte() {} void net_poll() {} void net_reset() {}
 int radio_aprs_raw(const uint8_t *f, int n) { return n; } int radio_kiss_here() { return 0; } int radio_kiss_raw() { return 0; }
 int radio_monitoring() { return 0; } int radio_ptt() { return 0; } void radio_cat_tune() {} void radio_vfo() {}
-void radio_channels_reload() {} void radio_repeaters_reload() {} int radio_repeaters_web() { return 0; } void radio_set_rtone() {} int radio_text_send() { return 0; } void radio_set_tone() {}
+int chans_cache_clears; void chans_cache_clear(void) { chans_cache_clears++; }
+int chans_reloads; void radio_channels_reload() { chans_reloads++; } void radio_repeaters_reload() {} int radio_repeaters_web() { return 0; } void radio_set_rtone() {} int radio_text_send() { return 0; } void radio_set_tone() {}
 uint32_t rf_rx_max() { return 0; } int sats_from_web() { return 0; } void sats_init() {}
 void track_clear() {} void track_flush() {} void waypts_load() {} int zone_count() { return 0; } int chans_zones() { return 0; } void contacts_reload() {}
 int iddb_count() { return 0; } int iddb_find() { return 0; } void iddb_reset() {}

@@ -78,7 +78,14 @@ static void chat_seen(void)		// the chat open is read: in the Inbox too
 	}
 }
 static uint32_t chat_via_sig(void) { return rv.hz ^ (uint32_t)rv.mode << 28 ^ (uint32_t)rv.ts << 24 ^ (uint32_t)rv.name[0] << 16 ^ (uint32_t)rv.name[1]; }
-static void chat_via(void)		// under the title: the channel (or VFO), frequency and slot the texts go out on
+// The screens (the list, a chat's bubbles, the new message list) are the module's (src/rust/chats.rs); what they say is made here. The parts asked for:
+// 1 the app as it is (chats_draw), 2 a chat with its title, 3 a chat without it, 4 the line that says where texts go, 5 the new message list
+static void cc_part(int p) { mod_of(A_CHATS)->draw(p); }
+static void chat_via(void) { cc_part(4); }
+static void chat_draw(int full) { cc_part(full ? 2 : 3); }
+static int chat_idx[DMR_NMSG], chat_n;
+static void cc_cp(char *d, int n, const char *s) { int i = 0; while (s[i] && i < n - 1) { d[i] = s[i]; i++; } d[i] = 0; }
+static void chat_via_text(mod_chat_t *r)
 {
 	char t[80], *p;
 	int ok = radio_dmr_in_use();
@@ -87,53 +94,46 @@ static void chat_via(void)		// under the title: the channel (or VFO), frequency 
 		p = put_s(t, "Via "); p = put_s(p, radio_is_vfo() ? "VFO" : rv.name); p = put_s(p, "  ");
 		p = put_freq(p, rv.hz, 3); p = put_s(p, "  TS"); put_u(p, rv.ts ? rv.ts : 1, 1, ' ');
 	}
-	gfx_text_box(&f_tiny, 0, 46, SAFE_W, 16, (SAFE_W - gfx_text_w(&f_tiny, t)) / 2, 0, t, ok ? C_DIM : C_ORANGE, C_BG);
+	cc_cp(r->via, 80, t); r->via_ok = ok;
 }
-static void chat_draw(int full)
+void mod_chat_get(mod_chat_t *r, int part)
 {
 	char t[80], *p;
-	if (full) {
-		char nm[40]; put_peer(nm, chat_peer, chat_grp); app_title(nm);	// (it clears the screen first)
+	memset(r, 0, sizeof *r);
+	if (part == 1) part = chv == CHV_CHAT ? 2 : chv == CHV_NEW ? 5 : 1;
+	if (part == 5) {
+		r->kind = 0; cc_cp(r->title, 40, "New message"); cc_cp(r->hint, 60, nw_buf[0] ? "OK: open the chat   Back: delete" : "OK: open the chat   0-9: a number");
+		return;
 	}
+	if (part == 1) {
+		chats_list(lst_row == chat_row ? lst_i : 0);
+		chat_drawn_seq = dmr_msg_seq;
+		p = put_s(t, "Chats");
+		int u = chats_unread(); if (u) { p = put_s(p, "  "); p = put_u(p, (uint32_t)u, 1, ' '); put_s(p, " new"); }
+		r->kind = 0; cc_cp(r->title, 40, t); cc_cp(r->hint, 60, ncht ? "OK: open   Up Dn: the chats" : "OK: a new message");
+		return;
+	}
+	if (part == 4) { r->kind = 2; chat_via_text(r); return; }
+	r->kind = 1; r->full = part == 2;
+	if (r->full) { char nm[40]; put_peer(nm, chat_peer, chat_grp); cc_cp(r->name, 40, nm); }
 	chat_seen();
 	chat_drawn_seq = dmr_msg_seq;	// (the tick draws it again only when a text comes in or yours is sent)
-	chat_via();
-	gfx_fill(0, 62, SAFE_W, 192, C_BG);
-	int idx[DMR_NMSG], n = 0;
-	for (int i = 0; i < dmr_nmsg; i++) if (in_chat(&dmr_msgs[i], chat_peer, chat_grp)) idx[n++] = i;
+	chat_via_text(r);
+	int n = 0;
+	for (int i = 0; i < dmr_nmsg; i++) if (in_chat(&dmr_msgs[i], chat_peer, chat_grp)) chat_idx[n++] = i;
 	if (chat_scroll > n - 1) chat_scroll = n > 0 ? n - 1 : 0;
-	if (!n) {
-		p = put_s(t, chat_grp ? "To talk group " : "To ID "); put_u(p, chat_peer, 1, ' ');
-		empty_card_at(68, IC_CHAT, C_GREEN, "No texts yet", "Type below, OK sends it", t);
-	}
-	int y = 250;
-	for (int j = n - 1 - chat_scroll; j >= 0 && y > 76; j--) {
-		const dmr_msg_t *m = &dmr_msgs[idx[j]];
-		char ln[3][52];
-		int lines = text_wrap(m->text, ln), w = 0;
-		for (int l = 0; l < lines; l++) { int lw = gfx_text_w(&f_tiny, ln[l]); if (lw > w) w = lw; }
-		w += 16;
-		int h = lines * 16 + 8;
-		if (m->mine) {		// the time, and how it went
-			p = put_hhmm(t, m->at); p = put_s(p, "  ");
-			put_s(p, m->st == DMR_ST_FAILED ? "Not sent" : m->st == DMR_ST_SENT ? "Sent" : "Sending...");
-			if (y - 12 - h < 64) break;
-			gfx_text_r(&f_tiny, 214, y - 12, t, m->st == DMR_ST_FAILED ? C_RED : C_DIM, C_BG);
-		} else {		// in a talk group, who wrote it
-			p = t; if (chat_grp) { p = put_who(p, m->src); p = put_s(p, "  "); }
-			put_hhmm(p, m->at);
-			if (y - 12 - h < 64) break;
-			gfx_text(&f_tiny, 10, y - 12, t, C_DIM, C_BG);
-		}
-		y -= 14 + h;
-		int x = m->mine ? 214 - w : 6;
-		gfx_round(x, y, w, h, 10, m->mine ? (m->st == DMR_ST_FAILED ? C_RED : C_BLUE) : C_GROUP, C_BG);
-		for (int l = 0; l < lines; l++) gfx_text(&f_tiny, x + 8, y + 4 + l * 16, ln[l], m->mine ? C_WHITE : C_TEXT, m->mine ? (m->st == DMR_ST_FAILED ? C_RED : C_BLUE) : C_GROUP);
-		y -= 6;
-	}
-	compose_draw("Type a text");
-	const char *h = chat_scroll ? "Down: newer   OK: send   *: delete" : n > 1 ? "OK: send   *: delete   Up: older" : "OK: send   *: delete";
-	gfx_text_box(&f_tiny, 0, 290, SAFE_W, SAFE_H - 290, (SAFE_W - gfx_text_w(&f_tiny, h)) / 2, 4, h, C_DIM, C_BG);
+	chat_n = n; r->n = n; r->scroll = chat_scroll;
+	if (!n) { p = put_s(t, chat_grp ? "To talk group " : "To ID "); put_u(p, chat_peer, 1, ' '); cc_cp(r->to, 40, t); }
+	cc_cp(r->hint, 60, chat_scroll ? "Down: newer   OK: send   *: delete" : n > 1 ? "OK: send   *: delete   Up: older" : "OK: send   *: delete");
+}
+void mod_chat_item(int j, mod_chat_item_t *m)
+{
+	char t[80], *p;
+	const dmr_msg_t *d = &dmr_msgs[chat_idx[j]];
+	m->mine = d->mine != 0; m->failed = d->mine && d->st == DMR_ST_FAILED; m->text = d->text;
+	if (d->mine) { p = put_hhmm(t, d->at); p = put_s(p, "  "); put_s(p, d->st == DMR_ST_FAILED ? "Not sent" : d->st == DMR_ST_SENT ? "Sent" : "Sending..."); }
+	else { p = t; if (chat_grp) { p = put_who(p, d->src); p = put_s(p, "  "); } put_hhmm(p, d->at); }
+	cc_cp(m->label, 56, t);
 }
 static void chat_open(uint32_t peer, int group)
 {
@@ -179,7 +179,7 @@ static void nw_row(int i, char *a, char *b)
 	put_s(a, c.name[0] ? c.name : "?");
 	if (c.priv) put_s(b, "Private"); else { p = put_s(b, "TG "); put_u(p, c.id, 1, ' '); }
 }
-static void nw_draw(void) { list_draw("New message", nw_buf[0] ? "OK: open the chat   Back: delete" : "OK: open the chat   0-9: a number"); }
+static void nw_draw(void) { cc_part(5); }
 static void nw_open(void) { chv = CHV_NEW; nw_buf[0] = 0; list_set(nw_rows(), 2 < nw_rows() ? 2 : 1, nw_row); nw_draw(); }
 static void nw_key(int k)
 {
@@ -202,16 +202,7 @@ static void nw_key(int k)
 }
 
 // ---- the app ----
-static void chats_draw(void)
-{
-	if (chv == CHV_CHAT) { chat_draw(1); return; }
-	if (chv == CHV_NEW) { nw_draw(); return; }
-	chats_list(lst_row == chat_row ? lst_i : 0);
-	chat_drawn_seq = dmr_msg_seq;
-	char t[40], *p = put_s(t, "Chats");
-	int u = chats_unread(); if (u) { p = put_s(p, "  "); p = put_u(p, (uint32_t)u, 1, ' '); put_s(p, " new"); }
-	list_draw(t, ncht ? "OK: open   Up Dn: the chats" : "OK: a new message");
-}
+static void chats_draw(void) { cc_part(1); }
 static void chats_key(int k)
 {
 	if (chv == CHV_CHAT) { chat_key(k); return; }

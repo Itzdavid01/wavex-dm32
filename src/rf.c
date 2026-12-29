@@ -219,8 +219,14 @@ static int decode_route;
 // 1.5: no longer used (rf_vox_listen isn't called): VOX reads the mic level on ADC channel 1 as the factory does, with
 // the mic where an idle receiver has it
 static int vox_route;
+static int spk_last = -1, spk_route = -1, spk_vox = -1, spk_sec = -1;
 static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 {
+	// 1.8 (GitHub #216: a click every few seconds in scan and dual watch): every retune and every look at side B
+	// switched the speaker off again, with the audio switches, the codec and section B's gate written each time, though
+	// it was off already. Now only a real change touches them
+	if (on == spk_last && decode_route == spk_route && vox_route == spk_vox && section == spk_sec) return;
+	spk_last = on; spk_route = decode_route; spk_vox = vox_route; spk_sec = section;
 	if (!on) pin_out(PIN_AMP, 0);	// amplifier first, so the switch doesn't click
 	if (decode_route) {
 		pin_out(PIN_SPK_SRC, 0);
@@ -250,6 +256,7 @@ void rf_init(void)
 	pin_out(PIN_VHF_LNA, 0);
 	pin_out(PIN_UHF_LNA, 0);
 	pin_out(PIN_AMP, 0);
+	spk_last = -1;
 	// DACs: A off, B (PA drive) at 0 and powered down for receive, C to its working value
 	IO_DIPLEX2 &= ~(1u << 28);
 	DAC_PD = 0x03;
@@ -375,7 +382,11 @@ static int cb_fm, cb_uk;
 void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
 void rf_cb_am_uk(int on) { cb_uk = on; }	// EA7JRS: AM chosen in CB radio: the UK's 27/81 channels too
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
+// 1.8 (#202): CB in AM by the CB band setting applies to the VFO (and the scan / scope); a channel plays the mode it was
+// programmed with (FM, or AM when it says so). A channel imported as FM on 27 MHz showed AM, and SK1 seemed to do nothing
+static int cb_auto = 1;
+void rf_cb_auto(int on) { cb_auto = on; }
+int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (cb_auto && !cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
 // 1.5 (Discord, Eric: fox hunting close in): Hunt's attenuator. The band's LNA stays off, so a strong transmitter a
@@ -555,6 +566,7 @@ void rf_vox_listen(int on)		// 1.1.3: see vox_route
 {
 	vox_route = on;
 	if (!txing && !decode_route && !open_now) pin_out(PIN_AUDIO_SEL, !on);
+	spk_last = -1;			// (the speaker switches set by hand: the next speaker() writes them all)
 }
 int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x7FFF) : -1; }	// 1.1.3: the FD6818's mic amplitude in FM TX
 // Battery saver (1.1): the receiver chip naps (register 0x30 off, 0x37 into its sleep setting, as the stock firmware
@@ -573,6 +585,25 @@ void rf_sleep(int on)
 }
 int rf_napping(void) { return napping; }
 // 1.2.1: every few ms from the main loop: a "found" or "tail" flag that shows only briefly is kept for the next rf_poll
+// 1.8: the Tone finder asks the chip's own DCS decoder (the one the squelch uses) which way up a code it has read is:
+// 1 as named, -1 upside down, 0 not known yet. Only while the flat audio is on (rf_dmr turns the detector off)
+void rf_dcs_probe(uint16_t code) { if (section == '-') return; if (code) sub_dcs(code & 0x1FF, 0x8000); else fd_wr(0x51, 0x0000); fd_wr(0x52, 0x028F); }
+int rf_dcs_probe_read(void) { uint16_t c = section == '-' ? 0 : fd_rd(0x0C) & 0xC000; return c == 0x4000 ? 1 : c == 0x8000 ? -1 : 0; }
+// 1.8 test7 (the owner's test6 sheet: 100.0 shown for 67.0 and for D023N): the chip's own sub-audio scan, as the UV-32
+// firmware reads it on the same chip family (and the open UV-K5 firmware: GetCxCSSScanResult). 0x51 = 0x0300: no tone
+// squelch, the scan free. 0x69 bit 15 clear: a DCS word found, its low 12 bits in 0x6A (100 + the 9-bit code);
+// 0x68 bit 15 clear: a CTCSS tone, its low 13 bits Hz x 20.65. Not yet seen on a DM-32: the Tone screen shows both
+// words, so a photo tells
+void rf_sub_scan(int on) { if (section == '-') return; fd_wr(0x51, on ? 0x0300 : 0x0000); }
+int rf_sub_scan_read(uint16_t *v)	// 1 CTCSS (*v in 0.1 Hz), 2 DCS (*v: the word's low 12 bits), 0 nothing
+{
+	if (section == '-' || txing || napping) return 0;
+	uint16_t h = fd_rd(0x69);
+	if (!(h & 0x8000)) { *v = fd_rd(0x6A) & 0xFFF; return 2; }
+	h = fd_rd(0x68);
+	if (!(h & 0x8000)) { *v = (uint16_t)((uint32_t)(h & 0x1FFF) * 4843u / 10000u); return 1; }
+	return 0;
+}
 void rf_sub_peek(void)
 {
 	if (section == '-' || txing || napping || dmr_mode || cur_am || !(cur_tone || cur_dcs) || cur_tone == 0xFFFF) return;
@@ -670,6 +701,7 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	else sub_none();
 	tx_dcs = tone >= 2;
 	if (section == 'B') fd_wr(0x28, 0x0A40);
+	spk_last = -1;
 	if (section == 'A') {			// analog TX preparation (section B's set-up has none)
 		fd_wr(0x3F, 0x0000);
 		fd_wr(0x40, 0x34EA);
@@ -681,6 +713,7 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	c7_tx_tone(0, 0);			// 1.2.1: nothing from the HR_C7000 under it
 	c7_fm_tx(wide);
 	pin_out(PIN_AUDIO_SEL, 1);		// the mic to the analog FM path
+	spk_last = -1;
 	fd_wr(0x43, wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
 	fd_wr(0x52, 0x028F);			// 1.2.1: on both sections, as the stock firmware at every switch to TX (the tail off)
 	if (section == 'B') { fd_wr(0x37, 0x9D1F); fd_wr(0x30, 0x0200); }
@@ -730,6 +763,7 @@ void rf_tx_off(void)
 	cur_tone = 0xFFFF;			// force the receive tone set-up again
 	rf_tune_tone(cur_hz, cur_wide, t, d);
 	if (!decode_route) pin_out(PIN_AUDIO_SEL, !vox_route);	// 1.1.3: the mic's receive route again (TX left it on the FM path)
+	spk_last = -1;			// (the speaker switches set by hand: the next speaker() writes them all)
 }
 
 uint16_t rf_tx_drive(void) { return tx_drive; }
@@ -781,7 +815,9 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		fd_wr(0x43, section == 'B' ? 0x3048 : 0x4048);
 		state_rx();
 		pin_out(PIN_SPK_SRC, 0);	// the FD6818's audio into the HR_C7000 (DMR receive needs it)
+		spk_last = -1;
 		pin_out(PIN_AUDIO_SEL, 0);	// the mic to the DMR codec
+		spk_last = -1;
 		dmr_rx_hz = rx_hz;
 		cur_tone = 0xFFFF; cur_dcs = 0;
 	} else if (dmr_mode) {

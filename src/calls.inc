@@ -21,7 +21,9 @@ static void cl_recent(uint32_t id, uint8_t kind, uint32_t secs)
 }
 static int cl_tuned, cl_old_mode, cl_old_cc, cl_old_ts;	// the radio moved to the call channel by the app (put back on leaving)
 static uint32_t cl_check_id, cl_check_ms;	// a radio check waiting for its answer
+static uint32_t cl_end_to; static int cl_end_ms, cl_quiet;	// 1.8 test6: the end of a call sent once more after 1.5 s; 3 min of nobody talking ends it
 static int in_call(void) { return cl_state == CL_OUT || cl_state == CL_IN || cl_state == CL_TALK; }
+int call_state(void) { return cl_state; }	// 1.8: tests (sim.c "callst")
 
 static void circle(int cx, int cy, int d, color_t c, color_t bg)	// a filled disc, row by row (no corner stubs)
 {
@@ -33,205 +35,78 @@ static void circle(int cx, int cy, int d, color_t c, color_t bg)	// a filled dis
 		if (w < d) gfx_fill(cx - d / 2 + w, cy - d / 2 + y, d - 2 * w, 1, c);
 	}
 }
-// The bottom bar: one button over each key under the screen (OK, P1, P2, Back, left to right), the key's name under it
-static const int bar_x[4] = { 30, 82, 138, 190 };
-enum { B_OK, B_P1, B_P2, B_BACK };
-static void bar_round(int i, color_t c, const uint8_t *icon)	// a round button (call, end, accept, decline)
-{
-	circle(bar_x[i], 271, 40, c, C_BG);
-	gfx_icon(bar_x[i] - 15, 256, icon, ICON_SIZE, C_WHITE, c);
-}
-static void bar_pill(int i, const char *label, int on)		// a labelled button; on: lit
-{
-	color_t c = on ? C_TEXT : C_GROUP;
-	gfx_round(bar_x[i] - 25, 257, 50, 28, 14, c, C_BG);
-	gfx_text_c(&f_tiny, bar_x[i], 263, label, on ? C_BG : C_TEXT, c);
-}
-static void bar_keys(int mask)		// the key names under the buttons used
-{
-	static const char *const kn[4] = { "OK", "P1", "P2", "Back" };
-	gfx_fill(0, 296, SAFE_W, 14, C_BG);
-	for (int i = 0; i < 4; i++) if (mask & (1 << i)) gfx_text_c(&f_tiny, bar_x[i], 297, kn[i], C_SEP, C_BG);
-}
-static void bar_clear(void) { gfx_fill(0, 249, SAFE_W, SAFE_H - 249, C_BG); }
 static char *put_mmss(char *p, uint32_t s) { p = put_u(p, s / 60, 2, '0'); *p++ = ':'; return put_u(p, s % 60, 2, '0'); }
-
-// ---- the keypad ----
-#define KP_D 36
-static const int kp_x[3] = { SAFE_W / 2 - 62, SAFE_W / 2, SAFE_W / 2 + 62 };
-static int kp_y(int r) { return 113 + r * 39; }		// row centres
-static const char kp_ch[12] = { '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#' };
-static void kp_button(int i)
-{
-	int cx = kp_x[i % 3], cy = kp_y(i / 3);
-	color_t c = i == cl_hl ? C_DIM : C_GROUP;
-	char t[2] = { kp_ch[i], 0 };
-	circle(cx, cy, KP_D, c, C_BG);
-	gfx_text_c(&f_med, cx, cy - 12, t, C_TEXT, c);
-}
-static void cl_number(void)
-{
-	char t[80];
-	gfx_fill(0, 30, SAFE_W, 64, C_BG);
-	if (cl_num) {
-		put_u(t, cl_num, 1, ' ');
-		if (gfx_text_w(&f_freq, t) <= SAFE_W - 8) gfx_text_c(&f_freq, SAFE_W / 2, 32, t, C_TEXT, C_BG);
-		else gfx_text_c(&f_big, SAFE_W / 2, 40, t, C_TEXT, C_BG);
-		char w[80]; const char *cn = dmr_country(cl_num);
-		if (iddb_has(cl_num) || contacts_find(cl_num, 0) >= 0) put_caller(w, cl_num, 0); else put_s(w, cn ? cn : "DMR ID");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 77, w, C_DIM, C_BG);
-	} else {
-		gfx_text_c(&f_med, SAFE_W / 2, 44, "Enter a DMR ID", C_SEP, C_BG);
-		// 1.5 (GitHub #75): this calls another WaveX radio, direct on the call channel (not through a hotspot or a network)
-		char *p = put_s(t, saved.dmr_id ? "WaveX to WaveX, direct on " : "Set your DMR ID in Contacts");
-		if (saved.dmr_id) put_s(p, v_callch[settings[SET_CALLCH].v]);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 77, t, saved.dmr_id ? C_DIM : C_ORANGE, C_BG);
-	}
-}
-static void cl_dial_draw(void)
-{
-	gfx_fill(0, 22, SAFE_W, SAFE_H - 22, C_BG);
-	status_bar();
-	cl_number();
-	for (int i = 0; i < 12; i++) kp_button(i);
-	bar_clear();
-	bar_round(B_OK, C_GREEN, icons[IC_PHONE]);
-	bar_pill(B_P1, cl_num ? "Group" : "Recent", 0);	// 1.1: a typed number can also be a talk group
-	bar_pill(B_P2, cl_num ? "Private" : "Redial", 0);	// 1.6: a typed ID called privately on the DMR channel in use (bug 44)
-	bar_pill(B_BACK, cl_num ? "Delete" : "Exit", 0);
-	bar_keys(15);
-}
-
-// ---- Contacts (1.5 local): your private contacts (Contacts app, contacts.h), by name; OK calls one ----
 static int cl_ctop;			// the first one shown
 static int cl_ct_n(void) { contact_t c; int n = 0; for (int i = 0; i < contacts_count(); i++) if (contacts_get(i, &c) && c.priv) n++; return n; }
 static int cl_ct_get(int j, contact_t *c) { for (int i = 0; i < contacts_count(); i++) if (contacts_get(i, c) && c->priv && !j--) return 1; return 0; }
-static void cl_ct_rows(int n)		// the four rows shown and "3/7", each row painted line by line once (no blink on scrolling)
-{
-	char t[24], b[12];
-	contact_t c;
-	if (cl_hl < 0) cl_hl = 0;
-	if (cl_hl >= n) cl_hl = n - 1;
-	if (cl_hl < cl_ctop) cl_ctop = cl_hl;
-	if (cl_hl >= cl_ctop + 4) cl_ctop = cl_hl - 3;
-	int rows = n - cl_ctop < 4 ? n - cl_ctop : 4;
-	for (int r = 0; r < rows; r++) {
-		int i = cl_ctop + r, y = 52 + r * 44, sel = i == cl_hl, last = r + 1 >= rows;
-		if (!cl_ct_get(i, &c)) break;
-		if (c.name[0]) put_s(t, c.name); else put_u(t, c.id, 1, ' ');
-		put_u(b, c.id, 1, ' ');
-		gfx_item_t it[2] = { { &f_med, 14, (int16_t)(y + 4), SEL_TX(C_TEXT, sel), t }, { &f_tiny, 14, (int16_t)(y + 27), SEL_TX(C_DIM, sel), b } };
-		color_t row[208];
-		for (int line = 0; line < 44; line++) {
-			menu_line(row, line, 44, !r, last, sel);
-			gfx_text_row(row, 6, y + line, 208, it, 2);
-			if (line == 43 && !sel && !last && i + 1 != cl_hl) for (int px = 16; px < 206; px++) row[px - 6] = C_SEP;
-			gfx_row(6, y + line, row, 208);
-		}
-	}
-	if (n > 4) { char *p = put_u(t, (uint32_t)(cl_hl + 1), 1, ' '); *p++ = '/'; put_u(p, (uint32_t)n, 1, ' '); line_c(&f_tiny, 228, 18, 232, t, C_DIM); }
-}
-static void cl_contacts_draw(void)
-{
-	int n = cl_ct_n();
-	app_title("Contacts");
-	if (!n) { gfx_text_c(&f_small, SAFE_W / 2, 130, "No private contacts", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 152, "Add them in the Contacts app", C_DIM, C_BG); }
-	else cl_ct_rows(n);
-	bar_clear();
-	if (n) bar_round(B_OK, C_GREEN, icons[IC_PHONE]);
-	bar_pill(B_P1, "Keypad", 0);
-	bar_pill(B_BACK, "Exit", 0);
-	bar_keys(n ? 1 | 2 | 8 : 2 | 8);
-}
-
-// ---- Recents ----
-static void cl_recents_draw(void)
+// The screens (the keypad, Contacts, Recents, the call itself) are the module's (src/rust/call.rs): it draws what mod_call_get says. The parts (the
+// whole page, the call screen, one key of the keypad, the number and its buttons, the call's buttons, its state line, the contacts' rows, Recents)
+// are asked for by number
+static int cl_arg;
+static void cl_part(int p) { mod_of(A_CALL)->draw(p); }
+static void call_draw(void) { cl_part(1); }
+static void cl_call_draw(void) { cl_part(2); }
+static void kp_button(int i) { cl_arg = i; cl_part(3); }
+static void cl_number(void) { cl_part(4); }		// (the number, and the three buttons that change with it)
+static void cl_bar(void) { cl_part(5); }
+static void cl_status(void) { cl_part(6); }
+static void cl_ct_rows(int n) { (void)n; cl_part(7); }
+static void cl_recents_draw(void) { cl_part(8); }
+static void call_open(void);
+static void cl_cp(char *d, int n, const char *s) { int i = 0; while (s[i] && i < n - 1) { d[i] = s[i]; i++; } d[i] = 0; }
+void mod_call_get(mod_call_t *r, int part)
 {
 	char t[80], *p;
-	app_title("Recents");
-	gfx_fill(0, 50, SAFE_W, SAFE_H - 50, C_BG);
-	if (!cl_nrec) { gfx_text_c(&f_small, SAFE_W / 2, 140, "No calls yet", C_DIM, C_BG); }
-	else {
-		int n = cl_nrec < 4 ? cl_nrec : 4;
-		gfx_round(CARD_X, 52, CARD_W, n * 44, 14, C_CARD, C_BG);
-		for (int r = 0; r < n; r++) {
-			int i = cl_nrec - 1 - r, y = 52 + r * 44;
-			int sel = r == cl_hl;
-			color_t bg = sel ? C_SELBG : C_CARD;
-			if (sel) gfx_round(CARD_X + 2, y + 2, CARD_W - 4, 40, 12, C_SELBG, C_CARD);
-			put_who(t, cl_rec[i].id);	// a contact's name, the callsign or the ID
-			gfx_text(&f_med, 14, y + 4, t, SEL_TX(cl_rec[i].kind == 2 ? C_RED : C_TEXT, sel), bg);
-			p = put_s(t, cl_rec[i].kind == 0 ? "Outgoing" : cl_rec[i].kind == 1 ? "Incoming" : "Missed");
-			if (cl_rec[i].secs) { p = put_s(p, "  "); put_mmss(p, cl_rec[i].secs); }
-			gfx_text(&f_tiny, 14, y + 27, t, SEL_TX(C_DIM, sel), bg);
-			if (r + 1 < n && r != cl_hl && r + 1 != cl_hl) gfx_fill(14, y + 43, CARD_W - 20, 1, C_SEP);
+	memset(r, 0, sizeof *r);
+	if (part == 7 || (part == 1 && !in_call() && cl_state != CL_END && cl_tab == 2)) {	// (the contacts' rows: the selection and the first one shown kept inside)
+		int n = cl_ct_n();
+		if (n) {
+			if (cl_hl < 0) cl_hl = 0;
+			if (cl_hl >= n) cl_hl = n - 1;
+			if (cl_hl < cl_ctop) cl_ctop = cl_hl;
+			if (cl_hl >= cl_ctop + 4) cl_ctop = cl_hl - 3;
 		}
 	}
-	bar_clear();
-	if (cl_nrec) bar_round(B_OK, C_GREEN, icons[IC_PHONE]);
-	bar_pill(B_P1, "Contacts", 0);
-	bar_pill(B_BACK, "Exit", 0);
-	bar_keys(cl_nrec ? 1 | 2 | 8 : 2 | 8);
-}
-
-// ---- the call screens: the other radio big in the middle, the state under it, the buttons at the bottom ----
-static void cl_status(void)
-{
-	char t[80], *p = t;
-	gfx_fill(0, 148, SAFE_W, 42, C_BG);
-	if (cl_state == CL_TALK) {
-		p = put_mmss(t, cl_ms / 1000);
-		if (rv.tx) put_s(p, "   Talking");
-		else if (rv.rx) put_s(p, "   Listening");
-	} else if (cl_state == CL_OUT) put_s(t, cl_rings ? "No answer yet..." : "Calling...");	// 1.5: the ring tone here is not theirs (GitHub #75)
-	else if (cl_state == CL_IN) put_s(t, "WaveX call");
-	else put_s(t, cl_why);
-	gfx_text_c(&f_small, SAFE_W / 2, 150, t, cl_state == CL_TALK && rv.tx ? C_RED : C_DIM, C_BG);
-	if (cl_state == CL_END) { if (!strcmp(cl_why, "No answer")) gfx_text_c(&f_tiny, SAFE_W / 2, 172, "Their radio needs WaveX too", C_DIM, C_BG); return; }
-	int sec = radio_call_secure();
-	gfx_text_c(&f_tiny, SAFE_W / 2, 172, sec ? "Encrypted" : radio_call_ready() ? "Not encrypted" : "DMR is off", sec ? C_GREEN : C_DIM, C_BG);
-}
-static void cl_bar(void)		// the call screens' buttons: accept / decline; end, mute, talk
-{
-	bar_clear(); gfx_fill(0, 226, SAFE_W, 28, C_BG);
-	if (cl_state == CL_IN) {
-		bar_round(B_OK, C_GREEN, icons[IC_PHONE]);
-		bar_round(B_BACK, C_RED, icons[IC_PHONE]);
-		gfx_text_c(&f_tiny, bar_x[B_OK], 297, "Accept", C_GREEN, C_BG);
-		gfx_text_c(&f_tiny, bar_x[B_BACK], 297, "Decline", C_RED, C_BG);
-		return;
+	r->part = part; r->arg = cl_arg; r->state = cl_state; r->tab = cl_tab; r->hl = cl_hl; r->mute = cl_mute; r->hf = cl_hf; r->tx = rv.tx; r->rx = rv.rx; r->rings = cl_rings;
+	r->num = cl_num; r->secs = cl_ms / 1000; r->has_id = saved.dmr_id != 0; r->top = cl_ctop; r->nrec = cl_nrec;
+	{ int sec = radio_call_secure(); r->secure = sec ? 2 : radio_call_ready() ? 1 : 0; }
+	{ const char *w = cl_why; int i = 0; while (w[i] && i < 23) { r->why[i] = w[i]; i++; } }
+	put_u(r->numtxt, cl_num, 1, ' ');
+	if (cl_num) {
+		const char *cn = dmr_country(cl_num);
+		if (iddb_has(cl_num) || contacts_find(cl_num, 0) >= 0) put_caller(t, cl_num, 0); else put_s(t, cn ? cn : "DMR ID");
+	} else {
+		p = put_s(t, saved.dmr_id ? "WaveX to WaveX, direct on " : "Set your DMR ID in Contacts");
+		if (saved.dmr_id) put_s(p, v_callch[settings[SET_CALLCH].v]);
 	}
-	if (cl_state == CL_END) return;
-	bar_round(B_OK, C_RED, icons[IC_PHONE]);
-	bar_pill(B_P1, cl_mute ? "Muted" : "Mute", cl_mute);
-	if (cl_state == CL_TALK) bar_pill(B_P2, rv.tx ? "On air" : "Talk", rv.tx);
-	bar_pill(B_BACK, "End", 0);
-	bar_keys(cl_state == CL_TALK ? 15 : 1 | 2 | 8);
-	if (cl_state == CL_TALK) gfx_text_c(&f_tiny, SAFE_W / 2, 230, rv.tx ? (cl_hf ? "Talking hands-free: P2 to listen" : "Let go of PTT to listen") : "Hold PTT, or P2 to talk hands-free", C_DIM, C_BG);
-}
-static void cl_call_draw(void)
-{
-	char t[80];
-	gfx_fill(0, 22, SAFE_W, SAFE_H - 22, C_BG);
-	status_bar();
-	{ char w[80], *q = w; if (cl_state == CL_IN) q = put_s(q, "Incoming  "); put_caller(q, cl_peer, 1); if (gfx_text_w(&f_small, w) <= SAFE_W - 12) gfx_text_c(&f_small, SAFE_W / 2, 24, w, C_DIM, C_BG); else text_fit(&f_small, 6, 24, w, C_DIM, C_BG, SAFE_W - 6); }
-	circle(SAFE_W / 2, 80, 64, C_GRAY, C_BG);
-	gfx_icon(SAFE_W / 2 - 15, 65, icons[IC_CONTACTS], ICON_SIZE, C_WHITE, C_GRAY);
-	{ char c8[8], n16[16]; contact_t cc;	// your name for them big, else the callsign, when known
+	cl_cp(r->sub, 80, t);
+	{ char w[80], *q = w; if (cl_state == CL_IN) q = put_s(q, "Incoming  "); put_caller(q, cl_peer, 1); cl_cp(r->head, 96, w); }
+	{ contact_t cc; char c8[8], n16[16];	// your name for them big, else the callsign, when known
 	  if (contacts_find(cl_peer, &cc) >= 0 && cc.name[0]) put_s(t, cc.name);
-	  else if (iddb_find(cl_peer, c8, n16)) { memcpy(t, c8, 8); } else put_u(t, cl_peer, 1, ' '); }
-	gfx_text_c(&f_big, SAFE_W / 2, 116, t, C_TEXT, C_BG);
-	cl_status();
-	cl_bar();
+	  else if (iddb_find(cl_peer, c8, n16)) { memcpy(t, c8, 8); t[8] = 0; } else put_u(t, cl_peer, 1, ' ');
+	  cl_cp(r->big, 24, t); }
+	r->nct = cl_ct_n();
+	for (int k = 0; k < 4 && cl_ctop + k < r->nct; k++) {
+		contact_t c;
+		if (!cl_ct_get(cl_ctop + k, &c)) break;
+		if (c.name[0]) put_s(t, c.name); else put_u(t, c.id, 1, ' ');
+		cl_cp(r->crow[k].a, 24, t);
+		put_u(r->crow[k].b, c.id, 1, ' ');
+	}
+	for (int k = 0; k < 4 && k < cl_nrec; k++) {
+		int i = cl_nrec - 1 - k;
+		put_who(t, cl_rec[i].id);	// a contact's name, the callsign or the ID
+		cl_cp(r->rrow[k].a, 48, t);
+		p = put_s(t, cl_rec[i].kind == 0 ? "Outgoing" : cl_rec[i].kind == 1 ? "Incoming" : "Missed");
+		if (cl_rec[i].secs) { p = put_s(p, "  "); put_mmss(p, cl_rec[i].secs); }
+		cl_cp(r->rrow[k].b, 40, t);
+		r->rrow[k].kind = cl_rec[i].kind;
+	}
 }
-static void call_open(void);
-static void call_draw(void)
-{
-	if (in_call() || cl_state == CL_END) cl_call_draw();
-	else if (cl_tab == 2) cl_contacts_draw();
-	else if (cl_tab) cl_recents_draw();
-	else cl_dial_draw();
-}
+void mod_icon_phone(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_PHONE], ICON_SIZE, fg, bg); }
+void mod_icon_phone_small(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons_small[IC_PHONE], ICON_SMALL, fg, bg); }
+void mod_icon_contacts(int x, int y, color_t fg, color_t bg) { gfx_icon(x, y, icons[IC_CONTACTS], ICON_SIZE, fg, bg); }
+void mod_menu_line(color_t *row, int line, int height, int first, int last, int selected) { menu_line(row, line, height, first, last, selected); }
 
 // ---- the call itself ----
 static void cl_send(char kind)		// busy transmitting: it goes when the transmission ends
@@ -326,7 +201,7 @@ static void call_key(int k)
 		return;
 	}
 	if (cl_state == CL_OUT || cl_state == CL_TALK) {
-		if (k == K_BACK || k == K_OK) { if (rv.tx) radio_ptt(0); cl_hf = 0; cl_send('E'); cl_finish("Call ended", cl_state == CL_TALK ? 0 : 0); }	// (1.5: talking stops first)
+		if (k == K_BACK || k == K_OK) { if (rv.tx) radio_ptt(0); cl_hf = 0; cl_send('E'); cl_end_to = cl_peer; cl_end_ms = 1500; cl_finish("Call ended", cl_state == CL_TALK ? 0 : 0); }	// (1.5: talking stops first)
 		else if (k == K_P1) { cl_mute = !cl_mute; rf_mute(cl_mute); cl_bar(); }
 		else if (k == K_P2 && cl_state == CL_TALK) {	// hands-free talk
 			if (rv.tx) { radio_ptt(0); cl_hf = 0; }
@@ -383,7 +258,7 @@ static void call_key(int k)
 		cl_num = cl_num * 10 + (uint32_t)(k - K_0);
 		int i = k == K_0 ? 10 : k - K_1;
 		int old = cl_hl; cl_hl = i; cl_hl_ms = 0; if (old >= 0) kp_button(old); kp_button(i);
-		cl_number(); bar_pill(B_BACK, "Delete", 0); bar_pill(B_P1, "Group", 0); bar_pill(B_P2, "Private", 0);
+		cl_number();
 		return;
 	}
 	if (k == K_STAR || k == K_HASH) {		// * radio check, # call alert, to the number typed
@@ -393,7 +268,7 @@ static void call_key(int k)
 		if (k == K_STAR) { cl_check_id = cl_num; cl_check_ms = 0; toast("Radio check sent"); } else toast("Call alert sent");
 		return;
 	}
-	if (k == K_BACK) { if (cl_num) { cl_num /= 10; cl_number(); bar_pill(B_BACK, cl_num ? "Delete" : "Exit", 0); bar_pill(B_P1, cl_num ? "Group" : "Recent", 0); bar_pill(B_P2, cl_num ? "Private" : "Redial", 0); } else cl_leave(); return; }
+	if (k == K_BACK) { if (cl_num) { cl_num /= 10; cl_number(); } else cl_leave(); return; }
 	if (k == K_OK) { cl_dial(cl_num); return; }
 }
 // every tick (wherever the radio is): the other radio's signals, the rings, the timer
@@ -413,7 +288,7 @@ static void call_tick(uint32_t ms)
 			uint32_t from = dmr_ev.from; char w[80], *q;
 			int on = settings[SET_DREPLY].v == 0;
 			switch (dmr_ev.kind) {
-			case 'L': case 'Q': dmr_sig.src = from; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = dmr_ev.kind; dmr_sig.seq++; break;
+			case 'L': case 'Q': dmr_sig.src = from; dmr_sig.dst = radio_dmr_id_now(); dmr_sig.kind = dmr_ev.kind; dmr_sig.seq++; break;
 			case 'K': q = put_caller(w, from, 0); put_s(q, " got the call alert"); toast(w); break;
 			case 'C': case 'P':			// answered by itself (DMR replies on), else what would answer it
 				if (!on) { q = put_caller(w, from, 0); put_s(q, dmr_ev.kind == 'C' ? ": private call\nDMR replies: On answers it" : ": radio check\nDMR replies: On answers it"); toast(w); }
@@ -423,13 +298,17 @@ static void call_tick(uint32_t ms)
 	}
 	if (dmr_sig.seq != cl_sig_seq) {
 		cl_sig_seq = dmr_sig.seq;
-		if (dmr_sig.dst == saved.dmr_id && saved.dmr_id) {
+		if (dmr_sig.dst && dmr_sig.dst == radio_dmr_id_now()) {
 			uint32_t from = dmr_sig.src;
 			switch (dmr_sig.kind) {
 			case 'R':
 				if (cl_state == CL_IN && from == cl_peer) cl_ring_at = 0;		// still ringing: keep ringing
+				else if (cl_state == CL_OUT && from == cl_peer) { cl_send('A'); cl_state = CL_TALK; cl_ms = 0; if (here) cl_call_draw(); }	// 1.8: both called each other: that is an answer
 				else if (in_call() && from != cl_peer) { uint32_t p = cl_peer; cl_peer = from; radio_call_signal(from, 'D'); cl_peer = p; }	// busy
-				else if (!in_call() && screen != S_PIN) {
+				else if (screen != S_PIN) {
+					// (1.8 test6: or still "in a call" with this same station: they hung up, that signal was lost, and now they call
+					// again. It was ignored: no call from them got through until a restart)
+					if (cl_state == CL_TALK) { if (rv.tx) radio_ptt(0); cl_hf = 0; cl_finish("Call ended", 1); }
 					if (screen == S_APP) { radio_decoders(0); if (app_id == A_SCOPE || app_id == A_HUNT) scope_stop(); if (app_id == A_TEXT) radio_text_listen(0); }
 					cl_peer = from; cl_state = CL_IN; cl_ms = 0; cl_ring_at = 0; cl_ring_ms = 1000000;
 					if (fm_on) fm_toggle();
@@ -467,6 +346,13 @@ static void call_tick(uint32_t ms)
 		}
 	}
 	if (cl_check_id && (cl_check_ms += ms) > 6000) { char w[80], *q = put_caller(w, cl_check_id, 0); put_s(q, ": no answer"); toast(w); cl_check_id = 0; }
+	// 1.8 test6: the end of the call once more, 1.5 s after the first is out: lost, the other radio stayed in the call
+	if (in_call() || !cl_end_to) {}
+	else if (!rv.tx && !rv.rx) { if (!radio_call_ready()) cl_end_to = 0; else if (cl_end_ms > (int)ms) cl_end_ms -= (int)ms; else { radio_call_signal(cl_end_to, 'E'); cl_end_to = 0; } }
+	if (in_call()) cl_end_to = 0;
+	radio_call_hold(in_call() || cl_end_to != 0);
+	if (cl_state != CL_TALK || rv.rx || rv.tx) cl_quiet = 0;
+	else if ((cl_quiet += (int)ms) > 180000) { cl_finish("Call ended", 1); return; }	// 1.8 test6: 3 minutes with nobody talking
 	if (!in_call() && cl_state != CL_END) return;
 	cl_ms += ms; cl_ring_ms += (int)ms;
 	if (cl_state == CL_END) { if (cl_ms > 1500) { cl_state = CL_DIAL; if (here) call_draw(); } return; }

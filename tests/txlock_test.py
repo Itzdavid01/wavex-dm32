@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The transmit lock (Settings > Transmit lock, the key action 27, the PC link's 'l'): while it is on nothing transmits, whatever asked;
 # off, transmit works as before; it is kept over a restart (a normal build) or comes back on at every start (-DWAVEX_TX_LOCK_AT_START,
-# a test build); turning it on while transmitting stops the transmission; the top bar says NO TX whenever it is on.
-# Runs on the simulator (build/sim, and a second build with the test-build flag); needs make. SET_TXLOCK is Settings row 101.
+# a private test build); turning it on while transmitting stops the transmission; the top bar says NO TX whenever it is on.
+# Runs on the simulator (build/sim, and a second build with the private-build flag); needs make. SET_TXLOCK is Settings row 101.
 import os, subprocess, sys, tempfile
 SIM = os.environ.get("SIM", "build/sim"); W, H = 240, 320; ROW = 101; KEYACT = 27
 fails = 0
@@ -67,17 +67,17 @@ o = sim("txlock:? PTT t:300 txst", setload = sf)
 check(f(o, 0) == "0" and f(o, 1) == "1", "normal build: Off is kept over a restart too")
 o = sim("txlock:1 saveset:%s" % sf); o = sim("txlock:?", setload = sf)
 check(f(o, 0) == "0", "the PC link's 'l' is not kept over a restart")
-# a test build: on at every start, whatever was kept
+# a private test build: on at every start, whatever was kept
 out = "build/sim_txlock"
 cmd = subprocess.run(["make", "-s", "-n", "sim", "EXTRA=-DWAVEX_TX_LOCK_AT_START"], stdout = subprocess.PIPE, check = True, text = True).stdout
 cmd = cmd.replace("-o build/sim ", "-o %s " % out)
 if subprocess.run(cmd, shell = True, stdout = subprocess.DEVNULL, stderr = subprocess.DEVNULL).returncode != 0: check(False, "the simulator builds with -DWAVEX_TX_LOCK_AT_START")
 else:
     o = sim("txlock:? PTT t:300 txst", exe = out)
-    check(f(o, 0) == "1" and f(o, 1) == "0", "test build: fresh start is locked, PTT refused")
+    check(f(o, 0) == "1" and f(o, 1) == "0", "private test build: fresh start is locked, PTT refused")
     o = sim("set:%d,0 txlock:? PTT t:300 txst saveset:%s" % (ROW, sf), exe = out)
-    check(f(o, 0) == "0" and f(o, 1) == "1", "test build: turned Off by hand, it transmits")
+    check(f(o, 0) == "0" and f(o, 1) == "1", "private test build: turned Off by hand, it transmits")
     o = sim("txlock:?", exe = out, setload = sf)
-    check(f(o, 0) == "1", "test build: Off was saved, and the next start is locked all the same")
+    check(f(o, 0) == "1", "private test build: Off was saved, and the next start is locked all the same")
     check(bar_red(out) > 30, "  and the top bar says NO TX")
 sys.exit(1 if fails else 0)

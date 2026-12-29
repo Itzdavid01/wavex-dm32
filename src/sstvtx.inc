@@ -52,25 +52,23 @@ static void sx_preview(void)		// the frame as it will go, 220 wide in the pictur
 	if (rows < SSTV_H) gfx_fill(0, SSTV_Y + rows, SSTV_W, SSTV_H - rows, RGB(0, 0, 0));
 	sx_drawn = sx_frame();
 }
-static void sx_draw(int full)
+static void sx_draw(int full) { mod_of(A_SSTV)->draw(full ? 3 : 4); }	// (the page: src/rust/sstv.rs, what it says: mod_sx_get)
+void mod_sx_preview(void) { sx_preview(); }
+void mod_sx_get(mod_sx_t *r, int full)
 {
-	char t[80], *p;
-	if (full || sx_drawn != sx_frame()) { app_title("SSTV send"); sx_preview(); }
-	else { gfx_fill(0, 0, SAFE_W, SSTV_Y, C_BG); status_bar(); gfx_text_c(&f_big, SAFE_W / 2, 19, "SSTV send", C_TEXT, C_BG); }
-	gfx_fill(0, SSTV_Y + SSTV_H, SAFE_W, SAFE_H - SSTV_Y - SSTV_H, C_BG);
-	gfx_text(&f_small, 8, 231, sstvtx_name(sx_mode), C_TEXT, C_BG);
+	char t[48], *p;
+	memset(r, 0, sizeof *r);
+	r->redo = full || sx_drawn != sx_frame();
+	{ const char *s = sstvtx_name(sx_mode); int i = 0; while (s[i] && i < 23) { r->name[i] = s[i]; i++; } }
 	p = put_u(t, (sstvtx_ms(sx_mode) + 999u) / 1000u, 1, ' '); put_s(p, " s");
-	gfx_text_r(&f_small, SAFE_W - 8, 231, t, C_DIM, C_BG);
+	{ int i = 0; while (t[i] && i < 15) { r->secs[i] = t[i]; i++; } }
 	int pic = sx_picture();
-	const char *pn = pic == SSTVTX_WHOLE ? "Start-up, whole" : pic == SSTVTX_FILL ? "Start-up, filled" : "Test card";
-	int x = gfx_text(&f_small, 8, 250, pn, C_TEXT, C_BG);
-	{ char c[10]; int n = 0; while (n < 9 && saved.call[n]) { c[n] = saved.call[n]; n++; } c[n] = 0;	// (your callsign, when it fits)
-	  if (x + 8 + gfx_text_w(&f_small, c) <= SAFE_W - 8) gfx_text_r(&f_small, SAFE_W - 8, 250, c, C_DIM, C_BG); }
-	const char *w = sx_why();
-	if (w[0]) text_fit(&f_tiny, 8, 271, w, C_ORANGE, C_BG, SAFE_W - 8);
-	else if (sx_last[0]) text_fit(&f_tiny, 8, 271, sx_last, C_TEXT, C_BG, SAFE_W - 8);
-	else { p = put_freq(t, radio_tx_hz(), 4); put_s(p, " MHz"); text_fit(&f_tiny, 8, 271, t, C_TEXT, C_BG, SAFE_W - 8); }
-	gfx_text_c(&f_tiny, SAFE_W / 2, 289, "Up Dn: mode  *: picture  OK #: send", C_DIM, C_BG);
+	{ const char *pn = pic == SSTVTX_WHOLE ? "Start-up, whole" : pic == SSTVTX_FILL ? "Start-up, filled" : "Test card"; int i = 0; while (pn[i]) { r->pic[i] = pn[i]; i++; } }
+	{ int n = 0; while (n < 9 && saved.call[n]) { r->call[n] = saved.call[n]; n++; } }	// (your callsign, when it fits)
+	const char *w = sx_why(), *m = w;
+	r->orange = w[0] != 0;
+	if (!w[0]) { if (sx_last[0]) m = sx_last; else { p = put_freq(t, radio_tx_hz(), 4); put_s(p, " MHz"); m = t; } }
+	{ int i = 0; while (m[i] && i < 47) { r->msg[i] = m[i]; i++; } }
 }
 static void sx_open(void)
 {
@@ -158,7 +156,7 @@ static int sx_key(int k)		// 1: taken (every key is, on this page)
 	if (k == K_BACK) {			// the receive page again, the decoder listening
 		sx_on = 0;
 		sstv_reset(); radio_decoders(DEC_SSTV);
-		sstv_fresh = 1; sstv_draw();
+		sstv_fresh = 1; { const module_t *m = mod_of(A_SSTV); if (m) m->draw(1); }
 		return 1;
 	}
 	if (k == K_UP || k == K_DOWN) { sx_mode = (uint8_t)((sx_mode + (k == K_DOWN ? 1 : SSTVTX_NMODES - 1)) % SSTVTX_NMODES); sx_last[0] = 0; sx_draw(0); return 1; }

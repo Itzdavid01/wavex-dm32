@@ -61,10 +61,13 @@ static void text_key(int k)
 	if (k >= K_0 && k <= K_9) { mod_comp_tap(k - K_0); mod_comp_draw(""); return; }
 	mod_comp_untap();
 	if (k == K_P1 || k == K_P2) {
-		static const char *const quick[] = { "OK", "YES", "NO", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD", "73" };
-		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]);
+		// 1.8 (EA7JRS, PR #233): the common replies, plus ham standard messages (Q codes); after them (#189) "MY POSITION"
+		static const char *const quick[] = { "OK", "YES", "NO", "73", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD",
+			"QRZ?", "QRL?", "QSY", "QRX", "QRT", "QRV", "THANKS", "URGENT" };
+		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]) + 1;
 		qi = k == K_P2 ? (qi + 1) % nq : (qi + nq - 1) % nq;
-		mod_comp_set(quick[qi]);
+		if (qi == nq - 1) { if (!mod_quick_pos()) { mod_comp_draw(""); ui_toast("My position: needs a GPS fix"); return; } }
+		else mod_comp_set(quick[qi]);
 		mod_comp_draw(""); return;
 	}
 	if ((k == K_STAR || k == K_HASH) && mod_comp_len()) { mod_comp_del(); mod_comp_draw(mod_rv_mode() == 1 ? "Type a DMR text" : "Type a text"); return; }

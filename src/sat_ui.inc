@@ -94,16 +94,6 @@ static void sats_open(int sel)
 	list_set(NSATS, sel, sat_row); lst_small = 1;
 	sat_sort();
 }
-static void sat_hint(void)		// under the list: what OK does, or that the orbit data is old
-{
-	char t[40], *p;
-	int old = 0, y = LIST_Y + LROWS * LROW_H + 8;
-	if (gps.have_time) for (int i = 0; i < NSATS; i++) { int a = sats_age_days(i, jd_now()); if (a > old) old = a; }
-	gfx_fill(0, y, SAFE_W, 14, C_BG);
-	if (old > SAT_OLD) { p = put_s(t, "Orbit data "); p = put_u(p, (uint32_t)old, 1, ' '); put_s(p, " days old: update it"); gfx_text_c(&f_tiny, SAFE_W / 2, y, t, C_ORANGE, C_BG); }
-	else gfx_text_c(&f_tiny, SAFE_W / 2, y, "OK: pass, sky, pointing and tuning", C_DIM, C_BG);
-}
-
 // ---- the work between ticks: the path of the pass, then the two passes after it, then everybody's next pass ----
 static void sat_work(void)
 {
@@ -164,48 +154,40 @@ static int sat_when(char *lab, char *val, double now)
 	put_s(lab, c ? "AOS IN" : "LOS IN"); *put_cd(val, (c ? ps->rise_jd : ps->set_jd) - now) = 0;
 	return 1;
 }
-static void sat_page_data(int full, const look_t *L, double now)
+static void sat_data_get(mod_sat_t *r, const look_t *L, double now)	// the figures page's lines (sat_line: y, left, its colour, right, its colour)
 {
-	char t[48], r[24], *p;
+	char t[48], rr[24], *p;
 	const satdef_t *d = &satdefs[sat_view];
 	const pass_t *ps = &passes[sat_view];
-	if (full) gfx_round(CARD_X, 52, CARD_W, 212, 14, C_CARD, C_BG);
-	gfx_fill(12, 58, 198, 34, C_CARD);
-	p = put_s(t, "Az "); p = put_u(p, (uint32_t)L->az, 1, ' '); p = put_s(p, "   El ");
+	p = put_s(r->azel, "Az "); p = put_u(p, (uint32_t)L->az, 1, ' '); p = put_s(p, "   El ");
 	if (L->el < 0) { *p++ = '-'; p = put_u(p, (uint32_t)(-L->el), 1, ' '); } else p = put_u(p, (uint32_t)L->el, 1, ' ');
-	gfx_text(&f_big, 16, 58, t, L->el > 0 ? C_GREEN : C_TEXT, C_CARD);
-	p = put_u(t, (uint32_t)L->range_km, 1, ' '); put_s(p, " km");
-	int rr = (int)(L->rate_kms * 1000); p = put_s(r, rr < 0 ? "-" : "+"); p = put_u(p, (uint32_t)(rr < 0 ? -rr : rr), 1, ' '); put_s(p, " m/s");
-	sat_line(94, t, C_DIM, r, C_DIM);
+	r->azel_col = L->el > 0 ? C_GREEN : C_TEXT;
+	p = put_u(r->range, (uint32_t)L->range_km, 1, ' '); put_s(p, " km");
+	int rt = (int)(L->rate_kms * 1000); p = put_s(r->rate, rt < 0 ? "-" : "+"); p = put_u(p, (uint32_t)(rt < 0 ? -rt : rt), 1, ' '); put_s(p, " m/s");
 	uint32_t dn = (uint32_t)((int32_t)doppler(d->down, L->rate_kms, 0) + sat_trim), up = doppler(d->up, L->rate_kms, 1);
-	gfx_fill(12, 114, 198, 50, C_CARD);
-	p = put_s(t, "RX "); put_freq(p, dn, 4); gfx_text(&f_med, 16, 114, t, C_TEXT, C_CARD);
-	put_shift(r, dn, (uint32_t)((int32_t)d->down + sat_trim)); gfx_text_r(&f_small, 204, 118, r, C_CYAN, C_CARD);
-	p = put_s(t, "TX "); put_freq(p, up, 4); gfx_text(&f_med, 16, 139, t, C_TEXT, C_CARD);
-	put_shift(r, up, d->up); gfx_text_r(&f_small, 204, 143, r, C_CYAN, C_CARD);
+	p = put_s(r->rx, "RX "); put_freq(p, dn, 4);
+	put_shift(r->rx_shift, dn, (uint32_t)((int32_t)d->down + sat_trim));
+	p = put_s(r->tx, "TX "); put_freq(p, up, 4);
+	put_shift(r->tx_shift, up, d->up);
 	int c = sat_class(sat_view, now);
 	char lab[12], val[12];
 	if (sat_when(lab, val, now)) {
-		p = put_s(t, c ? "AOS in " : "LOS in "); put_s(p, val);
-		p = put_s(r, "max "); put_deg(p, ps->max_el);
-		sat_line(166, t, c ? C_CYAN : C_GREEN, r, ps->max_el < 10.0 ? C_DIM : C_TEXT);
-		p = put_local(t, ps->rise_jd); p = put_s(p, " - "); p = put_local(p, ps->set_jd); *p = 0;
-		p = put_u(r, (uint32_t)((ps->set_jd - ps->rise_jd) * 1440.0 + 0.5), 1, ' '); put_s(p, " min");
-		sat_line(184, t, C_TEXT, r, C_DIM);
-		p = put_s(t, "Az "); p = put_u(p, (uint32_t)ps->rise_az, 1, ' '); p = put_s(p, " > "); p = put_u(p, (uint32_t)ps->max_az, 1, ' '); p = put_s(p, " > "); *put_u(p, (uint32_t)ps->set_az, 1, ' ') = 0;
-		sat_line(202, t, C_DIM, 0, 0);
-		p = put_s(t, "Then ");
+		r->when = 1;
+		p = put_s(r->l1, c ? "AOS in " : "LOS in "); put_s(p, val);
+		p = put_s(r->l1r, "max "); put_deg(p, ps->max_el);
+		r->l1_col = c ? C_CYAN : C_GREEN; r->l1r_col = ps->max_el < 10.0 ? C_DIM : C_TEXT;
+		p = put_local(r->l2, ps->rise_jd); p = put_s(p, " - "); p = put_local(p, ps->set_jd); *p = 0;
+		p = put_u(r->l2r, (uint32_t)((ps->set_jd - ps->rise_jd) * 1440.0 + 0.5), 1, ' '); put_s(p, " min");
+		p = put_s(r->l3, "Az "); p = put_u(p, (uint32_t)ps->rise_az, 1, ' '); p = put_s(p, " > "); p = put_u(p, (uint32_t)ps->max_az, 1, ' '); p = put_s(p, " > "); *put_u(p, (uint32_t)ps->set_az, 1, ' ') = 0;
+		p = put_s(r->l4, "Then ");
 		for (int k = 0; k < 2; k++) if (sat_nx[k].state == 2) { p = put_local(p, sat_nx[k].rise_jd); *p++ = ' '; *p++ = '('; p = put_u(p, (uint32_t)(sat_nx[k].max_el + 0.5), 1, ' '); p = put_s(p, ")  "); }
 		if (sat_nx[0].state != 2) put_s(p, sat_nxi >= 2 ? "no more today" : "...");
-		sat_line(220, t, C_DIM, 0, 0);
-	} else {
-		sat_line(166, c == 3 ? "No pass in the next day" : "Looking for the pass...", C_DIM, 0, 0);
-		gfx_fill(12, 184, 198, 54, C_CARD);
-	}
+	} else put_s(r->l1, c == 3 ? "No pass in the next day" : "Looking for the pass...");
 	int age = sats_age_days(sat_view, now);
-	p = put_s(r, "data "); p = put_u(p, (uint32_t)age, 1, ' '); put_s(p, " d");
-	sat_line(240, d->note, C_DIM, r, age > SAT_OLD ? C_ORANGE : C_DIM);
-	sat_status(268, C_BG);
+	strcpy(r->note, d->note);
+	p = put_s(rr, "data "); p = put_u(p, (uint32_t)age, 1, ' '); put_s(p, " d"); strcpy(r->age, rr);
+	r->age_col = age > SAT_OLD ? C_ORANGE : C_DIM;
+	(void)t;
 }
 // The sky: north up, the horizon on the rim, rings at 30 and 60 degrees; the path of the pass from green (rise) to red (set)
 static void sat_sky_xy(int cx, int cy, int r, int az, int el, int *x, int *y) { nav_at(cx, cy, az, r * (90 - (el < 0 ? 0 : el)) / 90, 0, x, y); }
@@ -293,53 +275,75 @@ static void sat_page_point(int full, const look_t *L, double now)
 	nav_row(2, "", t, up ? C_TEXT : C_DIM);
 	sat_status(215 + 3 * 18, C_CARD);
 }
-static void sat_detail(int full)
+void mod_sat_get(mod_sat_t *r)
 {
-	static const char *const hint[3] = { "Up Dn: sky, pointing   * #: trim", "Up Dn: pointing, figures  * #: trim", "Up Dn: figures, sky   * #: trim" };
-	if (full) {
-		app_title(satdefs[sat_view].name);
-		gfx_fill(0, 48, SAFE_W, 246, C_BG);
+	char t[40], *p;
+	memset(r, 0, sizeof *r);
+	r->view = sat_view; r->page = sat_page; r->tuned = sat_tuned; r->ready = sat_ready();
+	if (sat_view < 0) {		// the list: under it what OK does, or that the orbit data is old
+		int old = 0;
+		if (gps.have_time) for (int i = 0; i < NSATS; i++) { int a = sats_age_days(i, jd_now()); if (a > old) old = a; }
+		if (old > SAT_OLD) { p = put_s(t, "Orbit data "); p = put_u(p, (uint32_t)old, 1, ' '); put_s(p, " days old: update it"); strcpy(r->hint, t); r->hint_orange = 1; }
+		else strcpy(r->hint, "OK: pass, sky, pointing and tuning");
+		return;
 	}
-	if (!sat_ready()) { if (full) { gfx_round(CARD_X, 52, CARD_W, 212, 14, C_CARD, C_BG); gfx_text_c(&f_small, SAFE_W / 2, 120, "Needs a GPS fix once", C_DIM, C_CARD); } return; }
-	if (full) gfx_text_c(&f_tiny, SAFE_W / 2, 294, !sat_page && satdefs[sat_view].tone ? "Up Dn: sky  * #: trim  0: 74.4 Hz" : hint[sat_page], C_DIM, C_BG);
+	strcpy(r->name, satdefs[sat_view].name);
+	r->tone = satdefs[sat_view].tone != 0;
+	if (!r->ready) return;
 	look_t L;
 	double now = jd_now();
 	look(&sats[sat_view], now, obs_lat(), obs_lon(), obs_alt(), &L);
 	sat_follow(&L, 0);
-	if (sat_page == 1) sat_page_sky(full, &L, now); else if (sat_page == 2) sat_page_point(full, &L, now); else sat_page_data(full, &L, now);
+	if (sat_page == 0) sat_data_get(r, &L, now);
+	if (!sat_tuned) { strcpy(r->st, "OK: tune the radio"); r->st_col = 0; }
+	else {
+		p = put_s(t, "Following Doppler");
+		if (sat_trim) { p = put_s(p, " "); *p++ = sat_trim < 0 ? '-' : '+'; p = put_u(p, (uint32_t)(sat_trim < 0 ? -sat_trim : sat_trim) / 1000, 1, ' '); *p++ = '.'; p = put_u(p, (uint32_t)(sat_trim < 0 ? -sat_trim : sat_trim) / 100 % 10, 1, '0'); *p++ = 'k'; *p = 0; }
+		if (sat_arm && satdefs[sat_view].tone) put_s(p, " T74.4");
+		strcpy(r->st, t); r->st_col = 1;
+	}
 }
-static void sats_draw(void)
+void mod_sat_extra(int full)	// the sky and pointing pages (the dial's drawing is the firmware's, as the GPS compass is)
 {
-	if (sat_view >= 0) { sat_detail(1); return; }
-	sat_sort();
-	list_draw("Satellites", "");
-	sat_hint();
+	look_t L;
+	double now = jd_now();
+	look(&sats[sat_view], now, obs_lat(), obs_lon(), obs_alt(), &L);
+	if (sat_page == 1) sat_page_sky(full, &L, now); else sat_page_point(full, &L, now);
 }
-static void sats_refresh(void)		// every second or so
+void mod_sat_open(void) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
+void mod_sat_sort(void) { sat_sort(); }
+int mod_sat_back(void)		// Back out of a satellite to the list (1: draw it)
 {
-	if (sat_view >= NSATS) { sat_view = -1; sat_tuned = 0; sats_open(0); sats_draw(); return; }	// (a new list came from the website)
-	if (sat_view >= 0) { sat_detail(0); return; }
-	if (sat_sort()) { sats_draw(); return; }
+	if (sat_view < 0) return 0;
+	int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i);
+	return 1;
+}
+int mod_sat_plan(void)		// every second or so: 0 nothing, 1 the whole screen, 2 the satellite's lines
+{
+	if (sat_view >= NSATS) { sat_view = -1; sat_tuned = 0; sats_open(0); return 1; }	// (a new list came from the website)
+	if (sat_view >= 0) return 2;
+	if (sat_sort()) return 1;
 	for (int i = lst_top; i < lst_top + LROWS && i < NSATS; i++) list_row(i);
+	return 0;
 }
-static void sats_key(int k)
+int mod_sat_key(int k)		// 0 nothing to draw, 1 the whole screen, 2 the satellite's lines
 {
 	if (sat_view < 0) {
 		if (k == K_OK && NSATS) {
 			sat_view = sat_ord[lst_i]; sat_tuned = 0; sat_page = 0; sat_trim = 0; sat_arm = 0; sat_dn = sat_up = 0;
 			sat_base = 0; trk_n = 0; sat_nxi = -1; sat_nx[0].state = sat_nx[1].state = 0;
-			sats_draw(); return;
+			return 1;
 		}
 		list_key(k);
-		return;
+		return 0;
 	}
 	look_t L;
 	int force = 0;
-	if (k == K_UP || k == K_DOWN) { sat_page = (uint8_t)((sat_page + (k == K_DOWN ? 1 : 2)) % 3); sat_detail(1); return; }
+	if (k == K_UP || k == K_DOWN) { sat_page = (uint8_t)((sat_page + (k == K_DOWN ? 1 : 2)) % 3); return 1; }
 	if (k == K_OK) { radio_sat_begin(); sat_tuned = 1; force = 1; }	// (FM; Back puts back what the radio was on)
 	else if (k == K_STAR || k == K_HASH) { int v = sat_trim + (k == K_HASH ? 500 : -500); sat_trim = (int16_t)(v > 5000 ? 5000 : v < -5000 ? -5000 : v); force = 1; }
 	else if (k == K_0 && satdefs[sat_view].tone) { sat_arm = !sat_arm; force = 1; toast(sat_arm ? "Tone 74.4 Hz (arms SO-50)" : "The satellite's tone"); }
-	else return;
+	else return 0;
 	if (sat_ready()) { look(&sats[sat_view], jd_now(), obs_lat(), obs_lon(), obs_alt(), &L); sat_follow(&L, force); }
-	sat_detail(0);
+	return 2;
 }

@@ -42,22 +42,23 @@ static int sv_same(const ssdv_info_t *a, const ssdv_info_t *b)
 {
 	return a->image_id == b->image_id && a->width == b->width && a->height == b->height && a->mode == b->mode && !strcmp(a->call, b->call);
 }
-static void sv_info_draw(void)
+static void sv_info_draw(void)	// the lines under the picture: the module draws them (draw(2))
 {
-	char t[64], *p;
-	gfx_fill(0, SV_Y + SV_H + 2, SAFE_W, 320 - (SV_Y + SV_H + 2), C_BG);
+	const module_t *m = mod_of(A_SSDV);
+	if (m) m->draw(2);
+}
+void mod_ssdv_get(mod_ssdv_t *r)
+{
+	char *p;
+	memset(r, 0, sizeof *r);
+	r->on = sv_on; r->done = sv_on && ssdv_dec_done();
 	if (sv_on) {
-		p = put_s(t, sv_img.call); p = put_s(p, "   #"); p = put_u(p, sv_img.image_id, 1, ' '); p = put_s(p, "   ");
+		p = put_s(r->l1, sv_img.call); p = put_s(p, "   #"); p = put_u(p, sv_img.image_id, 1, ' '); p = put_s(p, "   ");
 		p = put_u(p, sv_img.width, 1, ' '); *p++ = 'x'; put_u(p, sv_img.height, 1, ' ');
-		gfx_text_c(&f_small, SAFE_W / 2, SV_Y + SV_H + 6, t, C_TEXT, C_BG);
-		p = put_u(t, sv_npk, 1, ' '); put_s(p, ssdv_dec_done() ? " packets, complete" : " packets");
-		gfx_text_c(&f_tiny, SAFE_W / 2, SV_Y + SV_H + 28, t, ssdv_dec_done() ? C_GREEN : C_DIM, C_BG);
-	} else gfx_text_c(&f_small, SAFE_W / 2, SV_Y + SV_H + 6, "Listening for SSDV pictures", C_DIM, C_BG);
-	p = put_freq(t, rv.hz, 4); p = put_s(p, sv_hz[sv_fi] ? " MHz  " : " yours  "); p = put_u(p, (uint32_t)sv_baud, 1, ' ');
+		p = put_u(r->l2, sv_npk, 1, ' '); put_s(p, ssdv_dec_done() ? " packets, complete" : " packets");
+	}
+	p = put_freq(r->l3, rv.hz, 4); p = put_s(p, sv_hz[sv_fi] ? " MHz  " : " yours  "); p = put_u(p, (uint32_t)sv_baud, 1, ' ');
 	p = put_s(p, " Bd  "); p = put_u(p, ssdvrx_good + ssdvrx_fixed, 1, ' '); p = put_s(p, " ok "); put_u(p, ssdvrx_bad, 1, ' ');
-	gfx_text_c(&f_tiny, SAFE_W / 2, 262, t, C_CYAN, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 280, "P1 P2: frequency   *: 4800 / 2400 Bd", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 296, "0: clear the picture", C_DIM, C_BG);
 }
 static void sv_new_image(const ssdv_info_t *i)
 {
@@ -66,10 +67,8 @@ static void sv_new_image(const ssdv_info_t *i)
 	ssdv_dec_reset();
 	gfx_fill(SV_X, SV_Y, SV_W, SV_H, C_CARD);
 }
-static void sv_draw(void)		// the whole screen: the picture again from flash
+int mod_ssdv_replay(void)		// the picture again from flash, into the area the screen has cleared; 1 when there is one
 {
-	app_title("SSDV");
-	gfx_fill(SV_X, SV_Y, SV_W, SV_H, C_CARD);
 	sv_on = 0; sv_npk = 0; ssdv_dec_reset();
 	uint8_t p[SSDV_PKT];
 	for (int k = 0; k < 112; k++) {
@@ -81,8 +80,7 @@ static void sv_draw(void)		// the whole screen: the picture again from flash
 		sv_got[k >> 3] |= (uint8_t)(1 << (k & 7)); sv_npk++;
 		ssdv_dec_packet(p, sv_px);
 	}
-	if (!sv_on) gfx_text_c(&f_small, SV_X + SV_W / 2, SV_Y + SV_H / 2 - 8, "No picture yet", C_DIM, C_CARD);
-	sv_info_draw();
+	return sv_on;
 }
 static void sv_take(const uint8_t *pk)	// a packet off the air: keep it, draw it
 {
@@ -105,12 +103,11 @@ static void ssdv_tick(void)
 	while (ssdvrx_take(p)) { sv_take(p); any = 1; }
 	if (any && screen == S_APP && app_id == A_SSDV) sv_info_draw();
 }
-static void ssdv_open(void)
+void mod_ssdv_start(void)		// the app is drawn: the radio on the frequency, listening
 {
 	if (!sv_moved) { sv_moved = 1; sv_pv = radio_is_vfo(); sv_pz = radio_zone(); sv_pi = radio_index(); sv_ph = rv.hz; }
 	radio_vfo(sv_freq());
 	radio_ssdv(sv_baud);
-	sv_draw();
 }
 static void ssdv_leave(void)
 {
@@ -120,9 +117,10 @@ static void ssdv_leave(void)
 	if (rf.hz != sv_freq()) return;		// tuned elsewhere meanwhile: leave it there
 	if (sv_pv) radio_vfo(sv_ph); else radio_select(sv_pz, sv_pi);
 }
-static void ssdv_key(int k)
+int mod_ssdv_key(int k)		// 0 nothing to draw, 1 the lines under the picture, 2 the whole screen
 {
-	if (k == K_P1 || k == K_P2) { sv_fi = (sv_fi + (k == K_P2 ? 1 : NSV - 1)) % NSV; radio_vfo(sv_freq()); sv_info_draw(); return; }
-	if (k == K_STAR) { sv_baud = sv_baud == 4800 ? 2400 : 4800; radio_ssdv(0); radio_ssdv(sv_baud); sv_info_draw(); return; }
-	if (k == K_0) { for (int s = 0; s < 7; s++) flash_erase(FLASH_SSDV + 4096u * (uint32_t)s); sv_on = 0; sv_draw(); return; }
+	if (k == K_P1 || k == K_P2) { sv_fi = (sv_fi + (k == K_P2 ? 1 : NSV - 1)) % NSV; radio_vfo(sv_freq()); return 1; }
+	if (k == K_STAR) { sv_baud = sv_baud == 4800 ? 2400 : 4800; radio_ssdv(0); radio_ssdv(sv_baud); return 1; }
+	if (k == K_0) { for (int s = 0; s < 7; s++) flash_erase(FLASH_SSDV + 4096u * (uint32_t)s); sv_on = 0; return 2; }
+	return 0;
 }

@@ -15,7 +15,7 @@ const K_DOWN: c_int = 16;
 const K_P1: c_int = 17;
 const K_P2: c_int = 18;
 const KEYACT_QMENU: c_int = 21;
-const QMSLOT_N: c_int = 24;
+const QMSLOT_N: c_int = 25;
 const SAFE_W: c_int = 220;
 
 #[repr(C)]
@@ -42,12 +42,12 @@ macro_rules! z {
         concat!($s, "\0").as_ptr().cast::<c_char>()
     };
 }
-struct Names([*const c_char; 26]);
+struct Names([*const c_char; 29]);
 unsafe impl Sync for Names {}
 static SHORT: Names = Names([
     z!(""), z!("FM radio"), z!("Light"), z!("Monitor"), z!("Scan"), z!("Call"), z!("S-meter"), z!("VFO/Chan"), z!("Zone +"),
     z!("Power"), z!("Lock"), z!("Dual"), z!("Text"), z!("GPS"), z!("Weather"), z!("Find"), z!("Quick"), z!("Zone -"),
-    z!("Contact +"), z!("Contact -"), z!("Contact"), z!(""), z!(""), z!("Slot"), z!("Color"), z!("RAN"),
+    z!("Contact +"), z!("Contact -"), z!("Contact"), z!(""), z!(""), z!("Slot"), z!("Color"), z!("RAN"), z!(""), z!(""), z!("Set NAC"),
 ]);
 const DEFAULT: [c_int; 9] = [4, 3, 2, 11, 9, 8, 20, 10, 1];
 
@@ -58,8 +58,11 @@ fn action(i: c_int) -> c_int {
     if v == 0 {
         v = DEFAULT[i as usize];
     }
-    if v >= KEYACT_QMENU && v < QMSLOT_N {
+    if v >= KEYACT_QMENU && v < QMSLOT_N - 1 {
         return v + 2;
+    }
+    if v == QMSLOT_N - 1 {
+        return 28; // slot 24: Set NAC (key action 28)
     }
     if v >= 1 && v < KEYACT_QMENU { v } else { DEFAULT[i as usize] }
 }

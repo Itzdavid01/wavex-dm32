@@ -6,7 +6,7 @@
 #include "mod.h"
 #include "ui.h"
 
-static int ts_ms, ts_dbm = -160;
+static int ts_dbm = -160;
 static void tone_draw(int full)
 {
 	char t[80], *p;
@@ -28,7 +28,7 @@ static void tone_draw(int full)
 	} else if (kind == 2) {
 		gfx_text_c(mod_small, SAFE_W / 2, 92, "DCS found", C_GREEN, C_CARD);
 		gfx_text_c(mod_big, SAFE_W / 2, 116, t, C_TEXT, C_CARD);
-	} else if (ts_dbm < -112) {
+	} else if (!mod_tone_signal()) {
 		gfx_text_c(mod_small, SAFE_W / 2, 110, "Waiting for a signal", C_DIM, C_CARD);
 	} else {
 		gfx_text_c(mod_small, SAFE_W / 2, 92, "Listening", C_ORANGE, C_CARD);
@@ -41,15 +41,12 @@ static void tone_draw(int full)
 		gfx_text_c(mod_tiny, SAFE_W / 2, 178, t, C_DIM, C_CARD);
 	}
 }
-static void tone_open(void) { mod_tone_start(); ts_ms = 0; ts_dbm = -160; }
+static void tone_open(void) { mod_tone_start(); ts_dbm = -160; }
 static void tone_tick(uint32_t ms)
 {
-	static uint8_t shown; static uint16_t shown_w;
 	if (!mod_tone_here()) return;
-	if ((ts_ms += (int)ms) < 250) return;
-	ts_ms = 0;
-	char t[16]; int w; int d = mod_level(); int kind = mod_tone_found(t, &w);
-	if (d != ts_dbm || kind != shown || w != shown_w) { ts_dbm = d; shown = (uint8_t)kind; shown_w = (uint16_t)w; tone_draw(0); }
+	int d = ts_dbm;
+	if (mod_tone_poll((int)ms, &d)) { ts_dbm = d; tone_draw(0); }
 }
 static void tone_key(int k)
 {

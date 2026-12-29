@@ -96,5 +96,32 @@ check "  opened some other way: the message" "$(run $less "open:237 msg app")" "
 build $less TRACKAPP
 check "without TRACKAPP (a Tools row): the app screen is the same" "$(run $less apps)" "$ALL"
 check "  opened some other way: the message" "$(run $less "open:240 msg app")" "Not in this firmware|home|"
+build $less RADIOCHK
+check "without RADIOCHK (a Tools row): the app screen is the same" "$(run $less apps)" "$ALL"
+check "  opened some other way: the message" "$(run $less "open:219 msg app")" "Not in this firmware|home|"
+build $less DMRCHK
+check "without DMRCHK (a Tools row): the app screen is the same" "$(run $less apps)" "$ALL"
+check "  opened some other way: the message" "$(run $less "open:244 msg app")" "Not in this firmware|home|"
+build $less GPS
+check "without GPS (an Apps tile): GPS gone" "$(run $less apps)" "$(echo "$ALL" | sed 's/GPS //')"
+check "  opened some other way: the message" "$(run $less "open:217 msg app")" "Not in this firmware|home|"
+build $less CLOCK
+check "without CLOCK (an Apps tile): CLOCK gone" "$(run $less apps)" "$(echo "$ALL" | sed 's/CLOCK //')"
+check "  opened some other way: the message" "$(run $less "open:214 msg app")" "Not in this firmware|home|"
+build $less P25
+check "without P25 (a Digital row): the app screen is the same" "$(run $less apps)" "$ALL"
+check "  opened some other way: the message" "$(run $less "open:200 msg app")" "Not in this firmware|home|"
+build $less PAGER
+check "without PAGER (an Apps tile): PAGER gone" "$(run $less apps)" "$(echo "$ALL" | sed 's/PAGER //')"
+check "  opened some other way: the message" "$(run $less "open:212 msg app")" "Not in this firmware|home|"
+build $less WIRESX
+check "without WIRESX (a Digital row): the app screen is the same" "$(run $less apps)" "$ALL"
+check "  opened some other way: the message" "$(run $less "open:234 msg app")" "Not in this firmware|home|"
+build $less WEATHER
+check "without WEATHER (an Apps tile): WEATHER gone" "$(run $less apps)" "$(echo "$ALL" | sed 's/WEATHER //')"
+check "  opened some other way: the message" "$(run $less "open:209 msg app")" "Not in this firmware|home|"
+build $less FM
+check "without FM (an Apps tile): FM gone" "$(run $less apps)" "$(echo "$ALL" | sed 's/FM //')"
+check "  opened some other way: the message" "$(run $less "open:211 msg app")" "Not in this firmware|home|"
 rm -f build/sim_h
 [ $fails = 0 ] && echo "features left out: all passed" || { echo "features left out: $fails failed"; exit 1; }

@@ -34,6 +34,54 @@ static const struct { uint8_t app, action; const module_t *m; } mods[] = {	// it
 #ifndef WAVEX_NO_SSTV
 	{ A_IMAGES, 0, &images_module },
 #endif
+	{ A_NUMENT, 0, &nument_module },
+	{ A_MSGS, 0, &msgs_module },
+	{ A_INBOX, 0, &inbox_module },
+	{ A_MORSE, 0, &morse_module },
+	{ A_CALL, 0, &call_module },
+	{ A_GW, 0, &gw_module },
+	{ A_APRS, 0, &aprs_module },
+	{ A_CHATS, 0, &chats_module },
+#ifndef WAVEX_NO_GAMES
+	{ A_GAME, 0, &games_module },
+#endif
+#ifndef WAVEX_NO_SSTV
+	{ A_SSTV, 0, &sstv_module },
+	{ A_SSDV, 0, &ssdv_module },
+#endif
+#ifndef WAVEX_NO_SAT
+	{ A_SAT, 0, &sat_module },
+#endif
+#ifndef WAVEX_NO_VOR
+	{ A_VOR, 0, &vor_module },
+#endif
+#ifndef WAVEX_NO_FM
+	{ A_FM, 0, &fm_module },
+#endif
+#ifndef WAVEX_NO_WEATHER
+	{ A_WEATHER, 0, &weather_module },
+#endif
+#ifndef WAVEX_NO_WIRESX
+	{ A_WIRESX, 0, &wiresx_module },
+#endif
+#ifndef WAVEX_NO_PAGER
+	{ A_PAGER, 0, &pager_module },
+#endif
+#ifndef WAVEX_NO_P25
+	{ A_P25, 0, &p25_module },
+#endif
+#ifndef WAVEX_NO_CLOCK
+	{ A_CLOCK, 0, &clock_module },
+#endif
+#ifndef WAVEX_NO_GPS
+	{ A_GPS, 0, &gps_module },
+#endif
+#ifndef WAVEX_NO_DMRCHK
+	{ A_DMRCHK, 0, &dmrchk_module },
+#endif
+#ifndef WAVEX_NO_RADIOCHK
+	{ A_RADIOCHK, 0, &radiochk_module },
+#endif
 #ifndef WAVEX_NO_TRACKAPP
 	{ A_TRACKAPP, 0, &trackapp_module },
 #endif
@@ -93,7 +141,7 @@ const char *mod_tx_start(void)
 	return 0;
 }
 void mod_tx_stop(void) { radio_ptt(0); }
-const font_t *const mod_tiny = &f_tiny, *const mod_small = &f_small, *const mod_med = &f_med;
+const font_t *const mod_tiny = &f_tiny, *const mod_small = &f_small, *const mod_med = &f_med, *const mod_pill = &f_pill;
 void mod_title(const char *s) { app_title(s); }
 int mod_app_open(const module_t *m) { return screen == S_APP && mod_of(app_id) == m; }
 void mod_home_refresh(void) { if (screen == S_HOME) home_live(); }

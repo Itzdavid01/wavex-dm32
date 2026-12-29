@@ -3,9 +3,11 @@
 #include <string.h>
 #include <math.h>
 #include "../src/m17.h"
-static int vout;
-int voice_room(void) { return 1; }
-void voice_out(const int16_t *p) { (void)p; vout++; }
+static int vout, slots = 1, idle_checks, overflow;
+int voice_room(void) { return slots >= 1; }
+void voice_idle_check(void) { idle_checks++; }
+int voice_room_frames(int frames) { return slots >= frames; }
+void voice_out(const int16_t *p) { (void)p; vout++; if (--slots < 0) overflow++; }
 static uint32_t tk; uint32_t board_ticks(void) { return tk; }
 int main(void)
 {
@@ -27,7 +29,12 @@ int main(void)
 		for (int k = k0 - 6; k <= k0 + 6; k++) { if (k < 0 || k >= ns) continue; int d = sym[k]; double v = d == 1 ? 3 : d == 0 ? 1 : d == 2 ? -1 : -3;
 			double x = t - k, a = 0.5, h; if (fabs(x) < 1e-6) h = 1 - a + 4 * a / M_PI; else if (fabs(fabs(x) - 0.5) < 1e-6) h = a / sqrt(2) * ((1 + 2 / M_PI) * sin(M_PI / 2) + (1 - 2 / M_PI) * cos(M_PI / 2)); else h = (sin(M_PI * x * (1 - a)) + 4 * a * x * cos(M_PI * x * (1 + a))) / (M_PI * x * (1 - 16 * a * a * x * x)); acc += v * h; }
 		rnd = rnd * 1103515245u + 12345u; au[n] = (int16_t)(acc * 1800 + ((int)(rnd >> 16) % 600) - 300); }
-	for (int n = 0; n < na; n += 80) { m17_samples(au + n, na - n < 80 ? na - n : 80); tk += 840000; m17_poll(); }
+	for (int n = 0; n < na; n += 80) { m17_samples(au + n, na - n < 80 ? na - n : 80); tk += 840000; slots = 1; int before = vout; m17_poll();
+		if (vout != before) { fprintf(stderr, "M17 decoded with space for only one PCM frame\n"); return 1; }
+		slots = 32; m17_poll(); }
+	int before_idle = idle_checks; tk += 500u * 84000u; m17_poll();
+	printf("  bounded playback and post-call idle: %s\n", !overflow && idle_checks > before_idle && !m17.active ? "PASS" : "FAIL");
+	if (overflow || idle_checks == before_idle || m17.active) return 1;
 	printf("M17 loopback: %u frames, %u voice (Codec 2 frames out %d), bad %u, LSF %u lich %u, src '%s' dst '%s', GNSS %u: %d %d %d m\n", m17.frames, m17.voice, vout, m17.bad, m17.lsf_ok, m17.lich_ok, m17.src, m17.dst, m17.gps_seq, m17.gps.lat_e5, m17.gps.lon_e5, m17.gps.alt_m);
 	int gps_ok = m17.gps_seq && m17.gps.lat_e5 >= 4499999 && m17.gps.lat_e5 <= 4500001 && m17.gps.lon_e5 >= -1000002 && m17.gps.lon_e5 <= -999998 && m17.gps.alt_m == 12;
 	// EA7JRS: the LSF frame read at the start (1), so the voice plays from frame 0: 164 Codec 2 frames, all (158 before)

@@ -5,6 +5,7 @@
 #include "waypts.h"
 #include <string.h>
 #include "port.h"
+#include "chans.h"
 #include "version.h"
 #include "hw.h"
 #include "board.h"
@@ -295,7 +296,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (sc >= (FLASH_CH_END - FLASH_CH) / 4096u || part > 3) break;
 		memcpy(sect + 1024 * part, p + 3, 1024);
 		a[0] = 1;
-		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); }
+		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); else chans_cache_clear(); }	// 1.8 (Discord, TG 0 until a restart): no channel kept decoded from before the write
 		if (part == 3) { if (sc) ui_pc_note("writing channels", sc, 47, 0); else ui_pc_note("Channels written", 0, 0, 1); }	// 1.3.1 (sector 0, the header, comes last)
 		reply(cmd, a, 1);
 		return;
@@ -385,9 +386,9 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
 		o[13] = 127 | 128;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints); bit 5 'a' (factory calibration, read only), bit 6 'x' (WaveX's extra settings, read only); bit 7: the transmit lock (Settings > Transmit lock, key action 27; S byte 60 reads it)
 #ifdef WAVEX_LOOPTIME
-		o[14] = 1 | 2;		// bit 1: 't' (the loop's stopwatch, only in a build made with WAVEX_LOOPTIME)
+		o[14] = 3 | 4;		// bits 0-1 as the Test line (Set NAC); bit 2: 't' (the loop's stopwatch, only in a build made with WAVEX_LOOPTIME)
 #else
-		o[14] = 1;
+		o[14] = 3;
 #endif
 		// more knowledge, bit 0: key action 28 "Set NAC" exists (byte 13 is full: bits 0-4 the standard ones, 5 'a', 6 'x', 7 the transmit lock)
 		reply(cmd, o, 16);

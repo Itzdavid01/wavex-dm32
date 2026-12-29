@@ -19,31 +19,13 @@ static void msg_row(int i, char *a, char *b)
 	int u = msg_apps[i].app == A_INBOX ? inbox_unread() : msg_apps[i].app == A_CHATS ? chats_unread() : 0;
 	if (u) { p = put_s(p, "  ("); p = put_u(p, (uint32_t)u, 1, ' '); put_s(p, " new)"); }
 }
-static void msgs_draw(void)
+const char *mod_msgs_prep(void)	// the list set (Messages' screen is msgs_app.c / rust/msgs.rs); what the row under the choice says
 {
 	inbox_drawn_seq = inbox_seq;
 	if (lst_row != msg_row || lst_n != NMSGAPPS) list_set(NMSGAPPS, 0, msg_row);
-	list_draw("Messages", msg_apps[lst_i < NMSGAPPS ? lst_i : 0].what);
+	return msg_apps[lst_i < NMSGAPPS ? lst_i : 0].what;
 }
 static void aprs_open_msgs(void) { aprs_v = AV_MSGS; aprs_msgs_draw(1); }
-static int inb_wrap(const char *s, char out[4][56])	// word wrap for the small font, 188 pixels, up to 4 lines
-{
-	int n = 0, len = (int)strlen(s), i = 0;
-	while (i < len && n < 4) {
-		while (s[i] == ' ') i++;
-		int end = i, brk = -1; char ln[56];
-		while (end < len && end - i < 54) {
-			memcpy(ln, s + i, (size_t)(end - i + 1)); ln[end - i + 1] = 0;
-			if (gfx_text_w(&f_small, ln) > 188) break;
-			if (s[end] == ' ') brk = end;
-			end++;
-		}
-		if (end < len && brk > i && n < 3) end = brk;
-		memcpy(out[n], s + i, (size_t)(end - i)); out[n][end - i] = 0;
-		n++; i = end;
-	}
-	return n;
-}
 // 1.6: a DMR sender by its callsign and name when the radio's ID list has it, as the text banner shows it (else the ID
 // and its country); every other kind as it came
 static char *inb_put_from(char *p, const inbox_t *m, int full)	// full: the message opened (else a list row: the callsign only)
@@ -67,44 +49,36 @@ static void inb_list(void)
 	if (lst_row != inb_row || lst_n != ninbox) list_set(ninbox, lst_row == inb_row ? lst_i : 0, inb_row);
 	lst_small = 1; lst_dim = dim; list_tall();
 }
-static void inbox_draw(int full)
+void mod_inb_get(mod_inb_t *r)		// what the Inbox shows: a message whole, or the list's title (the list itself is the firmware's)
 {
 	char t[80], *p;
+	memset(r, 0, sizeof *r);
 	inbox_drawn_seq = inbox_seq;
+	r->soft = redraw_soft;
 	if (inb_view >= 0 && inb_view < ninbox) {
 		const inbox_t *m = &inbox[inb_view];
 		inbox_read(inb_view);
-		app_title(inbox_type_name(m->type));
-		gfx_fill(0, 50, SAFE_W, 230, C_BG);
-		gfx_round(CARD_X, 52, CARD_W, 190, 14, C_CARD, C_BG);
-		{ char fr[40]; inb_put_from(fr, m, 1); text_fit(&f_med, 16, 62, fr, C_CYAN, C_CARD, 146); }	// (1.6: clear of the time on the right)
-		put_hm(t, m->hour, m->minute);	// 1.7: as the clock
-		gfx_text_r(&f_small, 204, 66, t, C_DIM, C_CARD);
-		char ln[4][56]; int n = inb_wrap(m->text, ln);
-		for (int k = 0; k < n; k++) gfx_text(&f_small, 16, 100 + 26 * k, ln[k], C_TEXT, C_CARD);
-		p = put_u(t, (uint32_t)(inb_view + 1), 1, ' '); p = put_s(p, " of "); put_u(p, (uint32_t)ninbox, 1, ' ');
-		gfx_text_c(&f_tiny, SAFE_W / 2, 222, t, C_DIM, C_CARD);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, m->type == IN_DSTAR || m->type == IN_M17 ? "#: home   Back: list" : "#: open in its app   Back: list", C_DIM, C_BG);
+		r->view = inb_view; r->n = ninbox;
+		strcpy(r->type, inbox_type_name(m->type));
+		inb_put_from(r->from, m, 1);
+		put_hm(r->when, m->hour, m->minute);	// 1.7: as the clock
+		strcpy(r->text, m->text);
+		p = put_u(r->pos, (uint32_t)(inb_view + 1), 1, ' '); p = put_s(p, " of "); put_u(p, (uint32_t)ninbox, 1, ' ');
+		r->no_app = m->type == IN_DSTAR || m->type == IN_M17;
 		return;
 	}
 	inb_view = -1;
-	if (!ninbox) {
-		app_title("Inbox");
-		gfx_fill(0, 50, SAFE_W, 230, C_BG);
-		empty_card(IC_MAIL, C_BLUE, "No messages yet", "APRS, pager, DMR, WaveX, D-STAR, M17");
-		return;
-	}
+	r->view = -1; r->n = ninbox;
+	if (!ninbox) return;
 	inb_list();
 	int u = inbox_unread();
 	p = put_s(t, "Inbox"); if (u) { p = put_s(p, "  "); p = put_u(p, (uint32_t)u, 1, ' '); put_s(p, " new"); }
-	if (full && !redraw_soft) gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
-	list_draw(t, "OK: the whole message");	// 1.6: each row shows its kind and time
-	(void)full;
+	strcpy(r->title, t);
 }
-static void inbox_key(int k)
+int mod_inb_key(int k)		// 1: the screen drawn again
 {
 	if (inb_view >= 0) {
-		if (k == K_UP || k == K_DOWN) { int n = inb_view + (k == K_DOWN ? 1 : -1); if (n >= 0 && n < ninbox) { inb_view = n; inbox_draw(1); } return; }
+		if (k == K_UP || k == K_DOWN) { int n = inb_view + (k == K_DOWN ? 1 : -1); if (n >= 0 && n < ninbox) { inb_view = n; return 1; } return 0; }
 		if (k == K_HASH) {
 			int ty = inbox[inb_view].type, was = inb_view; inb_view = -1;
 			if (ty == IN_APRS) { open_app(A_APRS); msg_from = 1; aprs_open_msgs(); }
@@ -113,11 +87,12 @@ static void inbox_key(int k)
 			else if (ty == IN_WAVEX) { open_app(A_TEXT); msg_from = 1; }
 			else { screen = S_HOME; home_draw(); }
 		}
-		return;
+		return 0;
 	}
-	if (!ninbox) return;
-	if (k == K_UP || k == K_DOWN) { list_key(k); return; }	// (list_key draws the rows it changes: no blink)
-	if (k == K_OK) { inb_view = lst_i; inbox_draw(1); }
+	if (!ninbox) return 0;
+	if (k == K_UP || k == K_DOWN) { list_key(k); return 0; }	// (list_key draws the rows it changes: no blink)
+	if (k == K_OK) { inb_view = lst_i; return 1; }
+	return 0;
 }
 static void msgs_open(int i)
 {
@@ -129,6 +104,12 @@ static void msgs_open(int i)
 static void msgs_back(int app)	// back to MESSAGES, on that app's row
 {
 	int i = 0; while (i < NMSGAPPS - 1 && msg_apps[i].app != app) i++;
-	open_app(A_MSGS); list_set(NMSGAPPS, i, msg_row); msgs_draw();
+	open_app(A_MSGS); list_set(NMSGAPPS, i, msg_row); mod_of(A_MSGS)->draw(1);
 }
-static int inbox_back(void) { if (inb_view < 0) return 0; inb_view = -1; lst_row = 0; inbox_draw(1); return 1; }
+int mod_inb_back(void) { if (inb_view < 0) return 0; inb_view = -1; lst_row = 0; return 1; }
+int mod_msgs_key(int k)		// the list's keys: Up and Down move the choice (the line under the rows changes), OK or 1-5 open one
+{
+	if (k == K_UP || k == K_DOWN) { if (list_key(k)) list_hint(msg_apps[lst_i < NMSGAPPS ? lst_i : 0].what); return 0; }	// (only the rows and the line under them)
+	if (k == K_OK || (k >= K_1 && k <= K_5)) { int i = k == K_OK ? lst_i : k - K_1; if (i < NMSGAPPS) msgs_open(i); }
+	return 0;
+}

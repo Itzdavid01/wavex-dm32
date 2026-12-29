@@ -30,6 +30,7 @@ unsafe extern "C" {
     fn mod_dual_lines(t1: *mut c_char, t2: *mut c_char, t3: *mut c_char, b: *mut c_int, on: *mut c_int);
     fn mod_fit_line(small: c_int, s: *mut c_char, w: c_int) -> c_int;
     fn mod_dual_key(k: c_int);
+    fn mod_talk_b() -> c_int;
     fn mod_icon_dual(x: c_int, y: c_int, fg: u16, bg: u16);
     fn gfx_round(x: c_int, y: c_int, w: c_int, h: c_int, r: c_int, c: u16, bg: u16);
     fn gfx_text_c(f: *const Font, cx: c_int, y: c_int, s: *const c_char, fg: u16, bg: u16) -> c_int;
@@ -72,7 +73,11 @@ unsafe fn part() {
         ];
         gfx_text_panel(CARD_X + 6, 120, CARD_W - 12, 116, pal(1), it.as_ptr(), 4);
         let s = if on != 0 { z!("Dual watch ON") } else { z!("Dual watch off") };
-        gfx_text_box(mod_med, 0, 244, SAFE_W, 28, (SAFE_W - gfx_text_w(mod_med, s)) / 2, 2, s, if on != 0 { GREEN } else { pal(5) }, pal(0));
+        gfx_text_box(mod_med, 0, 240, SAFE_W, 26, (SAFE_W - gfx_text_w(mod_med, s)) / 2, 2, s, if on != 0 { GREEN } else { pal(5) }, pal(0));
+        // #: TX B talks direct, dual watch on or off
+        let t = mod_talk_b() != 0;
+        let s = if t { z!("Talkaround on B: ON") } else { z!("Talkaround on B: off") };
+        gfx_text_box(mod_tiny, 0, 266, SAFE_W, 16, (SAFE_W - gfx_text_w(mod_tiny, s)) / 2, 0, s, if t { ORANGE } else { pal(5) }, pal(0));
     }
 }
 extern "C" fn draw(_full: c_int) {
@@ -81,8 +86,8 @@ extern "C" fn draw(_full: c_int) {
         gfx_round(83, 54, 54, 54, 14, ORANGE, pal(0));
         mod_icon_dual(95, 66, WHITE, ORANGE);
         gfx_round(CARD_X, 116, CARD_W, 124, 14, pal(1), pal(0));
-        gfx_text_c(mod_tiny, SAFE_W / 2, 274, z!("OK: on / off   Up Dn: its channel"), pal(5), pal(0));
-        gfx_text_c(mod_tiny, SAFE_W / 2, 290, z!("P1 P2: its zone   * at home: swap"), pal(5), pal(0));
+        gfx_text_c(mod_tiny, SAFE_W / 2, 284, z!("OK: on / off   #: talkaround on B"), pal(5), pal(0));
+        gfx_text_c(mod_tiny, SAFE_W / 2, 298, z!("Up Dn: channel  P1 P2: zone  * home: swap"), pal(5), pal(0));
         part();
     }
 }

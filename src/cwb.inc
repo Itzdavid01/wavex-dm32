@@ -82,6 +82,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	char t[72];
 	int fox = CWB_MODE == 2, ok;
 	if (!saved.call[0]) { cwb_note = "Set your callsign first"; return; }
+	if (radio_digital()) { cwb_note = "Needs an FM channel"; return; }	// upstream 1.8 test10 (wavex-uv32 #203): it keyed up the DMR talk group
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
 	if (!radio_ham_tx()) { static const char *const n[4] = { "Ham bands only", "Not a ham band in Region 1", "Not a ham band in Region 2", "Not a ham band in Region 3" }; cwb_note = n[radio_region() & 3]; return; }	// (radio_ptt lets GMRS voice through; a CW beacon is not for there)
 	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
@@ -120,6 +121,7 @@ static void aprs_note_banner(const char *head, const char *text, color_t bg, int
 static int arts_dcs(void) { return (radio_tx_tone() & 0x8000) && radio_tone() == radio_tx_tone(); }
 static void arts_poll(void)
 {
+	if (radio_digital()) { cwb_note = "Needs an FM channel"; return; }	// upstream 1.8 test10 (wavex-uv32 #203)
 	while (keys_scan() != K_NONE) delay_ms(10);
 	if (!radio_ham_tx()) { cwb_note = "Ham bands only"; return; }	// (as the beacon: #44's check)
 	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
@@ -167,23 +169,22 @@ static void cwb_tick(uint32_t ms)
 	cwb_send();
 	if (screen == S_APP && app_id == A_MORSE && mo_page) cwb_draw(0);
 }
-static void cwb_draw(int full)
+static void cwb_draw(int full) { mod_of(A_MORSE)->draw(full); }
+static void mo_cp(char *d, int n, const char *s) { int i = 0; while (s[i] && i < n - 1) { d[i] = s[i]; i++; } d[i] = 0; }
+void mod_mo_get(mod_mo_t *r)
 {
 	char t[72], *p;
-	static const char *const lab[5] = { "Mode", "Every", "Text", "Speed", "Dashes" };
-	if (full) {
-		app_title("CW beacon");
-		gfx_round(CARD_X, 52, CARD_W, 104, 14, C_CARD, C_BG);
-		gfx_round(CARD_X, 162, CARD_W, 84, 14, C_CARD, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "Up Dn: row   OK P1 P2: change", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "#: send now   any key stops it", C_DIM, C_BG);
+	memset(r, 0, sizeof *r);
+	r->page = mo_page; r->wpm = mo_wpm; r->n = mo_n; r->show = mo_show; r->row = cwb_row;
+	memcpy(r->txt, mo_txt, sizeof r->txt - 1); memcpy(r->quiz, mo_quiz, sizeof r->quiz - 1);
+	if (mo_n) {				// the code of the last letter, as dots and dashes
+		char c = mo_txt[mo_n - 1]; int k = c >= 'A' && c <= 'Z' ? c - 'A' : c >= '0' && c <= '9' ? 26 + c - '0' : -1;
+		if (k >= 0) strcpy(r->code, mo_code[k]);
 	}
+	if (!mo_page) return;
 	int fox = CWB_MODE == 2, arts = CWB_MODE == 3;
+	r->mode = CWB_MODE; r->fox = fox; r->arts = arts; r->arts_in = arts_in; r->arts_dcs = arts_dcs();
 	for (int i = 0; i < 5; i++) {
-		int y = 56 + i * 19;
-		int sel = i == cwb_row; color_t bg = sel ? (SEL_ON ? C_SELBG : C_GROUP) : C_CARD;
-		gfx_fill(12, y, 198, 19, bg);
-		gfx_text(&f_small, 16, y, i == 1 && fox ? "Fox" : lab[i], SEL_TX(C_DIM, sel), bg);
 		p = t;
 		if (i == 0) put_s(p, CWB_MODE == 1 ? "Beacon" : fox ? "Fox (ARDF)" : arts ? "ARTS (Yaesu)" : "Off");
 		else if (arts) { if (i == 1) { p = put_u(p, arts_s[ARTS_EVERY % 3], 1, ' '); put_s(p, " s"); } else put_s(p, "--"); }
@@ -192,33 +193,22 @@ static void cwb_draw(int full)
 		else if (i == 2) { if (fox) put_s(p, "--"); else if (CWB_TEXT < 5) { p = put_s(p, "Text "); *put_u(p, (uint32_t)CWB_TEXT + 1, 1, ' ') = 0; } else put_s(p, "Typed in Morse"); }
 		else if (i == 3) { p = put_u(p, (uint32_t)mo_wpm, 1, ' '); put_s(p, " wpm"); }
 		else put_s(p, fox ? "--" : CWB_DASH == 2 ? "High Low" : CWB_DASH == 3 ? "High Mid Low" : "Off");
-		gfx_text_r(&f_small, 204, y, t, SEL_TX(i == 0 && CWB_MODE ? C_GREEN : C_TEXT, sel), bg);
+		mo_cp(r->val[i], 24, t);
 	}
-	// what goes out, and when
-	gfx_fill(12, 166, 198, 76, C_CARD);
 	if (arts) {
 		uint16_t d = radio_tx_tone();
-		gfx_text(&f_med, 16, 170, arts_in ? "IN RANGE" : "OUT OF RANGE", arts_in ? C_GREEN : C_ORANGE, C_CARD);
 		if (arts_dcs()) {
 			p = put_s(t, "DCS "); *p++ = (char)('0' + ((d >> 6) & 7)); *p++ = (char)('0' + ((d >> 3) & 7)); *p++ = (char)('0' + (d & 7)); *p++ = d & 0x4000 ? 'I' : 'N';
 			if (arts_any) { p = put_s(p, "  heard "); p = put_u(p, arts_heard_ms / 1000u, 1, ' '); p = put_s(p, " s ago"); }
 			*p = 0;
-			gfx_text(&f_small, 16, 204, t, C_TEXT, C_CARD);
+			mo_cp(r->dcs, 40, t);
 		}
-		else gfx_text(&f_small, 16, 204, "Set a DCS code first", C_ORANGE, C_CARD);
-		if (cwb_note[0] && arts_dcs()) gfx_text(&f_tiny, 16, 226, cwb_note, C_ORANGE, C_CARD);
+		mo_cp(r->note, 40, cwb_note);
 		return;
 	}
 	if (fox && CWB_FOX) { p = put_s(t, cwb_fox[CWB_FOX]); p = put_s(p, " "); p = put_s(p, cwb_fox[CWB_FOX]); p = put_s(p, " ... "); cwb_expand(p, 24, "DE {CALL}"); }
 	else cwb_expand(t, sizeof t, fox ? "MO MO MO DE {CALL}" : cwb_text());
-	{	// on two lines, broken at a space
-		int n = (int)strlen(t), cut = n;
-		if (n > 21) { cut = 21; while (cut > 8 && t[cut] != ' ') cut--; }
-		char c = t[cut]; t[cut] = 0;
-		gfx_text(&f_small, 16, 168, t, C_YELLOW, C_CARD);
-		t[cut] = c;
-		if (cut < n) text_fit(&f_small, 16, 186, t + cut + (c == ' '), C_YELLOW, C_CARD, 206);
-	}
+	mo_cp(r->msg, 72, t);
 	p = t;
 	if (!saved.call[0]) put_s(p, "Set your callsign first");
 	else if (!CWB_MODE) put_s(p, cwb_note[0] ? cwb_note : "Off");
@@ -228,9 +218,10 @@ static void cwb_draw(int full)
 		if (!left) put_s(p, "Waiting: channel busy");
 		else { p = put_s(p, "Next in "); p = put_u(p, left / 60, 1, ' '); *p++ = ':'; *put_u(p, left % 60, 2, '0') = 0; }
 	}
-	gfx_text(&f_small, 16, 208, t, CWB_MODE ? C_TEXT : C_DIM, C_CARD);
-	if (cwb_note[0] && CWB_MODE) gfx_text(&f_tiny, 16, 228, cwb_note, C_DIM, C_CARD);
+	mo_cp(r->status, 40, t);
+	if (cwb_note[0] && CWB_MODE) mo_cp(r->note, 40, cwb_note);
 }
+void mod_morse_key(int k) { morse_key(k); }
 static void cwb_key_in(int k)
 {
 	if (k == K_UP) { if (cwb_row) cwb_row--; else { mo_page = 0; morse_draw(1); return; } }

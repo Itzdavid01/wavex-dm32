@@ -18,6 +18,7 @@
 uint32_t board_ticks(void) { static uint32_t t; return t += 84; }
 void voice_out(const int16_t *p) { hear(p); }
 int voice_room(void) { return 1000; } void voice_idle_check(void) {}
+int voice_room_frames(int frames) { (void)frames; return 1; }
 uint32_t rf_rx_max(void) { return 0xFFFFFFFFu; }
 
 static double c4fm[81];			// as p25_air_test.c: TIA-102.BAAA's pulse at 10 samples a symbol

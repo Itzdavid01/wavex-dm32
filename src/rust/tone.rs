@@ -27,10 +27,11 @@ unsafe extern "C" {
     fn mod_put_freq(p: *mut c_char, hz: u32, decimals: c_int) -> *mut c_char;
     fn mod_put_fix(p: *mut c_char, v: i32, decimals: c_int) -> *mut c_char;
     fn mod_hz() -> u32;
-    fn mod_level() -> c_int;
     fn mod_tone_start();
     fn mod_tone_found(t: *mut c_char, windows: *mut c_int) -> c_int;
     fn mod_tone_here() -> c_int;
+    fn mod_tone_signal() -> c_int;
+    fn mod_tone_poll(ms: c_int, dbm: *mut c_int) -> c_int;
     fn mod_tone_ok();
     fn mod_tone_again();
     fn mod_tone_swap();
@@ -52,10 +53,7 @@ macro_rules! z {
 fn pal(i: usize) -> u16 {
     unsafe { gfx_pal[i] }
 }
-static mut TS_MS: c_int = 0;
 static mut TS_DBM: c_int = -160;
-static mut SHOWN: u8 = 0;
-static mut SHOWN_W: u16 = 0;
 
 unsafe fn draw_part(full: bool) {
     unsafe {
@@ -81,7 +79,7 @@ unsafe fn draw_part(full: bool) {
         } else if kind == 2 {
             gfx_text_c(mod_small, SAFE_W / 2, 92, z!("DCS found"), GREEN, pal(1));
             gfx_text_c(mod_big, SAFE_W / 2, 116, t.as_ptr(), pal(4), pal(1));
-        } else if dbm < -112 {
+        } else if mod_tone_signal() == 0 {
             gfx_text_c(mod_small, SAFE_W / 2, 110, z!("Waiting for a signal"), pal(5), pal(1));
         } else {
             gfx_text_c(mod_small, SAFE_W / 2, 92, z!("Listening"), ORANGE, pal(1));
@@ -105,7 +103,6 @@ unsafe fn draw_part(full: bool) {
 extern "C" fn open() {
     unsafe {
         mod_tone_start();
-        *(&raw mut TS_MS) = 0;
         *(&raw mut TS_DBM) = -160;
     }
 }
@@ -117,20 +114,9 @@ extern "C" fn tick(ms: u32) {
         if mod_tone_here() == 0 {
             return;
         }
-        let acc = *(&raw const TS_MS) + ms as c_int;
-        *(&raw mut TS_MS) = acc;
-        if acc < 250 {
-            return;
-        }
-        *(&raw mut TS_MS) = 0;
-        let mut t = [0 as c_char; 16];
-        let mut w: c_int = 0;
-        let d = mod_level();
-        let kind = mod_tone_found(t.as_mut_ptr(), &mut w);
-        if d != *(&raw const TS_DBM) || kind as u8 != *(&raw const SHOWN) || w as u16 != *(&raw const SHOWN_W) {
+        let mut d: c_int = *(&raw const TS_DBM);
+        if mod_tone_poll(ms as c_int, &mut d) != 0 {
             *(&raw mut TS_DBM) = d;
-            *(&raw mut SHOWN) = kind as u8;
-            *(&raw mut SHOWN_W) = w as u16;
             draw_part(false);
         }
     }

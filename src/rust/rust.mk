@@ -20,7 +20,7 @@ build/rust/%/libcompiler_builtins.rlib: src/rust/no_builtins.rs build/rust/%/lib
 
 # (the compiler's assembly, with instructions known to run on this chip only (ck803s.awk), through the C code's assembler)
 build/rust/csky/%.o: src/rust/%.rs src/rust/ck803s.awk build/rust/csky/libcore.rlib build/rust/csky/libcompiler_builtins.rlib
-	$(RUSTRUN) $(RUST_csky) -Copt-level=2 --sysroot /dev/null -L $(dir $@) --emit asm=$(@:.o=.llvm.s) $<
+	$(RUSTRUN) $(RUST_csky) -Copt-level=s -Zshare-generics=no --sysroot /dev/null -L $(dir $@) --emit asm=$(@:.o=.llvm.s) $<
 	awk -f src/rust/ck803s.awk $(@:.o=.llvm.s) $(@:.o=.llvm.s) > $(@:.o=.s)
 	$(CC) -mcpu=ck803s -c -o $@ $(@:.o=.s)
 # the restart runs from RAM with the program flash out of reach: nothing in it may refer to anything outside it

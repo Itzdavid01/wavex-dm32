@@ -78,6 +78,8 @@ static void line(int x0, int y0, int x1, int y1, int w, color_t c)
 		if (e2 < dx) { e += dx; y0 += sy; }
 	}
 }
+static void multitap(char *s, int max, int k);	// (wx11.inc has the state and the body)
+static void multitap_reset(void);
 static void nav_goto(int kind, const char *name, int32_t la, int32_t lo);	// (nav.inc)
 // ---- Waypoints (1.7, GitHub #167) are a module: waypts_app.c (src/rust/waypts_app.rs). What is left here is what the Go-to arrow (nav.inc) shares ----
 static void nav_goto(int kind, const char *name, int32_t la, int32_t lo);	// (nav.inc)
@@ -98,20 +100,20 @@ static uint8_t wf[64][SCOPE_N] __attribute__((aligned(4)));	// (scope.inc's wate
 #define WXL ((ysf_wx_list_t *)(void *)wf)
 _Static_assert(sizeof(ysf_wx_list_t) <= sizeof wf, "the WIRES-X rooms' list fits in the scope's waterfall");
 static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen, wxl_seen;
-static int wx_view, wx_kind, wx_start, wx_wait_ms;	// view 1: the rooms; kind 4 all, 5 FCS; the first asked
+static int wx_view, wx_kind, wx_start, wx_wait_ms;	// view 1: the rooms, 2: typing a name to find; kind 4 all, 5 FCS or a search; the first asked
+static char wx_find[17]; static int wx_finding;		// (W4PFI, PR #243) the name searched for; 1: the list is that search
 static void wxl_row(int i, char *a, char *b)
 {
-	const ysf_wx_room_t *r = &WXL->r[i];	// the name, and on the right its description (the room's ID: on connecting)
-	put_s(a, r->name);
-	int n = 0; if (strcmp(r->desc, r->name)) for (; n < 9 && r->desc[n]; n++) b[n] = r->desc[n];
-	b[n] = 0;
+	const ysf_wx_room_t *r = &WXL->r[i];	// (W4PFI, PR #207) the room name on the left, its ID (what a connect echoes back) on the right
+	put_s(a, r->name[0] ? r->name : r->id);
+	put_s(b, r->id);
 }
 static void wiresx_list_draw(void)
 {
 	ysf_wx_list_t *L = WXL;
-	char t[48], *p = put_s(t, wx_kind == 5 ? "FCS " : "Rooms ");	// (the title: "FCS 1-7/7", "Rooms 21-40/412")
-	if (L->n) { p = put_u(p, (uint32_t)wx_start, 1, ' '); *p++ = '-'; p = put_u(p, (uint32_t)(wx_start + L->n - 1), 1, ' '); p = put_s(p, "/"); put_u(p, L->total, 1, ' '); }
-	else put_s(p, wx_kind == 5 ? "rooms" : "of node");
+	char t[48], *p = put_s(t, wx_finding ? "Found " : wx_kind == 5 ? "FCS " : "Rooms ");	// the count actually held (a node may send several lists,
+	if (L->n) put_u(p, L->n, 1, ' ');				// e.g. the rooms then the XLX modules; the node's own total is unreliable)
+	else put_s(p, wx_finding ? "no match" : wx_kind == 5 ? "rooms" : "of node");
 	list_set(L->n, lst_i < L->n ? lst_i : 0, wxl_row); lst_small = 1;
 	if (!L->n) {
 		const char *l1 = L->done == 1 ? "No rooms" : L->done == 2 ? "Reply cut short" : wx_wait_ms >= 20000 ? "No answer" : "Asking the node...";
@@ -119,63 +121,62 @@ static void wiresx_list_draw(void)
 		empty_card(IC_RADIO, C_BLUE, l1, L->done == 2 || wx_wait_ms >= 20000 ? "P1 / P2: ask again" : "A YSFGateway node answers");
 		gfx_text_c(&f_tiny, SAFE_W / 2, LIST_Y + LROWS * LROW_H + 8, "Back: the node", C_DIM, C_BG);
 	} else {
-		char h[48]; p = put_s(h, L->done == 2 ? "Cut short  OK: connect  P1 P2: again" : "OK: connect");
-		if (L->done != 2 && wx_start > 1) p = put_s(p, "   P1: back");
-		if (L->done != 2 && wx_start + L->n <= L->total) put_s(p, "   P2: next 20");
+		char h[48]; p = put_s(h, L->done == 2 ? "Cut short  OK: connect  P1: again" : "OK: connect");
+		if (L->done != 2 && L->n < (int)(sizeof WXL->r / sizeof WXL->r[0])) put_s(p, "   P2: more");	// room for another page
 		list_draw(t, h);
 	}
 	wxl_seen = L->seq;
 }
-static void wiresx_draw(int full)
+static void wiresx_find_draw(void)	// (W4PFI, PR #243) a room's name typed, to search the node for it
 {
-	char t[80], *p;
-	if (wx_view) { wiresx_list_draw(); wx_seen = ysf.wx_seq; return; }
-	if (full) { app_title("WIRES-X"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: node   0-9 #: connect   *: off", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "P1: all rooms   P2: FCS rooms", C_DIM, C_BG); }
-	gfx_round(CARD_X, 52, CARD_W, 110, 14, C_CARD, C_BG);
-	gfx_text(&f_tiny, 14, 58, "NODE", C_DIM, C_CARD);
-	if (!ysf.wx_seq) gfx_text(&f_small, 14, 76, rv.mode == 6 ? "Not asked yet: OK asks it" : "Switch to YSF first", C_DIM, C_CARD);
-	else {
-		p = put_u(t, ysf.wx_node_id, 5, '0'); p = put_s(p, "  "); put_s(p, ysf.wx_node);
-		text_fit(&f_med, 14, 74, t, C_TEXT, C_CARD, SAFE_W - 10);
-		static const char *const st[4] = { "Offline", "Busy", "Not linked", "Linked" };
-		gfx_text(&f_small, 14, 102, st[ysf.wx_status & 3], ysf.wx_status == 3 ? C_GREEN : ysf.wx_status == 2 ? C_DIM : C_ORANGE, C_CARD);
-		if (ysf.wx_status == 3) { p = put_s(t, "Room "); p = put_u(p, ysf.wx_room, 5, '0'); p = put_s(p, "  "); put_s(p, ysf.wx_name); text_fit(&f_small, 14, 126, t, C_CYAN, C_CARD, SAFE_W - 10); }
-	}
-	gfx_round(CARD_X, 172, CARD_W, 82, 14, C_CARD, C_BG);
-	gfx_text(&f_tiny, 14, 178, "CONNECT TO ROOM", C_DIM, C_CARD);
-	if (wx_n) { p = put_u(t, wx_room_in, (int)wx_n, '0'); for (int i = wx_n; i < 5; i++) *p++ = '-'; *p = 0; }
-	else put_s(t, "-----");
-	gfx_text_c(&f_big, SAFE_W / 2, 196, t, wx_n ? C_TEXT : C_SEP, C_CARD);
-	if (wx_n == 3) { p = put_s(t, "#: FCS00"); p = put_u(p, wx_room_in, 3, '0'); put_s(p, " by DTMF"); }
-	else if (wx_n == 5) put_s(t, "#: this room ID");
-	else put_s(t, "5 digits: a room   3: an FCS room");
-	gfx_text_c(&f_tiny, SAFE_W / 2, 234, t, wx_n == 3 || wx_n == 5 ? C_CYAN : C_DIM, C_CARD);
-	wx_seen = ysf.wx_seq;
+	char t[40], *p;
+	gfx_clear(C_BG);
+	app_title("Find a room");
+	gfx_round(CARD_X, 120, CARD_W, 72, 14, C_CARD, C_BG);
+	gfx_text(&f_tiny, 14, 126, "ROOM NAME", C_DIM, C_CARD);
+	p = put_s(t, wx_find); put_s(p, "_");
+	text_fit(&f_med, 14, 148, t, wx_find[0] ? C_TEXT : C_SEP, C_CARD, SAFE_W - 10);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 214, "0-9: letters (tap)   Back: delete", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 230, "OK: search this node", C_DIM, C_BG);
 }
+static int wx_req;		// what the last key, Back or tick asks drawn: 1 again, 2 whole, 3 only the rooms' list (the module draws: wiresx_app.c, rust/wiresx.rs)
+static void wiresx_draw(int full) { if (full) wx_req = 2; else if (wx_req < 2) wx_req = 1; }
 static void wiresx_open(void) { memset(WXL, 0, sizeof *WXL); ysf_wx_list = WXL; wx_view = 0; wxl_seen = 0; wx_start = 1; }
 static void wiresx_ask(int kind, int start)
 {
 	if (start < 1) start = 1;
-	if (!radio_ysf_wx(kind, (uint32_t)start, kind == 5 ? "FCS" : 0)) { toast(radio_tx_why()); return; }
-	WXL->n = 0; WXL->done = 0; WXL->seq++;
+	if (!radio_ysf_wx(kind, (uint32_t)start, kind == 5 ? wx_finding ? wx_find : "FCS" : 0)) { toast(radio_tx_why()); return; }
+	if (start <= 1) { WXL->n = 0; WXL->total = 0; }	// a fresh browse clears the list; a "more" page appends to it (deduped)
+	WXL->done = 0; WXL->seq++;
 	wx_kind = kind; wx_start = start; wx_wait_ms = 0; wx_view = 1; lst_i = 0;
 	wiresx_draw(1);
 }
-static void wiresx_connect(uint32_t room)
+static void wiresx_connect(const char *id)	// connect to a browsed room, echoing its exact ID (numeric or a node code like "***P0")
 {
-	if (!radio_ysf_wx(2, room, 0)) { toast(radio_tx_why()); return; }
-	char t[32]; put_u(put_s(t, "Connecting to "), room, 5, '0'); toast(t);
+	if (!radio_ysf_wx_id(id)) { toast(radio_tx_why()); return; }
+	char t[32]; put_s(put_s(t, "Connecting to "), id); toast(t);
+	wx_view = 0; lst_i = 0; wiresx_draw(1);		// back to the node page to watch the status go Not linked -> Linked
 }
 static void wiresx_key(int k)
 {
+	if (wx_view == 2) {			// (PR #243) typing a name: 0-9 letters, OK searches, Back deletes (wiresx_back)
+		if (k >= K_0 && k <= K_9) { multitap(wx_find, 16, k); wiresx_draw(0); return; }
+		if (k == K_OK) {
+			int n = 0; while (wx_find[n] == ' ') n++;
+			if (!wx_find[n]) { toast("Type a name to find"); return; }
+			wx_finding = 1; wiresx_ask(5, 1);
+		}
+		return;
+	}
+	if (!wx_view && (k == K_UP || k == K_DOWN)) { wx_find[0] = 0; multitap_reset(); wx_view = 2; wiresx_draw(1); return; }
 	if (k == K_P1 || k == K_P2) {		// the rooms: P1 all, P2 FCS; in the list P1 back 20, P2 the next 20
-		if (!wx_view) { wiresx_ask(k == K_P1 ? 4 : 5, 1); return; }
-		int s = WXL->done == 2 || !WXL->n ? wx_start : k == K_P2 ? wx_start + 20 : wx_start - 20;
-		if (k == K_P2 && WXL->n && WXL->done != 2 && s > WXL->total) { toast("The last rooms"); return; }
-		wiresx_ask(wx_kind, s); return;
+		if (!wx_view) { wx_finding = 0; wiresx_ask(k == K_P1 ? 4 : 5, 1); return; }
+		if (k == K_P1) { wiresx_ask(wx_kind, 1); return; }			// P1 in the list: start the browse over from the top
+		if (WXL->n >= (int)(sizeof WXL->r / sizeof WXL->r[0])) { toast("The list is full"); return; }
+		wiresx_ask(wx_kind, wx_start + 20); return;				// P2 in the list: ask the next page and append it (deduped)
 	}
 	if (wx_view) {
-		if (list_key(k)) { wiresx_list_draw(); return; }
+		if (list_key(k)) { wx_req = 3; return; }
 		if ((k == K_OK || k == K_HASH) && WXL->n) wiresx_connect(WXL->r[lst_i < WXL->n ? lst_i : 0].id);
 		else if (k == K_STAR && radio_ysf_wx(3, 0, 0)) toast("Disconnecting...");
 		return;
@@ -195,14 +196,19 @@ static void wiresx_key(int k)
 }
 static int wiresx_back(void)
 {
+	if (wx_view == 2) {
+		int n = (int)strlen(wx_find);
+		if (n) { wx_find[n - 1] = 0; multitap_reset(); wiresx_draw(0); return 1; }
+		wx_view = 0; wiresx_draw(1); return 1;
+	}
 	if (wx_view) { wx_view = 0; wiresx_draw(1); return 1; }
 	if (!wx_n) return 0;
 	wx_n--; wx_room_in /= 10; wiresx_draw(0); return 1;
 }
 static void wiresx_tick(int ms)
 {
-	if (wx_view && !WXL->n && !WXL->done && wx_wait_ms < 20000 && (wx_wait_ms += ms) >= 20000) wiresx_draw(1);	// no answer
-	if (WXL->seq != wxl_seen && wx_view) wiresx_draw(1);
+	if (wx_view == 1 && !WXL->n && !WXL->done && wx_wait_ms < 20000 && (wx_wait_ms += ms) >= 20000) wiresx_draw(1);	// no answer
+	if (WXL->seq != wxl_seen && wx_view == 1) wiresx_draw(1);
 	else if (ysf.wx_seq != wx_seen && !wx_view) wiresx_draw(0);
 }
 
@@ -212,12 +218,13 @@ static void wiresx_tick(int ms)
 // detector of the APRS LoRa+ app), which names the tone or the code in a second or two. Nothing is heard meanwhile.
 // OK keeps what was found as the receive and the transmit tone or code (Settings > FM > CTCSS / DCS for one way only).
 // saved.x[45] bit 0: DCS audio upside down (1.5: x[9] is a P25 scan system).
+static uint8_t tone_from_mr; static int tone_zone, tone_index;	// 1.8 (#241): the channel the tone finder was opened from
 static void tone_set(int tx, int rx, uint8_t v) { settings[tx].v = settings[rx].v = v; *slot(tx) = *slot(rx) = v; }
 static void tone_leave(int keep)
 {
 	int kind = tonefind.kind, index = tonefind.index, inv = tonefind.inverted;
 	radio_tone_find(0);
-	if (!keep || !kind) return;		// (the finder never touched the VFO's own tones)
+	if (!keep || !kind) { if (tone_from_mr) radio_select(tone_zone, tone_index); return; }	// 1.8: back to the channel (#241)
 	if (kind == 1) { tone_set(SET_DCS, SET_RDCS, 0); tone_set(SET_TONE, SET_RTONE, (uint8_t)index); radio_set_tone(ctcss[index]); radio_set_rtone(ctcss[index]); }
 	else { tone_set(SET_TONE, SET_RTONE, 0); tone_set(SET_DCS, SET_RDCS, (uint8_t)(index + 1 + (inv ? 104 : 0))); settings_apply(SET_DCS); settings_apply(SET_RDCS); }
 	settings_dirty();
@@ -230,26 +237,7 @@ static char mo_quiz[8]; static int mo_show;
 static const char *const mo_code[36] = { ".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..", ".---", "-.-",
 	".-..", "--", "-.", "---", ".--.", "--.-", ".-.", "...", "-", "..-", "...-", ".--", "-..-", "-.--", "--..",
 	"-----", ".----", "..---", "...--", "....-", ".....", "-....", "--...", "---..", "----." };
-static void morse_draw(int full)
-{
-	char t[80], *p;
-	if (mo_page) { cwb_draw(full); return; }
-	if (full) {
-		app_title("Morse");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "*: practice   Down: beacon and fox", C_DIM, C_BG);	// 1.7: "delete" whole ("del")
-		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "OK: play here   #: send on air", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "P1 P2: speed   Back: delete", C_DIM, C_BG);
-	}
-	gfx_round(CARD_X, 52, CARD_W, 190, 14, C_CARD, C_BG);
-	p = put_u(t, (uint32_t)mo_wpm, 1, ' '); put_s(p, " words a minute");
-	gfx_text_c(&f_small, SAFE_W / 2, 60, t, C_DIM, C_CARD);
-	text_fit(&f_med, 16, 92, mo_n ? mo_txt : "Type a message", mo_n ? C_TEXT : C_DIM, C_CARD, 206);
-	if (mo_n) {				// the code of the last letter, as dots and dashes
-		char c = mo_txt[mo_n - 1]; int k = c >= 'A' && c <= 'Z' ? c - 'A' : c >= '0' && c <= '9' ? 26 + c - '0' : -1;
-		if (k >= 0) gfx_text_c(&f_big, SAFE_W / 2, 130, mo_code[k], C_YELLOW, C_CARD);
-	}
-	if (mo_quiz[0]) gfx_text_c(&f_med, SAFE_W / 2, 196, mo_show ? mo_quiz : "? ? ? ? ?", mo_show ? C_GREEN : C_DIM, C_CARD);
-}
+static void morse_draw(int full) { mod_of(A_MORSE)->draw(full); }	// (the page: mod_mo_get, src/rust/morse.rs)
 static int morse_send(const char *s, int air)	// plays (air: keys the radio, a tone instead of the mic); 0 refused
 {
 	uint32_t dot = 1200 / (uint32_t)mo_wpm;

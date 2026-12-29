@@ -18,6 +18,7 @@ int chm_has_tg(int mode);			// the mode talks to a number (DMR, P25, NXDN, NXDN9
 int chm_has_rxg(int mode);			// and has a receive list
 
 // P25 NAC: -1 the radio's (TX: the RX NAC, 293 when that is any), else 0x000-0xFFF (RX 0xF7E / 0xF7F: any)
+static inline int chm_nac_any(int nac) { return nac == 0xF7E || nac == 0xF7F; }	// 1.8: only these two mean any NAC (F80-FFF are real ones)
 int chm_nac_rx(const chan_t *c);
 int chm_nac_tx(const chan_t *c);
 void chm_set_nac_rx(chan_t *c, int nac);

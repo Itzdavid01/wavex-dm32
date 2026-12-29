@@ -2,6 +2,7 @@
 #include <stdint.h>
 uint32_t board_ticks(void) { return 0; }
 void voice_out(const int16_t *p) { (void)p; } int voice_room(void) { return 0; } void voice_idle_check(void) {}
+int voice_room_frames(int frames) { (void)frames; return 0; }
 void imbe_decode(const int16_t *f, int16_t *p) { (void)f; (void)p; } void imbe_init(void) {}
 void fsk4_start(const void *c) { (void)c; } void fsk4_samples(const int16_t *x, int n) { (void)x; (void)n; } int fsk4_locked(void) { return 0; }
 void fsk4_next_ok(void) {} uint32_t rf_rx_max(void) { return 0; }

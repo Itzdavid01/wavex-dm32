@@ -53,6 +53,7 @@ unsafe extern "C" {
     fn mod_text_send() -> c_int;
     fn mod_tx_why() -> *const c_char;
     fn ui_toast(s: *const c_char);
+    fn mod_quick_pos() -> c_int;
     fn gfx_fill(x: c_int, y: c_int, w: c_int, h: c_int, c: u16);
     fn gfx_round(x: c_int, y: c_int, w: c_int, h: c_int, r: c_int, c: u16, bg: u16);
     fn gfx_text(f: *const Font, x: c_int, y: c_int, s: *const c_char, fg: u16, bg: u16) -> c_int;
@@ -186,31 +187,34 @@ extern "C" fn key(k: c_int) {
         }
         mod_comp_untap();
         if k == K_P1 || k == K_P2 {
-            const QUICK: [*const c_char; 9] = [
-                z!("OK"),
-                z!("YES"),
-                z!("NO"),
-                z!("ON MY WAY"),
-                z!("CALL ME"),
-                z!("WHERE ARE YOU?"),
-                z!("BE RIGHT BACK"),
-                z!("ALL GOOD"),
-                z!("73"),
+            // 1.8 (PR #233): the common replies and the Q codes; after them (#189) "MY POSITION" from the GPS
+            const QUICK: [*const c_char; 17] = [
+                z!("OK"), z!("YES"), z!("NO"), z!("73"), z!("ON MY WAY"), z!("CALL ME"), z!("WHERE ARE YOU?"), z!("BE RIGHT BACK"),
+                z!("ALL GOOD"), z!("QRZ?"), z!("QRL?"), z!("QSY"), z!("QRX"), z!("QRT"), z!("QRV"), z!("THANKS"), z!("URGENT"),
             ];
+            const NQ: c_int = 18;
             let mut q = QI;
             if k == K_P2 {
                 q += 1;
-                if q >= 9 {
+                if q >= NQ {
                     q = 0;
                 }
             } else {
                 q -= 1;
                 if q < 0 {
-                    q += 9;
+                    q += NQ;
                 }
             }
             QI = q;
-            mod_comp_set(QUICK[q as usize]);
+            if q == NQ - 1 {
+                if mod_quick_pos() == 0 {
+                    mod_comp_draw(z!(""));
+                    ui_toast(z!("My position: needs a GPS fix"));
+                    return;
+                }
+            } else {
+                mod_comp_set(QUICK[q as usize]);
+            }
             mod_comp_draw(z!(""));
             return;
         }

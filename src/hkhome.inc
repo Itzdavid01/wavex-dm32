@@ -11,48 +11,26 @@
 #define HK_CYAN  RGB(37, 201, 255)
 
 static void hk_fit(char *s, const font_t *f, int w) { for (int l = (int)strlen(s); l > 0 && gfx_text_w(f, s) > w; ) s[--l] = 0; }
-static void hk_seg(int x, int y, int w, int h, int t, uint8_t on, color_t c)
-{
-	static const uint8_t dg[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
-	(void)dg;
-	const int hh = h / 2, sv = hh - t - t / 2;
-	const int16_t s[7][4] = {
-		{ (int16_t)(x + t + 1), (int16_t)y, (int16_t)(w - 2 * t - 2), (int16_t)t },
-		{ (int16_t)(x + w - t), (int16_t)(y + t + 1), (int16_t)t, (int16_t)(sv - 2) },
-		{ (int16_t)(x + w - t), (int16_t)(y + hh + t / 2 + 2), (int16_t)t, (int16_t)(sv - 2) },
-		{ (int16_t)(x + t + 1), (int16_t)(y + h - t), (int16_t)(w - 2 * t - 2), (int16_t)t },
-		{ (int16_t)x, (int16_t)(y + hh + t / 2 + 2), (int16_t)t, (int16_t)(sv - 2) },
-		{ (int16_t)x, (int16_t)(y + t + 1), (int16_t)t, (int16_t)(sv - 2) },
-		{ (int16_t)(x + t + 1), (int16_t)(y + hh - t / 2), (int16_t)(w - 2 * t - 2), (int16_t)t },
-	};
-	for (int i = 0; i < 7; i++) gfx_fill(s[i][0], s[i][1], s[i][2], s[i][3], (on >> i) & 1u ? c : HK_GHOST);
-}
+// (the drawing of the pieces is home_app.c / src/rust/home.rs, parts 10 to 13; what they show and when is decided here)
 static void hk_freq7(int cx, int y, int dw, int dh, const char *d, color_t c)	// d: six characters, a digit, ' ' or '-'
 {
-	static const uint8_t dg[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
-	const int t = dw / 5 > 3 ? dw / 5 : 3, gap = dw / 4, dot = t + 4;
-	int x = cx - (6 * dw + 5 * gap + dot) / 2;
-	for (int i = 0; i < 6; i++) {
-		uint8_t on = d[i] == '-' ? 0x40u : d[i] == ' ' ? 0u : dg[(uint8_t)(d[i] - '0') % 10u];
-		hk_seg(x, y, dw, dh, t, on, c);
-		x += dw + gap;
-		if (i == 2) { gfx_fill(x - gap / 2 - t / 2, y + dh - t, t, t, c); x += dot; }
-	}
+	mod_home_t m; home_fill(&m, 10);
+	strncpy(m.s1, d, 7); m.v[0] = cx; m.v[1] = y; m.v[2] = dw; m.v[3] = dh; m.c[0] = c; m.c[1] = HK_GHOST;
+	homescr_draw(&m);
 }
-static int hk_chip(const font_t *f, int x, int y, int h, const char *s, color_t fg, color_t bg, int outline)
+static int hk_chip(const font_t *f, int x, int y, int h, const char *s, color_t fg, color_t bg, int outline)	// (f is always the tiny font)
 {
-	int w = gfx_text_w(f, s) + 10;
-	if (outline) { gfx_round(x, y, w, h, 5, bg, C_BG); gfx_round(x + 1, y + 1, w - 2, h - 2, 4, C_BG, bg); gfx_text(f, x + 5, y + (h - f->h) / 2, s, fg, C_BG); }
-	else { gfx_round(x, y, w, h, 5, bg, C_BG); gfx_text(f, x + 5, y + (h - f->h) / 2, s, fg, bg); }
-	return w;
+	(void)f;
+	mod_home_t m; home_fill(&m, 11);
+	strncpy(m.s1, s, 15); m.v[0] = x; m.v[1] = y; m.v[2] = h; m.v[3] = outline; m.v[8] = f_tiny.h; m.c[0] = fg; m.c[1] = bg; m.c[2] = C_BG;
+	return homescr_draw(&m);
 }
 static void hk_tile(int x, int y, int w, int h, const char *title, const char *value, color_t vc)
 {
-	char fit[32];
-	gfx_round(x, y, w, h, 6, HK_LINE, C_BG); gfx_round(x + 1, y + 1, w - 2, h - 2, 5, HK_PANEL, HK_LINE);
-	strncpy(fit, title, 31); fit[31] = 0; hk_fit(fit, &f_tiny, w - 8); gfx_text(&f_tiny, x + 6, y + 2, fit, C_DIM, HK_PANEL);
-	const font_t *f = gfx_text_w(&f_small, value) <= w - 10 ? &f_small : &f_tiny;
-	strncpy(fit, value, 31); fit[31] = 0; hk_fit(fit, f, w - 10); gfx_text(f, x + 6, y + h - f->h - 1, fit, vc, HK_PANEL);
+	mod_home_t m; home_fill(&m, 12);
+	strncpy(m.s1, title, 31); strncpy(m.s2, value, 31); m.v[0] = x; m.v[1] = y; m.v[2] = w; m.v[3] = h; m.v[8] = f_tiny.h; m.v[9] = f_small.h;
+	m.c[0] = vc; m.c[1] = HK_LINE; m.c[2] = HK_PANEL; m.c[3] = C_DIM; m.c[4] = C_BG;
+	homescr_draw(&m);
 }
 static uint16_t hk_dbg_tone;	// the mock's own tone for pictures (hk:2 T103.5, hk:3 D023N): the sim's channels carry none
 static void hk_tone_text(char *out)
@@ -70,9 +48,8 @@ static color_t hk_mode_col(void) { return rv.am || rv.mode == 0 ? HK_GREEN : rv.
 // a call card in the tiles' place (DMR, P25, NXDN)
 static void hk_call_card(int y, int h)
 {
-	char t[80], *p;
+	char *p;
 	static const char hx[] = "0123456789ABCDEF";
-	gfx_round(2, y, 216, h, 10, HK_GREEN, C_BG); gfx_round(4, y + 2, 212, h - 4, 8, HK_PANEL, HK_GREEN);
 	const char *head = "CALL"; char sub[40]; sub[0] = 0; char who[40]; who[0] = 0; char foot[40]; foot[0] = 0; char tg[48]; tg[0] = 0;
 	if (rv.mode == 1) {
 		head = "DMR CALL";
@@ -91,12 +68,11 @@ static void hk_call_card(int y, int h)
 		p = put_s(who, "ID "); put_u(p, nxdn.src, 1, ' ');
 		p = put_s(foot, "RAN "); put_u(p, nxdn.ran, 1, ' ');
 	}
-	gfx_text(&f_tiny, 12, y + 6, head, HK_GREEN, HK_PANEL);
-	gfx_text_r(&f_tiny, 208, y + 6, foot, C_DIM, HK_PANEL);
-	strncpy(t, tg, 79); t[79] = 0; hk_fit(t, &f_small, 196); gfx_text(&f_small, 12, y + 24, t, HK_CYAN, HK_PANEL);
-	const font_t *wf = rv.mode == 1 ? &f_med : &f_big;
-	strncpy(t, who, 79); t[79] = 0; if (gfx_text_w(wf, t) > 196) wf = &f_med; hk_fit(t, wf, 196); gfx_text(wf, 12, y + 46, t, C_TEXT, HK_PANEL);
-	if (sub[0]) { strncpy(t, sub, 79); t[79] = 0; hk_fit(t, &f_small, 196); gfx_text(&f_small, 12, y + h - 25, t, C_DIM, HK_PANEL); }
+	mod_home_t m; home_fill(&m, 13);
+	strncpy(m.s1, head, 15); strncpy(m.s2, foot, 39); strncpy(m.line[0], tg, 47); strncpy(m.line[1], who, 39); strncpy(m.line[2], sub, 39);
+	m.v[0] = y; m.v[1] = h; m.v[2] = rv.mode == 1;	// (DMR's caller in the medium type, the others in the big one)
+	m.c[0] = HK_GREEN; m.c[1] = HK_PANEL; m.c[2] = HK_CYAN; m.c[3] = C_TEXT; m.c[4] = C_DIM; m.c[5] = C_BG;
+	homescr_draw(&m);
 }
 
 // Redrawn by parts (2026-12-18): each part is painted again only when what it shows has changed, and the signal meter on
@@ -121,7 +97,9 @@ static void hk_meter(int all)
 	if (all || k != pill_key) { pill_key = k; gfx_round(2, y, 100, 25, 12, bg, C_BG); gfx_text_c(&f_small, 52, y + 3, st, fg, bg); }
 	const int seg = 12, mx = 108, sw = (SAFE_W - 2 - mx) / seg;
 	int lit = rv.tx ? 0 : rv.level * seg / 15; if (lit > seg) lit = seg;
-	for (int i = 0; i < seg; i++) gfx_fill(mx + i * sw, y + 1, sw - 2, 9, i >= lit ? HK_PANEL : i < 7 ? HK_GREEN : i < 10 ? HK_AMBER : HK_RED);
+	if (rv.tx) pk_lv = 0; else if (rv.level >= pk_lv) { pk_lv = (int8_t)rv.level; pk_ms = 0; }	// 1.8 (PR #218): the peak held for 2 s
+	int pks = pk_lv * seg / 15 - 1;
+	for (int i = 0; i < seg; i++) gfx_fill(mx + i * sw, y + 1, sw - 2, 9, i >= lit && i != pks ? HK_PANEL : i < 7 ? HK_GREEN : i < 10 ? HK_AMBER : HK_RED);
 	if (rv.tx) { p = put_u(t, radio_tx_seconds(), 1, ' '); put_s(p, " s"); } else { p = put_s(t, "S"); put_u(p, (uint32_t)(rv.level > 9 ? 9 : rv.level), 1, '0'); }
 	int w = gfx_text_w(&f_tiny, t);
 	if (!all && w < lab_w) gfx_fill(SAFE_W - 3 - lab_w, y + 10, lab_w - w, f_tiny.h, C_BG);	// only what the shorter figure leaves
@@ -172,7 +150,7 @@ static void hk_draw(void)
 	  char badge[8] = "", side[2] = "", name[48], d[8], line[80]; color_t line_c = HK_CYAN;
 	  if (!radio_is_vfo()) put_u(badge, rv.ch, 3, '0');
 	  if (rv.dual) { side[0] = (side_b_now() ^ (rv.dual == 2)) ? 'B' : 'A'; side[1] = 0; }
-	  strncpy(name, rv.tx ? (rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO", 40); name[40] = 0;
+	  strncpy(name, rv.tx ? (pttb_hold ? "TX B" : rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO", 40); name[40] = 0;
 	  if (entry[0]) { int n = (int)strlen(entry); for (int i = 0; i < 6; i++) d[i] = i < n ? entry[i] : '-'; }
 	  else { uint32_t khz = (rv.tx ? (rv.tx_hz ? rv.tx_hz : rv.hz) : rv.hz) / 1000u; for (int i = 5; i >= 0; i--) { d[i] = (char)('0' + khz % 10u); khz /= 10u; } if (d[0] == '0') d[0] = ' '; }
 	  d[6] = 0;

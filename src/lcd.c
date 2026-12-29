@@ -48,6 +48,19 @@ void disp_init(void)
 	cmd(0x29);							// display on
 }
 
+// 1.8 (GitHub #215: the screen stayed black after a PC link session, keys seemed dead, a restart brought it back): the
+// panel told again that it is awake and on, with the controller's bus set up, before a full redraw. Harmless when it
+// already is (sleep out on an awake panel does nothing; 5 ms is the wait the panel asks after it)
+void disp_wake(void)
+{
+	lcd_bus_on();
+	LCD_CFG = 0x303;
+	LCD_EN |= 1;
+	for (int i = 0; i < 100000 && !(LCD_EN & 2); i++) {}
+	cmd(0x11); delay_ms(5);
+	cmd(0x29);
+}
+
 void disp_window(int x, int y, int w, int h)
 {
 	int x1 = x + w - 1, y1 = y + h - 1;
@@ -56,14 +69,15 @@ void disp_window(int x, int y, int w, int h)
 	cmd(0x2C);
 }
 
+void knob_sample(void);	// main.c: the knob read during long draws, so its clicks aren't lost (PR #245)
 void disp_color(color_t c, uint32_t n)
 {
 	c = gfx_out(c);
 	uint8_t hi = (uint8_t)(c >> 8), lo = (uint8_t)c;
-	while (n--) { dat(hi); dat(lo); }
+	while (n--) { dat(hi); dat(lo); if (!(n & 255)) knob_sample(); }
 }
 
 void disp_push(const color_t *px, uint32_t n)
 {
-	while (n--) { color_t c = gfx_out(*px++); dat((uint8_t)(c >> 8)); dat((uint8_t)c); }
+	while (n--) { color_t c = gfx_out(*px++); dat((uint8_t)(c >> 8)); dat((uint8_t)c); if (!(n & 255)) knob_sample(); }
 }

@@ -150,14 +150,6 @@ static const char *refl_desig(int i)	// what digits jump to: after REF / XRF / D
 static int m17_group(int i) { return memcmp(m17_refl[i], m17_refl[0], 3) ? (m17_refl[i][0] == 'U' ? 1 : 2) : 0; }	// M17-, URF, VEX...
 static void dref_row(int i, char *a, char *b) { refl_name(i, a); b[0] = 0; }
 static void refl_open(int list) { gw_list = list; gw_v = 1; gw_jump = 0; list_set(refl_count(), gw_pick < refl_count() ? gw_pick : 0, dref_row); }
-static void gw_card(const char *label, const char *big, const char *l1, const char *l2)
-{
-	gfx_round(CARD_X, 70, CARD_W, 96, 14, C_CARD, C_BG);
-	gfx_text(&f_tiny, 14, 76, label, C_DIM, C_CARD);
-	gfx_text_c(gfx_text_w(&f_big, big) <= CARD_W - 16 ? &f_big : &f_med, SAFE_W / 2, 104, big, C_TEXT, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 262, l1, C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 278, l2, C_DIM, C_BG);
-}
 static void gw_target(char *t)		// what the module step links to: "REF030 C", "M17-USA C"
 {
 	char *p;
@@ -165,50 +157,51 @@ static void gw_target(char *t)		// what the module step links to: "REF030 C", "M
 	else { refl_name(gw_pick, t); p = t + strlen(t); }
 	*p++ = ' '; *p++ = gw_mod; *p = 0;
 }
-static void gw_draw(int full)
+static void gw_cp(char *d, int n, const char *s) { int i = 0; while (s[i] && i < n - 1) { d[i] = s[i]; i++; } d[i] = 0; }
+static void gw_draw(int full) { (void)full; mod_of(A_GW)->draw(1); }	// (the screens: src/rust/gw.rs, what they say: mod_gw_get)
+void mod_gw_get(mod_gw_t *r)
 {
 	char t[40], *p;
-	(void)full;
+	memset(r, 0, sizeof *r);
 	if (gw_v == 1) {
-		if (gw_list) { put_s(t, "M17 reflectors"); list_draw(t, "P1 P2: M17- URF VEX   0-9: number   #: type"); return; }
+		r->kind = 0;
+		if (gw_list) { put_s(t, "M17 reflectors"); gw_cp(r->title, 40, t); gw_cp(r->hint, 56, "P1 P2: M17- URF VEX   0-9: number   #: type"); return; }
 		p = put_s(t, "D-STAR "); put_s(p, dref_kind[gw_kind]);
-		list_draw(t, "P1 P2: REF XRF DCS   0-9: number   OK: link");
+		gw_cp(r->title, 40, t); gw_cp(r->hint, 56, "P1 P2: REF XRF DCS   0-9: number   OK: link");
 		return;
 	}
 	if (gw_v == 2) {
-		app_title("Module");
-		if (gw_list == 2) { p = put_s(t, "XLX module "); *p++ = gw_mod; *p = 0; gw_card("LINK TO", t, "Up Dn or 2-9: module letter", "OK: link   Then talk on TG 6"); return; }
-		gw_target(t);
-		gw_card("LINK TO", t, "Up Dn or 2-9: module letter", "OK: link   Back: other reflector");
+		r->kind = 1; gw_cp(r->app, 24, "Module"); gw_cp(r->l1, 40, "Up Dn or 2-9: module letter"); gw_cp(r->label, 32, "LINK TO");
+		if (gw_list == 2) { p = put_s(t, "XLX module "); *p++ = gw_mod; *p = 0; gw_cp(r->big, 40, t); gw_cp(r->l2, 40, "OK: link   Then talk on TG 6"); return; }
+		gw_target(t); gw_cp(r->big, 40, t);
+		gw_cp(r->l2, 40, "OK: link   Back: other reflector");
 		return;
 	}
 	if (gw_v == 3) {
-		app_title(gw_txt_what ? "M17 reflector" : "Gateway callsign");
+		r->kind = 1; gw_cp(r->app, 24, gw_txt_what ? "M17 reflector" : "Gateway callsign");
 		p = put_s(t, gw_txt_what ? "M17-" : ""); p = put_s(p, gw_txt); put_s(p, "_");
-		gw_card(gw_txt_what ? "THE 3 LETTERS AFTER M17-" : "EMPTY: YOUR CALLSIGN", t, "0-9: letters   #: delete", "OK: next   Back: leave it");
+		gw_cp(r->big, 40, t); gw_cp(r->label, 32, gw_txt_what ? "THE 3 LETTERS AFTER M17-" : "EMPTY: YOUR CALLSIGN"); gw_cp(r->l1, 40, "0-9: letters   #: delete"); gw_cp(r->l2, 40, "OK: next   Back: leave it");
 		return;
 	}
 	if (gw_v == 4) {
-		app_title(gw_num_what == 3 ? "XLX reflector" : gw_num_what == 2 ? "DMR+ reflector" : gw_num_what ? "DG-ID" : "Talk group");
+		r->kind = 1; gw_cp(r->app, 24, gw_num_what == 3 ? "XLX reflector" : gw_num_what == 2 ? "DMR+ reflector" : gw_num_what ? "DG-ID" : "Talk group");
 		if (gw_num_n) put_u(t, gw_num, 1, ' '); else put_s(t, "-");
-		if (gw_num_what == 3) { gw_card("XLX REFLECTOR (000-999)", t, "#: delete   OK: link", "Then the module, talk on TG 6"); return; }
-		if (gw_num_what == 2) { gw_card("DMR+ REFLECTOR (4001-4999)", t, "#: delete   OK: link", "Then talk on TG 9, time slot 2"); return; }	// (EA7JRS)
-		gw_card(gw_num_what ? "DG-ID SENT (0-99)" : "REFLECTOR TALK GROUP", t, gw_num_what ? "*: as heard   #: delete" : "#: delete",
-			gw_num_what ? "OK: save" : "OK: link to it");
+		gw_cp(r->big, 40, t);
+		if (gw_num_what == 3) { gw_cp(r->label, 32, "XLX REFLECTOR (000-999)"); gw_cp(r->l1, 40, "#: delete   OK: link"); gw_cp(r->l2, 40, "Then the module, talk on TG 6"); return; }
+		if (gw_num_what == 2) { gw_cp(r->label, 32, "DMR+ REFLECTOR (4001-4999)"); gw_cp(r->l1, 40, "#: delete   OK: link"); gw_cp(r->l2, 40, "Then talk on TG 9, time slot 2"); return; }	// (EA7JRS)
+		gw_cp(r->label, 32, gw_num_what ? "DG-ID SENT (0-99)" : "REFLECTOR TALK GROUP"); gw_cp(r->l1, 40, gw_num_what ? "*: as heard   #: delete" : "#: delete");
+		gw_cp(r->l2, 40, gw_num_what ? "OK: save" : "OK: link to it");
 		return;
 	}
 	gw_build();
-	if (!gw_nrows) {
-		app_title("Reflectors");
-		empty_card_at(LIST_Y, IC_REPEAT, C_BLUE, "Pick a digital channel", "D-STAR, M17, YSF, P25,", "NXDN or DMR");
-		return;
-	}
+	if (!gw_nrows) { r->kind = 2; gw_cp(r->app, 24, "Reflectors"); return; }
+	r->kind = 0;
 	if (lst_n != gw_nrows || lst_row != gw_row) list_set(gw_nrows, lst_i, gw_row);
 	const char *hint = "OK: choose   PTT: talk";
 	if (gw_mode == 8 && dstar.text[0]) hint = dstar.text;		// the gateway's reply ("LINKED TO REF030 C")
 	if (gw_mode == 7 && m17.dst[0]) { p = put_s(t, m17.src); p = put_s(p, " > "); put_s(p, m17.dst); hint = t; }
 	static const char *const name[9] = { "Reflectors", "DMR reflectors", "NXDN reflectors", "P25 reflectors", "NXDN reflectors", "", "YSF reflectors", "M17 reflectors", "D-STAR reflectors" };
-	list_draw(name[gw_mode], hint);
+	gw_cp(r->title, 40, name[gw_mode]); gw_cp(r->hint, 56, hint);
 }
 static void gw_send(const char *s, uint32_t n, const char *what)
 {
