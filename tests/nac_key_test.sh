@@ -18,7 +18,7 @@ check "the VFO set to P25: the radio's NAC" "$(run "vfo:446000000 vfomode:3 set:
 check "a DMR channel: says why, nothing typed is taken, no NAC change" "$(run "dmrch:D,438000000,3100 set:54,28 sk1 t:200 msg 2 9 5 ok t:200 nacnow")" "Set NAC: on a P25 channel or the VFO set to P25|293|"
 check "an FM channel: says why" "$(run "down down set:54,28 sk1 t:200 msg")" "Set NAC: on a P25 channel or the VFO set to P25|"
 check "a value past the list (a newer build's key) does nothing too, as before" "$(run "$P set:54,40 sk1 t:200 msg nacnow")" "|054|"
-check "the PC link says so: 'N' byte 14 bit 0 (the key action) and bit 1 (the quick menu's slot choice 24) are set in port.c (a source check; there is no PC-link harness on this branch)" "$(grep -c 'o\[14\] = 3;' src/port.c)" "1"
+check "the PC link says so: 'N' byte 14 bit 0 (the key action) and bit 1 (the quick menu's slot choice 24) are set in port.c (a source check; there is no PC-link harness on this branch)" "$(grep -c 'o\[14\] = 7;' src/port.c)" "1"
 # ---- the quick menu's slot choice 24 = Set NAC (key action 28); the choices before it keep their meaning (Pick RAN = 23)
 QM="set:54,21 sk1"	# the quick menu on SK1; slot 1 (setting 89) is key 1
 check "quick menu key 1 as Set NAC on a P25 channel: the NAC entry opens, 2 9 5 OK sends 295" "$(run "$P set:89,24 $QM 1 t:200 2 9 5 ok t:200 nacnow")" "295|"

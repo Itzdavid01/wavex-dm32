@@ -1176,7 +1176,7 @@ static void tune(void)
 		dmr_set_my_id(dmr_me());
 		dmr_start(hz, cc, ts);
 		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg && radio_rxg_hear(zone_chan(zone, idx)->rxg) ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); if (!vfo) dmr_rx_own(dmr_own_tg, dmr_own_id); }	// 1.1.3; no list: only the channel's own talk group, ID, slot and colour code
-		dmr_set_repeater(radio_tx_hz() != hz);	// a split channel is a repeater's
+		dmr_set_repeater(rpt_mode != 1 && radio_tx_hz() != hz);	// a split channel is a repeater's (reverse listens on its input: handhelds, direct)
 		rf.hz = hz;
 		view();
 		return;
@@ -1559,7 +1559,7 @@ int radio_ptt(int down)
 		}
 		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, dmr_me())) { why = rf_tx_why(radio_tx_hz(), digital_now()); return 0; }
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
-		rpt_st = radio_tx_hz() != rx_now() && !hot_on ? 1 : 0;	// 1.7: a split channel: a repeater to wake
+		rpt_st = rpt_mode != 1 && radio_tx_hz() != rx_now() && !hot_on ? 1 : 0;	// 1.7: a split channel: a repeater to wake (not in reverse: that talks direct)
 		return 1;
 	}
 	if (!rf_tx_on(hz, radio_wide(), power_now(), type, (uint16_t)(type >= 2 ? (t & 0x1FF) : t))) {

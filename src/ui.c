@@ -194,22 +194,23 @@ static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before"
 #endif
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
-#define KEYACT_N 29
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC", "PTT B (hold keys)", "Talkaround" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+#define KEYACT_N 31		// 0-28 as in 1.8, 29 is PTT B (the hold keys only: a short press does nothing), 30 Talkaround (steps talkaround, reverse, normal)
 #define ACT_PTTB 29		// 1.8 (thiccnugget, PR #204): SK1 hold / SK2 hold only: PTT B, talk on side B while held (upstream's number 17 is Prev zone here)
+#define ACT_TALK 30
 #define KEYACT_QMENU 21
-#define QMSLOT_N 25	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25), then Set NAC (slot 24: the key action 28)
+#define QMSLOT_N 26	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25), then Set NAC (slot 24: the key action 28)
 static const char *const v_holdb[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC", "PTT B" };	// SK1 hold and SK2 hold: the same list, plus PTT B (kept last)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC", "PTT B", "Talkaround" };	// SK1 hold and SK2 hold: the same list, plus PTT B (kept last)
 static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC", "PTT B (hold keys)", "Talkaround" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
 static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
 static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
 static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",
-	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Pick time slot", "Pick color code", "Pick RAN", "Set NAC" };	// a quick menu slot (the last three are the key actions 23-25: qm_action): Default is the slot's own (qmenu.inc), the rest as the keys; never the menu itself
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Pick time slot", "Pick color code", "Pick RAN", "Set NAC", "Talkaround" };	// a quick menu slot (the last three are the key actions 23-25: qm_action): Default is the slot's own (qmenu.inc), the rest as the keys; never the menu itself
 static const uint32_t callch_hz[] = { 441000000, 446075000, 446500000, 433450000 };
 static const char *const v_apo[] = { "Off", "30 min", "1 h", "2 h", "4 h" };
 // Time zones by name, with daylight saving worked out from the date (US and European rules)
@@ -364,8 +365,8 @@ static setting_t settings[NSET] = {
 	[SET_SATALARM] = { "Pass alarm", IC_SAT, C_ORANGE, 3, v_satalarm, 0 },
 	[SET_TALIAS] = { "Send alias", IC_CONTACTS, C_GREEN, 2, v_onoff, 0 },
 	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, KEYACT_N, v_keyact, 0 },
-	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, KEYACT_N + 1, v_holdb, 0 },
-	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, KEYACT_N + 1, v_holdb, 16 },	// (PR #153: Quick settings on a new radio)
+	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, KEYACT_N, v_holdb, 0 },
+	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, KEYACT_N, v_holdb, 16 },	// (PR #153: Quick settings on a new radio)
 	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },
 	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },

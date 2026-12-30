@@ -76,7 +76,8 @@ int main(int argc, char **argv)
 	ask('N', 0, 0, 0); CHECK(reply_ok('N', &pl, &pn) && pn == 16 && (pl[13] & 128) && (pl[13] & 31) == 31, "'N' byte 13 bit 7: this firmware has the transmit lock setting and key 27 (the older bits stay)");
 	CHECK(pl[14] & 1, "'N' byte 14 bit 0: this firmware has key action 28, Set NAC");
 	CHECK(pl[14] & 2, "'N' byte 14 bit 1: the quick menu's slot choice 24 is Set NAC");
-	CHECK(!(pl[14] & ~3), "'N' byte 14: no other bit set yet");
+	CHECK(pl[14] & 4, "'N' byte 14 bit 2: key action 30, Talkaround, exists and the quick menu's slot choice 25 is Talkaround");
+	CHECK(!(pl[14] & ~7), "'N' byte 14: no other bit set yet");
 	ask('g', 0, 0, 0);
 	CHECK(reply_ok('g', &pl, &pn) && pn == 64 && pl[0] == 1 && pl[1] == 2 && pl[4] == 5 && !strcmp((const char *)pl + 16, "Settings") && !strcmp((const char *)pl + 48, "Squelch"), "'g' returns the 64-byte screen report");
 	uint8_t key[1] = { 13 }; nkeys = 0; ask('P', key, 1, 0); CHECK(reply_ok('P', &pl, &pn) && nkeys == 1 && keys[0] == 13, "'P' 13 presses OK");

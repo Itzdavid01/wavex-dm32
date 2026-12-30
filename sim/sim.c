@@ -418,6 +418,7 @@ int main(int argc, char **argv)
 				}
 				continue;
 			}
+			if (!strcmp(t, "rptst")) { printf("%d|", radio_rpt_state()); continue; }	// tests: DMR PTT through a repeater: 0 direct, 1 waking it, 2 it answered
 			if (!strcmp(t, "fmhz")) { extern uint32_t sim_fm_hz; printf("%u|", (unsigned)sim_fm_hz); continue; }	// tests: the frequency of the last FM key-up
 			if (!strcmp(t, "fmtx")) { extern int sim_fm_keys; printf("%d|", sim_fm_keys); sim_fm_keys = 0; continue; }
 			if (!strcmp(t, "autotx")) { extern int sim_dmr_keys, sim_dmr_pos; printf("%d/%d|", sim_dmr_keys, sim_dmr_pos); sim_dmr_keys = sim_dmr_pos = 0; continue; }
