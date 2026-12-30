@@ -884,7 +884,7 @@ static void home_name(void)
 	}
 	if (rv.dual == 2 && !rv.tx) { char *p = put_s(t, side_b_now() ? "A: " : "B: "); put_s(p, rv.name); }	// (the other side on the receiver: its own state, so its own name)
 	else if (fm_on) put_s(t, "FM RADIO ON");
-	else put_s(t, rv.tx ? (pttb_hold ? "TX B" : rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : side_b_now() ? "VFO-B" : "VFO-A");	// 1.2: VOX says it keyed (Discord); 1.7 (PR #180, EA7JRS): which VFO
+	else put_s(t, rv.tx ? (pttb_hold ? (side_b_now() ? "TX A" : "TX B") : rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : side_b_now() ? "VFO-B" : "VFO-A");	// 1.2: VOX says it keyed (Discord); 1.7 (PR #180, EA7JRS): which VFO
 	char name[64]; t[60] = 0; put_s(name, t);	// (uncut, for the zone card)
 	// 1.7 (PR #180, EA7JRS): at the right of the name, the repeater shift (+ green, - orange) and, in FM, the tone in
 	// use: T (sent), TSQ (sent and listened for), SQL (listened for), DCS. Left out when the name has no room for them
@@ -3069,29 +3069,26 @@ static void pttb_begin(void)
 	int ok;
 	if ((screen == S_PIN && !pin_new) || rv.tx || pttb_hold) return;
 	radio_wake();
-	if (side_b_now()) {
-		if (fm_on) fm_toggle();
-		scope_off_for_tx();
-		ok = radio_ptt(1);
-	} else if (saved.x[140] != 0xB1) {
-		toast("Side B is not set");
+	// OUR DIFFERENCE FROM UPSTREAM (PR #204, thiccnugget): upstream's PTT B talks on "side B", so with B swapped to be the main side
+	// (the * key) it did the same as the plain PTT. Here it talks on the side in the background (the other card), whichever of A and B
+	// that is, and the release ends that transmission. Listed in notes/UPSTREAM-DIFFERENCES.md (guard); tests/pttb_test.sh guards it.
+	if (saved.x[140] != 0xB1) {
+		toast("The other side is not set");
 		return;
-	} else {
-		if (fm_on) fm_toggle();
-		scope_off_for_tx();
-		ok = radio_ptt_other(1);
 	}
+	if (fm_on) fm_toggle();
+	scope_off_for_tx();
+	ok = radio_ptt_other(1);
 	if (!ok) { toast(radio_tx_why()); return; }
 	pttb_hold = 1;
 	if (screen == S_HOME) home_live();
-	else toast("TX B");
+	else toast(side_b_now() ? "TX A" : "TX B");
 }
 static void pttb_end(void)
 {
 	if (!pttb_hold) return;
 	pttb_hold = 0;
-	if (side_b_now()) { if (rv.tx) radio_ptt(0); }
-	else radio_ptt_other(0);
+	radio_ptt_other(0);
 	if (screen == S_HOME) home_live();
 }
 void ui_ptt(int down)

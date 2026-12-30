@@ -150,7 +150,7 @@ static void hk_draw(void)
 	  char badge[8] = "", side[2] = "", name[48], d[8], line[80]; color_t line_c = HK_CYAN;
 	  if (!radio_is_vfo()) put_u(badge, rv.ch, 3, '0');
 	  if (rv.dual) { side[0] = (side_b_now() ^ (rv.dual == 2)) ? 'B' : 'A'; side[1] = 0; }
-	  strncpy(name, rv.tx ? (pttb_hold ? "TX B" : rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO", 40); name[40] = 0;
+	  strncpy(name, rv.tx ? (pttb_hold ? (side_b_now() ? "TX A" : "TX B") : rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO", 40); name[40] = 0;
 	  if (entry[0]) { int n = (int)strlen(entry); for (int i = 0; i < 6; i++) d[i] = i < n ? entry[i] : '-'; }
 	  else { uint32_t khz = (rv.tx ? (rv.tx_hz ? rv.tx_hz : rv.hz) : rv.hz) / 1000u; for (int i = 5; i >= 0; i--) { d[i] = (char)('0' + khz % 10u); khz /= 10u; } if (d[0] == '0') d[0] = ' '; }
 	  d[6] = 0;
