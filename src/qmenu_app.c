@@ -7,18 +7,20 @@
 #include "ui.h"
 
 #define KEYACT_QMENU 21
-#define QMSLOT_N 25
+#define QMSLOT_N 26
+#define ACT_TALK 30
 static const uint8_t qm_default[9] = { 4, 3, 2, 11, 9, 8, 20, 10, 1 };	// Scan, Monitor, Flashlight, Dual watch, TX power, Next zone, Pick contact, Key lock, FM radio
 static const char *const qm_short[] = { "", "FM radio", "Light", "Monitor", "Scan", "Call", "S-meter", "VFO/Chan", "Zone +", "Power", "Lock", "Dual", "Text",
-	"GPS", "Weather", "Find", "Quick", "Zone -", "Contact +", "Contact -", "Contact", "", "", "Slot", "Color", "RAN", "", "", "Set NAC" };
+	"GPS", "Weather", "Find", "Quick", "Zone -", "Contact +", "Contact -", "Contact", "", "", "Slot", "Color", "RAN", "", "", "Set NAC", "", "Talk" };
 static int qm_sel;
 
 static int qm_action(int i)
 {
 	int v = mod_qm_slot(i);
 	v = v ? v : qm_default[i];
-	if (v >= KEYACT_QMENU && v < QMSLOT_N - 1) return v + 2;
-	if (v == QMSLOT_N - 1) return 28;		// slot 24: Set NAC (key action 28)
+	if (v == QMSLOT_N - 1) return ACT_TALK;		// slot 25: Talkaround (key action 30)
+	if (v >= KEYACT_QMENU && v < QMSLOT_N - 2) return v + 2;
+	if (v == QMSLOT_N - 2) return 28;		// slot 24: Set NAC (key action 28)
 	return v >= 1 && v < KEYACT_QMENU ? v : qm_default[i];
 }
 static void qm_draw(int full)

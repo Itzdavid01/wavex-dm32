@@ -386,9 +386,9 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
 		o[13] = 127 | 128;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums); bit 3 'e' / 'f' (your DMR contacts); 1.7: bit 4 'w' / 'p' (your waypoints); bit 5 'a' (factory calibration, read only), bit 6 'x' (WaveX's extra settings, read only); bit 7: the transmit lock (Settings > Transmit lock, key action 27; S byte 60 reads it)
 #ifdef WAVEX_LOOPTIME
-		o[14] = 3 | 4;		// bits 0-1 as the Test line (Set NAC); bit 2: 't' (the loop's stopwatch, only in a build made with WAVEX_LOOPTIME)
+		o[14] = 3 | 4 | 8;	// bits 0-1 as the Test line (Set NAC); bit 2: 't' (the loop's stopwatch, only in a build made with WAVEX_LOOPTIME); bit 3: key action 30 "Talkaround" exists and the quick menu's slot choice 25 is Talkaround
 #else
-		o[14] = 3;
+		o[14] = 3 | 8;
 #endif
 		// more knowledge, bit 0: key action 28 "Set NAC" exists (byte 13 is full: bits 0-4 the standard ones, 5 'a', 6 'x', 7 the transmit lock)
 		reply(cmd, o, 16);

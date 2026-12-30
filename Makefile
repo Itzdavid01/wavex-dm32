@@ -600,6 +600,7 @@ test: sim
 	# 1.8 (#212): Zone name, setting 102, kept in extras byte 27
 	sh tests/zcard_test.sh
 	sh tests/talkb_test.sh
+	sh tests/talkkey_test.sh
 	sh tests/p25nac_test.sh
 	sh tests/migrate17_test.sh
 	sh tests/monitor_test.sh

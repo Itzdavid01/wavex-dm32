@@ -41,6 +41,13 @@ static void key_action(int a)
 	case 28: {	// Set NAC: opens the P25 app's NAC entry for the channel or VFO in use
 		if (radio_digital() != 3) { toast("Set NAC: on a P25 channel\nor the VFO set to P25"); return; }
 		open_app(A_P25); if (mod_of(A_P25)) { p25_edit(2); mod_of(A_P25)->draw(1); } return; }
+	case 30: {	// Talkaround (30; 29 is PTT B, the hold keys only): each press steps talkaround, reverse, normal
+		if (!radio_has_split()) { toast("No repeater split here"); return; }
+		int m = radio_repeater_mode_get(), n = m == 0 ? 2 : m == 2 ? 1 : 0;
+		radio_repeater_mode(n);
+		toast(n == 2 ? "Talkaround on" : n == 1 ? "Reverse on" : "Repeater normal");
+		if (screen == S_HOME) home_draw();
+		return; }
 	case 21: open_app(A_QMENU); return;	// test build: the quick menu
 	case 23: pk_open(PK_TS); return;	// test build: Pick time slot, color code, RAN (pickq.inc)
 	case 24: pk_open(PK_CC); return;
