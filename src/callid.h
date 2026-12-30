@@ -53,7 +53,7 @@ uint32_t cid_clock_left(uint32_t now, int gmrs);	// ms to the ID being due; 0 no
 typedef struct { uint8_t tx, key, ptt; uint8_t mode; uint32_t hz; int8_t battery; } cid_in_t;	// battery in %, -1 not known
 // Starts one (PTT is already up, the radio still keyed). 0: not started, cid_why() says why. dec: working RAM for the Codec 2
 // decoder (CID_DEC_BYTES, 8-aligned; the voice method only). level: the loudest sample out (MCW_LEVEL / MCW_P25).
-#define CID_DEC_BYTES 11648
+#define CID_DEC_BYTES 10248
 int cid_start(uint32_t now, const char *call, int method, uint32_t tx_hz, int mode, int battery, void *dec, int level, uint32_t lead_ms);
 // The Morse pitch setting, kept in one byte (callid_app.c: wxs[WXS_PITCH]): the low nibble is the number of steps from 700 Hz as a
 // signed 4-bit number (0 = 700, so a radio that never set it, or an older one, reads 700), -6..+6 = 400..1000; the high nibble is not

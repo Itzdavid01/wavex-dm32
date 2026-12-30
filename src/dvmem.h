@@ -7,7 +7,7 @@
 #pragma once
 #include <stdint.h>
 #ifndef WAVEX_NO_M17
-#define DVMEM_N 11648
+#define DVMEM_N 10248
 #else
 #define DVMEM_N 4256			// (D-STAR's: only M17's decoder needs the rest; each module checks that it fits)
 #endif

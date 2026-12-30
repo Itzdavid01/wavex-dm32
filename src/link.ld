@@ -35,5 +35,8 @@ SECTIONS {
 		. = ALIGN(4);
 		__noinit_end = .;	/* from here to the stack: spare (painted at start-up, main.c) */
 	} > RAM
+	/* The stack is all that is left between the data and __stack_top. The deepest calls need up to 5.6 KB of it with an interrupt
+	 * (summed from the machine code, 2026-12-30), and past its end it writes over the crash log and the apps' data: 6 KB is the least */
+	ASSERT(__stack_top - __noinit_end >= 6144, "WaveX: less than 6144 bytes left for the stack: take static memory (.bss, .data) out")
 	/DISCARD/ : { *(.comment) *(.note*) }
 }

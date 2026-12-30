@@ -5,11 +5,10 @@
 #include <stdint.h>
 
 // The high-fidelity integer 3200 bit/s decoder (codec2_hifi_3200_dec.c; CODEC2_HIFI_3200_DEC selects it over the
-// decoder in codec2_fixed_3200.c). Its state: RAM copies of the lookup tables the inner loops read (11 KB), then what
-// the reference decoder keeps between frames
+// decoder in codec2_fixed_3200.c). Its state: RAM copies of the lookup tables the inner loops read (5 KB), its
+// working arrays (4.7 KB; WaveX: they were on the stack), then what the reference decoder keeps between frames
 struct codec2_hifi_tabs {
-	int32_t cos_q15[1024];	// cos(2*pi*i/1024), Q15
-	int32_t cs_q15[1024];	// cos in the low 16 bits, sin in the high 16, Q15
+	int16_t cos_q15[1024];	// cos(2*pi*i/1024), Q15 (WaveX: 16 bits, and the sine from the same table: 6 KB less)
 	uint32_t log2_q16[257];
 	uint32_t exp2_q30[257];
 	uint32_t atan_q32[257];
@@ -17,6 +16,12 @@ struct codec2_hifi_tabs {
 
 struct codec2_hifi_dec {
 	struct codec2_hifi_tabs tab;
+	union {
+		struct { int32_t are[257], aim[257], lp0[256], lp1[256]; } sp;	// a frame's spectrum
+		struct { int32_t acc[158], u[80], amp[80]; uint32_t step[80], th0[80]; } sy;	// then its synthesis
+	} work;
+	int32_t la[81];
+	uint32_t phi[81];
 	int32_t tail[79];	// overlap-add tail of the last 10 ms synthesis: tail * 2^tail_exp / 80 samples
 	int32_t tail_exp;
 	int32_t prev_le;	// last frame's energy, log2, Q16

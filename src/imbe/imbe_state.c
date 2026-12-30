@@ -33,13 +33,11 @@ void imbe_init(void)
 	seed = 1; num_harms_prev1 = num_harms_prev2 = num_harms_prev3 = 0;
 	fund_freq_prev = 0; th_max = 0; dc_rmv_mem = 0; d_gain_adjust = 0;
 	memset(wr_array, 0, sizeof wr_array); memset(wi_array, 0, sizeof wi_array);
-	memset(pitch_est_buf, 0, sizeof pitch_est_buf); memset(pitch_ref_buf, 0, sizeof pitch_ref_buf);
-	memset(pe_lpf_mem, 0, sizeof pe_lpf_mem); memset(fft_buf, 0, sizeof fft_buf);
 	memset(sa_prev1, 0, sizeof sa_prev1); memset(sa_prev2, 0, sizeof sa_prev2); memset(uv_mem, 0, sizeof uv_mem);
 	memset(ph_mem, 0, sizeof ph_mem); memset(vu_dsn_prev, 0, sizeof vu_dsn_prev); memset(sa_prev3, 0, sizeof sa_prev3);
 	memset(v_uv_dsn, 0, sizeof v_uv_dsn); memset(&my_imbe_param, 0, sizeof my_imbe_param);
 	decode_init(&my_imbe_param);
-	encode_init();
+	fft_init();	/* (the decoder uses it too. WaveX: this encoder is never used, src/mbe/imbe_enc.c is, so its 3.5 KB of buffers must not be named here: the linker then leaves them and it out) */
 }
 void imbe_encode(int16_t *frame_vector, int16_t *snd) { encode(&my_imbe_param, frame_vector, snd); }
 void imbe_decode(int16_t *frame_vector, int16_t *snd) { decode(&my_imbe_param, frame_vector, snd); }
