@@ -297,8 +297,8 @@ static void info_fill(mod_aprs_t *r)
 	if (st->dev) il(r, "Radio", st->dev);
 	strncpy(r->txt, st->text, 31);
 	aprs_qsy_t qq; int qsy = aprs_qsy_of(st, &qq), grp = aprs_team_slot(st->call) >= 0;
-	strcpy(r->c, st->flags & ST_OBJ ? (qsy ? "0: QSY  #: GO TO  Up Dn: next" : "#: GO TO   Up Dn: next   Back")
-		: qsy ? (grp ? "OK msg  0 QSY  # GO TO  * ungroup" : "OK msg  0 QSY  # GO TO  * group") : grp ? "OK: msg  #: GO TO  *: out of group" : "OK: msg  #: GO TO  *: to the group");
+	strcpy(r->c, st->flags & ST_OBJ ? (qsy ? "0 QSY  # GOTO  9 del  Up Dn" : "# GOTO  9 del  Up Dn  Back")
+		: qsy ? (grp ? "OK msg 0 QSY # GOTO * ungrp 9 del" : "OK msg 0 QSY # GOTO * grp 9 del") : grp ? "OK msg  # GOTO  * out  9 del" : "OK msg  # GOTO  * group  9 del");
 }
 static void aprs_info_draw(void) { if (aprs_info_i >= nstations) { aprs_v = AV_LIST; return; } mod_of(A_APRS)->draw(3); }
 
