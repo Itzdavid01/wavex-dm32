@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.7-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.8%20unofficial-2EB7FF)
 ![Size](https://img.shields.io/badge/size-785%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -24,12 +24,36 @@ Install it from your browser. No software to install. The radio's update mode is
 
 </div>
 
+> [!WARNING]
+> **This is an unofficial build of WaveX for the DM-32, modified in December 2026.** It is not made or supported by the WaveX team or Baofeng. The firmware is GPL-3.0, and this branch is its source (the Rust version: most apps are written in Rust, with the same features as the `test` branch). It started from [WaveX 1.7](https://github.com/uv32-wavex/wavex-dm32); what is different here is under [New in 1.8 (this build)](#new-in-18-this-build).
+>
+> The rest of this page is WaveX's own. Its install, CPS, Discord and support links go to the original project, which installs the official firmware, not this build. Please don't report problems with this build there.
+
 > [!IMPORTANT]
 > **Back up first.** Run the [backup page](https://wavexradio.com/dm32/backup) once while the radio is still on Baofeng's firmware: it saves your calibration and channels. Unlike the UV-32, the DM-32 **can always go back to stock**: WaveX never writes the radio's update mode, so Baofeng's own firmware installs again with the same installer, even after a failed install.
 >
 > **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
 
 ---
+
+## New in 1.8 (this build)
+
+- 🎯 **Talkaround on B**: in the Dual watch app, <kbd>#</kbd> makes side B transmit on its receive frequency, past the repeater.
+- 🔘 **PTT B**: give it to SK1 or SK2 held in Settings > Keys and talk on the other side, the one in the second card. After <kbd>*</kbd> swaps A and B it follows that card, and the screen says TX A or TX B. (The idea is from WaveX's own PTT B, [#204](https://github.com/uv32-wavex/wavex-dm32/pull/204).)
+- 🔁 **Talkaround key**: a key choice and a quick menu choice that step talkaround, reverse, normal, on every mode. On DMR, PTT in reverse talks directly and no longer tries to wake the repeater.
+- 🔉 **A squelch for each side** of dual watch, and the **zone name** on the home screen (Settings > Display & sound > Zone name).
+- 🔢 **Set NAC** from a key or the quick menu on P25.
+- 💬 **Text**: Q codes and your position among the quick texts, and texts kept with the radio off.
+- 🟡 **WIRES-X**: find a room by name.
+- 📍 **APRS**: more beacon times, key 9 deletes a station, wind gust and rain on weather stations.
+- 🎵 **Tone finder** reads the chip and puts the channel back. The S-meter holds its peak.
+- 🛠 **Fixed**: voice decoding no longer comes close to running out of memory (the "Stack low" warning), long pages in the Pager list, and accented letters in RDS.
+
+Also in this build since 1.7: a tile home screen (or the classic one), a quick menu, the call sign ID, more key choices, the transmit lock, the APRS map, and receive lists you can fill from Contacts.
+
+**Building it:** the Rust version also needs rustc 1.90.0. Any of 25 apps can be left out with `make EXTRA="-DWAVEX_NO_<APP> ..."`.
+
+Tested on a computer, and in part on a radio. Talkaround on B, PTT B after a swap and the talkaround key have not been confirmed on the air yet: reports are welcome.
 
 ## New in 1.7
 
@@ -111,7 +135,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open the [WaveX CPS](https://wavexradio.com/dm32/cps) for channels, repeaters, satellites, settings and Studio (or the classic [My radio](https://wavexradio.com/dm32/radio) page).
 
-Offline: `firmware/wavex-dm32-1.7-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Offline: `firmware/wavex-dm32-1.7-installer.html` is the original WaveX 1.7 installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -120,14 +144,14 @@ Offline: `firmware/wavex-dm32-1.7-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.7    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.8    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 make test                            # the tests on the PC
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 make demo                            # the browser emulator, served on your computer
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.7.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`firmware/` holds the original WaveX releases up to 1.7; this branch's `src/` is newer and builds something else. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
