@@ -120,6 +120,8 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 | Scan and skip | <kbd>&#35;</kbd> starts and stops; <kbd>Back</kbd> stops it too. While scanning, <kbd>&#42;</kbd> skips a channel until power-off; <kbd>&#42;</kbd> again within 3 s leaves it out for good. |
 | Change the squelch | <kbd>P1</kbd> lower, <kbd>P2</kbd> higher. |
 | Monitor | Hold <kbd>&#42;</kbd> for 0.8 s. Again to stop. |
+
+**Monitor on digital channels** (Custom Test build): the same hold of <kbd>&#42;</kbd> now opens a digital channel too. Settings > Monitor: **How wide** (Calls for anyone: every talk group on the timeslot, Hear: Every call; Also other codes: the colour code, NAC, RAN, DG-ID and CAN too, to hear other systems on the frequency), **Both slots** (DMR: follow whichever timeslot calls) and **Stays on** (off: a channel change clears Monitor). Private calls to other radios stay muted. D-STAR has no filter to open.
 | Lock the keys | Hold <kbd>Back</kbd> for 1.5 s. Again to unlock. |
 | Change transmit power | Settings \> Channel \> TX power, or a key set to TX power in Settings \> Keys. |
 | Listen to FM broadcast radio | Press <kbd>SK2</kbd>. |
@@ -251,6 +253,8 @@ On the VFO the name line says VFO-A or VFO-B, and at its right shows the repeate
 The red **A** or **B** shows the side in use. Each side keeps its own channel or VFO frequency and mode. <kbd>&#42;</kbd> swaps them; the second card shows the other side.
 
 **Dual watch** (the DUAL app, <kbd>OK</kbd>) listens to the other side too and switches to it when it hears something. In the app <kbd>Up</kbd> / <kbd>Down</kbd> pick the other side's channel and <kbd>P1</kbd> / <kbd>P2</kbd> its zone. PTT talks on side A, and dual watch carries on when you let go. It stays on after the radio is turned off and on.
+
+**PTT B** (Settings > Keys: give SK1 hold or SK2 hold the job "PTT B"): hold the key (0.7 s) to talk on the **other side, the one in the second card**, and let go to stop. **Here it follows the background side:** after <kbd>\*</kbd> swaps A and B, PTT B talks on whichever side is in the second card at that moment (the screen says "TX A" or "TX B" for the side that is talking). WaveX 1.8's own PTT B always means "side B", so after a swap it does the same as the plain PTT; this radio's does not. A short press still does the key's own job. **Talkaround on B** (the DUAL app, <kbd>#</kbd>) makes PTT B talk on that side's receive frequency, past the repeater, with dual watch on or off; it follows the second card too.
 
 <a id="talk"></a>
 

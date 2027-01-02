@@ -9,10 +9,11 @@ DEMO_PORT ?= 8766
 CC      = $(TC)gcc
 OBJCOPY = $(TC)objcopy
 SIZE    = $(TC)size
-CFLAGS  = $(EXTRA) -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
+# (no C function may take more than 1700 bytes of stack: src/link.ld says what there is)
+CFLAGS  = $(EXTRA) -Werror=frame-larger-than=1700 -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
           -ffreestanding -fno-builtin -std=gnu11
 LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=build/wavex-dm32.map -T src/link.ld
-SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/codec.c src/ambe.c src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/crypt.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mbe/mbe2400.c src/mbe/mbe2400_frame.c src/mbe/mbe2400_tab.c src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/golay.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/mcw.c
+SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/codec.c src/ambe.c src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/crypt.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mbe/mbe2400.c src/mbe/mbe2400_frame.c src/mbe/mbe2400_tab.c src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/golay.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/mcw.c src/callid.c
 IMBE    = $(wildcard src/imbe/*.c)
 # EA7JRS: the signal path built for speed (-O2) and the rest for size (-Os). The demodulators, the FEC and the
 # vocoders run all the time in the digital modes (Radio check's DSP %: half the CPU on P25), and the flash has room
@@ -25,7 +26,7 @@ FAST    = src/fsk4.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdn.c src
           src/mbe/mbe_synth.c src/mbe/golay.c src/mbe/imbe_enc.c src/mbe/imbe_dec.c
 FASTOBJ = $(patsubst src/%.c,build/fast/%.o,$(FAST))
 # 1.7: dPMR transmit, and the channel coding it shares with the receiver
-SRC    += src/dpmrfec.c src/dpmrtx.c
+SRC    += src/dpmrfec.c src/dpmrtx.c src/msgkeep.c
 
 all: build/wavex-dm32.bin build/wavex-dm32-baofeng.bin
 
@@ -33,7 +34,7 @@ all: build/wavex-dm32.bin build/wavex-dm32-baofeng.bin
 build/imbe.o: $(IMBE) src/imbe/*.h | build
 	# one unit at -O2: the many small fixed-point helpers (basicop2.c) inline into the vocoder's loops
 	cat $(IMBE) > build/imbe_all.c
-	$(CC) -mcpu=ck803s -O2 -ffreestanding -std=gnu11 -w -Isrc/imbe -c -o $@ build/imbe_all.c
+	$(CC) -mcpu=ck803s -O2 -ffreestanding -std=gnu11 -w -ffunction-sections -fdata-sections -Isrc/imbe -c -o $@ build/imbe_all.c
 
 build/fast/%.o: src/%.c src/*.h | build
 	@mkdir -p $(dir $@)
@@ -51,8 +52,10 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
 
+SIM_OUT ?= build/sim
+SIM_FLAGS ?= -O1 -Wall -Wextra -Wno-unused-parameter
 sim: | build
-	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c
+	gcc $(EXTRA) $(SIM_FLAGS) -Isrc -o $(SIM_OUT) sim/sim.c sim/sim_hw.c src/rds.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/contacts.c src/waypts.c src/aprs.c src/mapdata_pr.c src/m17meta.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/mcw.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -61,6 +64,9 @@ tnccd: | build
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: sim
+	# both home screens must compile (a Classic-only error went unseen once: 5cd8d8f): the other one next to the one the sim is built as
+	gcc -O1 -Wall -Wextra -Wno-unused-parameter -Werror=implicit-function-declaration -DWAVEX_CLASSIC_HOME -c -o build/ui_classic.o src/ui.c
+	gcc -O1 -Wall -Wextra -Wno-unused-parameter -Werror=implicit-function-declaration -UWAVEX_CLASSIC_HOME -c -o build/ui_tiles.o src/ui.c
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
 	# EA7JRS (PR #107): AX.25 S and U frames (15 bytes: SABM, UA, RR, DISC) through AX.25, FX.25 and IL2P
@@ -129,8 +135,36 @@ test: sim
 	sh tests/chats_test.sh
 	sh tests/quick_test.sh
 	sh tests/p25stall_test.sh
+	sh tests/selftx_test.sh
+	gcc -O2 -Wall -Wextra -Isrc -o build/waypts_test tests/waypts_test.c src/waypts.c
+	./build/waypts_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/msgkeep_test tests/msgkeep_test.c src/msgkeep.c src/inbox.c
+	./build/msgkeep_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/net_regression tests/net_regression_test.c
+	./build/net_regression
+	gcc -O2 -Isrc -o build/knobsim tests/knobsim.c
+	./build/knobsim | tail -1 | grep ": 0 of 12 clicks wrong"
+	# (1.8's M17 voice encoder, tests/c2enc_test.c, is left out: its pitch and voicing lose a steady tone, so Morse on M17 stops reading. See notes/STATUS.md)
+	sh tests/sides241_test.sh
+	# 1.8 (PR #204): SK1 / SK2 held as PTT B (key action 29)
+	sh tests/pttb_test.sh
+	# 1.8 (#212): Zone name, setting 102, kept in extras byte 27
+	sh tests/zcard_test.sh
+	sh tests/qmlabel_test.sh
+	sh tests/talkb_test.sh
+	sh tests/talkkey_test.sh
 	sh tests/p25nac_test.sh
 	sh tests/migrate17_test.sh
+	sh tests/monitor_test.sh
+	sh tests/pick_test.sh
+	sh tests/nac_key_test.sh
+	sh tests/contactlist_test.sh
+	sh tests/contactpos_test.sh
+	sh tests/hearonly_test.sh
+	python3 -I tests/contacts_hint_test.py
+	python3 -I tests/txlock_test.py
+	$(if $(findstring WAVEX_NO_MAP,$(EXTRA)),,python3 -I tests/map_test.py)
+	sh tests/cal_link_test.sh
 	gcc -O1 -w -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/mcw.c -lm
 	./build/dmr_host
 	gcc -O1 -w -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c src/ambe.c src/mini.c
@@ -141,6 +175,8 @@ test: sim
 	gcc -O2 -w -fno-tree-loop-distribute-patterns -Isrc/imbe -c -o build/imbe_host.o build/imbe_all.c
 	gcc -O2 -w -fno-tree-loop-distribute-patterns -Isrc -o build/mcw_p25_test tests/mcw_p25_test.c src/mcw.c src/p25tx.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mbe/*.c build/imbe_host.o -lm
 	./build/mcw_p25_test
+	gcc -O2 -w -fno-tree-loop-distribute-patterns -Isrc -o build/c2dec_gold tests/c2dec_gold.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c build/imbe_host.o -lm
+	./build/c2dec_gold
 	gcc -O2 -w -fno-tree-loop-distribute-patterns -Isrc -o build/mcw_modes_test tests/mcw_modes_test.c src/mcw.c src/m17.c src/m17meta.c src/dstar.c src/nxdntx.c src/nxdnfec.c src/ysftx.c src/ysf_gps.c src/ambe.c src/p25fec.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mbe/*.c -lm
 	./build/mcw_modes_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
@@ -156,6 +192,20 @@ test: sim
 	sh tests/notes_test.sh
 	sh tests/privcall_test.sh
 	sh tests/morse_test.sh
+	# the call sign ID: its logic on the PC (with the sanitizers), then through the radio's keys and screens in the simulator
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -Isrc -o build/callid_test tests/callid_test.c src/callid.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c -lm
+	./build/callid_test
+	sh tests/callid_test.sh
+	# the settings layout move: WaveX bytes outside saved_t, old records moved where they can be told apart; no row shares a byte
+	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxsettings_test tests/wxsettings_test.c src/settings.c
+	./build/wxsettings_test
+	gcc -O1 -w -Isrc -DSAVED_T_SIZE=2120 -DSAVED_T_X=1861 -o build/wxkeys_test tests/wxkeys_test.c src/settings.c
+	./build/wxkeys_test
+	python3 -I tests/wxclash_test.py
+	sh tests/port_link_test.sh
+	$(if $(findstring WAVEX_NO_,$(EXTRA)),@echo "callid_out_test skipped (it starts from a full build)",sh tests/callid_out_test.sh)
+	@# the web emulator (wasm/build.sh) compiles sim/sim_hw.c too: a sim-only symbol used there broke it once (f179bfe) and nothing here built it
+	@if command -v clang >/dev/null 2>&1 && command -v wasm-ld >/dev/null 2>&1; then sh wasm/build.sh && echo "ok   web emulator builds (wasm/build.sh)"; else echo "SKIP web emulator build: no clang with wasm-ld here"; fi
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
 	sh tests/dual_test.sh
@@ -173,7 +223,10 @@ test: sim
 	sh tests/dmrplus_test.sh
 	sh tests/zonekey_test.sh
 	sh tests/contactkey_test.sh
-	sh tests/leftout_test.sh
+	sh tests/homezone_test.sh
+	$(if $(findstring WAVEX_CLASSIC_HOME,$(EXTRA)),@echo "hkhome_test skipped (it checks the Tiles screen and this is a Classic build)",sh tests/hkhome_test.sh)
+	sh tests/keys_test.sh
+	$(if $(findstring WAVEX_NO_,$(EXTRA)),@echo "leftout_test skipped (it starts from a full build)",sh tests/leftout_test.sh)
 	sh tests/p25trunk_test.sh
 	sh tests/dstar_refl_test.sh
 	sh tests/sat_test.sh
@@ -181,10 +234,13 @@ test: sim
 	./build/sstv_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/dpmr_test tests/dpmr_test.c src/dpmrfec.c
 	./build/dpmr_test
+	gcc -O1 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/fsk4_idle_test tests/fsk4_idle_test.c src/fsk4.c -lm
+	./build/fsk4_idle_test
 	gcc -O1 -w -Isrc -o build/dpmr_loop tests/dpmr_loop.c src/dpmr.c src/dpmrtx.c src/mcw.c src/dpmrfec.c src/fsk4.c src/ambe.c src/conceal.c src/mini.c -lm
 	./build/dpmr_loop
 	sh tests/dpmrtx_test.sh
-	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
+	# -fno-tree-loop-distribute-patterns (this test only, not the radio images): GCC 13 turns the loop in src/mini.c's memset into a call to memset itself
+	gcc -O2 -w -fno-tree-loop-distribute-patterns -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	gcc -O2 -w -DYSFTX_TEST -Isrc -o build/wiresx_test tests/wiresx_test.c src/mcw.c src/ysftx.c src/ysf_gps.c src/ambe.c src/conceal.c src/p25fec.c -lm
 	./build/wiresx_test
 	./build/p25_air_test -c

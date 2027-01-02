@@ -37,7 +37,7 @@ void waypts_load(void)
 		for (int i = 0; i < WP_MAX; i++) {
 			const uint8_t *r = s + WP_HDR + WP_REC * i;
 			int32_t la = g32(r), lo = g32(r + 4);
-			if (r[0] == 0xFF && r[1] == 0xFF && r[2] == 0xFF && r[3] == 0xFF) continue;
+			{ int erased = 1; for (int j = 0; j < WP_REC; j++) if (r[j] != 0xFF) { erased = 0; break; } if (erased) continue; }	// 1.8: a latitude of -1 starts with FF FF FF FF too
 			if (!waypts_valid(la, lo)) continue;
 			waypt_t *w = &wp[nwp++];
 			w->lat = la; w->lon = lo; w->flags = r[20] == 0xFF ? 0 : r[20];

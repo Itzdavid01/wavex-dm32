@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 screens. Coordinates are inside the visible area (220 x 310): the case's bezel hides the panel's edges.
 // The APRS app (aprs_ui.inc): Copyright (C) 2026 Manuel - EA7JRS
+#define UI_ASSETS_IMPLEMENTATION	// 1.8: the reflector lists are defined where they are first included (upstream: ui/assets.c); this is one file
 #include "mini.h"
 #include "ui.h"
 #include "track.h"
@@ -18,7 +19,10 @@
 #include "fonts.h"
 #include "icons.h"
 #include "radio.h"
+#include "phy.h"
 #include "mcw.h"
+#include "callid.h"
+#include "dvmem.h"
 #include "boot.h"
 #include "rf.h"
 #include "rds.h"
@@ -35,6 +39,7 @@
 #include "voice.h"
 #include "inbox.h"
 #include "aprs.h"
+#include "map.h"
 #include "pocsag.h"
 #include "sstv.h"
 #include "sstvtx.h"
@@ -66,10 +71,10 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_PICKCT, A_PICKQ, A_QMENU, A_CALLID, A_MAP, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
-#define QGRP 11		// Quick settings (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
-#define QGRP2 12	// its "More settings": GPS, cable, power ... (the same for every mode)
+#define QGRP 13		// Quick settings (test build: 12, after the Quick menu group) (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
+#define QGRP2 14	// its "More settings": GPS, cable, power ... (the same for every mode)
 enum { QV_TG = 200, QV_TS, QV_CC, QV_RPT, QV_MORE };	// rows that are not Settings rows (the channel's talk group, for now ...)
 static int quick_g, quick_i, quick_t, quick_mi, quick_mt, quick_rows[8], quick_n;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
@@ -94,6 +99,7 @@ static void ui_key2(int k);
 static void detect_start(void);
 static uint32_t tm_ms, tm_set, tm_run, tm_mode, tm_alarm;	// the countdown timer (Clock, #)
 static int entry_big;		// * while typing (Wide receive): four MHz digits, 1000.000 and up
+static int pttb_hold;		// 1.8 (PR #204): SK1 / SK2 hold is transmitting on side B
 static char entry[8];		// frequency typed on home: up to 7 digits (MHz then kHz), "" when not typing
 static char chn_entry[6];	// 1.1.3: a channel number typed on home in channel mode (GitHub #16), "" when not typing
 static int fm_on;		// broadcast FM playing
@@ -172,7 +178,6 @@ static const char *const v_pin[] = { "Off", "On" };
 static const char *const v_dlevel[] = { "Off", "Auto" };
 static const char *const v_scanres[] = { "Carrier", "5 s", "Stop" };
 static const char *const v_btrim[] = { "0", "+0.1 V", "+0.2 V", "+0.3 V", "-0.3 V", "-0.2 V", "-0.1 V" };
-static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now" };
 static const char *const v_trim[] = { "0", "+1 ppm", "+2 ppm", "+3 ppm", "+4 ppm", "+5 ppm", "-5 ppm", "-4 ppm", "-3 ppm", "-2 ppm", "-1 ppm" };
 static const char *const v_bright[] = { "100%", "75%", "50%", "25%" };
 static const char *const v_dimmode[] = { "Dim", "Dim + signal", "Dark" };
@@ -182,9 +187,30 @@ static const char *const v_scanall[] = { "This zone", "My zones", "All zones" };
 static const char *const v_sleep[] = { "Off", "15 min", "30 min", "1 h", "2 h" };	// 1.7: hours as Auto off writes them
 static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every 1 min", "Every 5 min" };
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
+#ifdef WAVEX_NO_CALLID
+#define CALLID_KEYNAME "Not in this build"	// key action 26 keeps its place (a saved choice keeps its meaning) and does nothing
+#else
+#define CALLID_KEYNAME "Call sign ID"
+#endif
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
 	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
-	"Prev zone", "Next contact", "Prev contact", "Pick contact" };
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC", "PTT B (hold keys)", "Talkaround" };	// test build: Quick menu (qmenu.inc), Do nothing (the key is taken and does nothing; last, so saved values keep their meaning)
+#define KEYACT_N 31		// 0-28 as in 1.8, 29 is PTT B (the hold keys only: a short press does nothing), 30 Talkaround (steps talkaround, reverse, normal)
+#define ACT_PTTB 29		// 1.8 (thiccnugget, PR #204): SK1 hold / SK2 hold only: PTT B, talk on side B while held (upstream's number 17 is Prev zone here)
+#define ACT_TALK 30
+#define KEYACT_QMENU 21
+#define QMSLOT_N 26	// the quick menu's slot choices: 0 Default, the key actions 1-20, then Pick time slot, color code, RAN (the key actions 23-25), then Set NAC (slot 24: the key action 28)
+static const char *const v_holdb[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
+	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC", "PTT B", "Talkaround" };	// SK1 hold and SK2 hold: the same list, plus PTT B (kept last)
+static const char *const v_sk2[] = { "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "Roam now", "VFO / channel", "Next zone",
+	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",	// (16: PR #153)
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Quick menu", "Do nothing", "Pick time slot", "Pick color code", "Pick RAN", CALLID_KEYNAME, "Transmit lock", "Set NAC", "PTT B (hold keys)", "Talkaround" };	// test build: SK2 takes every choice SK1 does (the first seven are as before, so a saved value keeps its meaning; from 7 on the number is the key action's)
+static const char *const v_monw[] = { "Calls for anyone", "Also other codes" };	// Settings > Monitor: how wide it opens a digital channel (every talk group / Hear: Every call; the colour code, NAC, RAN, DG-ID and CAN too)
+static const char *const v_knob[] = { "Channel", "Zone" };	// test build: what the channel knob turns on the home screen
+static const char *const v_qmslot[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
+	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings",
+	"Prev zone", "Next contact", "Prev contact", "Pick contact", "Pick time slot", "Pick color code", "Pick RAN", "Set NAC", "Talkaround" };	// a quick menu slot (the last three are the key actions 23-25: qm_action): Default is the slot's own (qmenu.inc), the rest as the keys; never the menu itself
 static const uint32_t callch_hz[] = { 441000000, 446075000, 446500000, 433450000 };
 static const char *const v_apo[] = { "Off", "30 min", "1 h", "2 h", "4 h" };
 // Time zones by name, with daylight saving worked out from the date (US and European rules)
@@ -283,7 +309,8 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_ABOUT, SET_BEEPLVL, SET_KISSF, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_ABOUT, SET_BEEPLVL, SET_KISSF, 
+       SET_KNOB, SET_P1K, SET_P2K, SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9, SET_MONW, SET_MONB, SET_MONS, SET_TXLOCK, SET_ZCARD, NSET };	// test build: the knob, P1 / P2 short, the quick menu's slots (x[4..15])	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -327,7 +354,7 @@ static setting_t settings[NSET] = {
 	[SET_BEEPLVL] = { "Beep level", IC_FM, C_PINK, 3, v_beeplvl, 0 },	// (GitHub bug 33)
 	[SET_BRIGHT] = { "Brightness", IC_WEATHER, C_ORANGE, 4, v_bright, 0 },
 	[SET_DIM] = { "When idle", IC_WEATHER, C_GRAY, 3, v_dimmode, 0 },
-	[SET_SK2] = { "SK2 key", IC_RADIO, C_BLUE, 7, v_sk2, 0 },
+	[SET_SK2] = { "SK2 key", IC_RADIO, C_BLUE, KEYACT_N, v_sk2, 0 },
 	[SET_SCANALL] = { "Scan", IC_SCAN, C_RED, 3, v_scanall, 0 },
 	[SET_PRIOW] = { "Priority ch.", IC_SCAN, C_ORANGE, 2, v_onoff, 0 },
 	[SET_SAVER] = { "Battery saver", IC_TOOLS, C_GREEN, 2, v_onoff, 0 },
@@ -337,11 +364,11 @@ static setting_t settings[NSET] = {
 	[SET_TRACK] = { "GPS track", IC_GPS, C_BLUE, 5, v_track, 0 },
 	[SET_SATALARM] = { "Pass alarm", IC_SAT, C_ORANGE, 3, v_satalarm, 0 },
 	[SET_TALIAS] = { "Send alias", IC_CONTACTS, C_GREEN, 2, v_onoff, 0 },
-	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 21, v_keyact, 0 },
-	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 21, v_keyact, 0 },
-	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 21, v_keyact, 16 },	// (PR #153: Quick settings on a new radio)
-	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 21, v_keyact, 0 },
-	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 21, v_keyact, 0 },
+	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, KEYACT_N, v_keyact, 0 },
+	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, KEYACT_N, v_holdb, 0 },
+	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, KEYACT_N, v_holdb, 16 },	// (PR #153: Quick settings on a new radio)
+	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },
+	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
@@ -373,6 +400,23 @@ static setting_t settings[NSET] = {
 	[SET_TXTFMT] = { "Text format", IC_CHAT, C_PURPLE, 3, v_txtfmt, 0 },	// 1.5 (#75): DMR standard (UTF-16LE), ETSI (BE, as 1.4) or Motorola TMS texts (x[168])
 	[SET_ABOUT] = { "About", IC_RADIO, C_GRAY, 0, 0, 0 },
 	[SET_KISSF] = { "KISS on", IC_RADIO, C_BLUE, 2, v_kissf, 0 },	// EA7JRS (PR #107): KISS on the APRS frequency or on the channel tuned (x[45] bit 5)
+	[SET_KNOB] = { "Knob turns", IC_RADIO, C_TEAL, 2, v_knob, 0 },	// test build: the channel knob on the home screen: channels (0) or zones
+	[SET_P1K] = { "P1 key", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },	// test build: P1 / P2 pressed on the home screen; Default: the squelch down / up as always
+	[SET_P2K] = { "P2 key", IC_RADIO, C_PURPLE, KEYACT_N, v_keyact, 0 },
+	[SET_QM1] = { "Key 1", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },	// the quick menu's slots, on the keys 1-9
+	[SET_QM2] = { "Key 2", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM3] = { "Key 3", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM4] = { "Key 4", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM5] = { "Key 5", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM6] = { "Key 6", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM7] = { "Key 7", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM8] = { "Key 8", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_QM9] = { "Key 9", IC_RADIO, C_ORANGE, QMSLOT_N, v_qmslot, 0 },
+	[SET_MONW] = { "How wide", IC_RADIO, C_ORANGE, 2, v_monw, 0 },	// Monitor (hold *, or a key): shared by every digital mode (x[45] bit 6)
+	[SET_MONB] = { "Both slots", IC_P25, C_ORANGE, 2, v_onoff, 0 },	// DMR: Monitor follows whichever timeslot calls (x[45] bit 7)
+	[SET_ZCARD] = { "Zone name", IC_ZONES, C_TEAL, 2, v_onrev, 0 },	// 1.8 (#212, PR #246): the zone over a large channel name on the Classic home card; kept in wxs[WXS_ZCARD] (0 = shown), not x[45] bit 6 (Monitor "How wide" has it here)
+	[SET_TXLOCK] = { "Transmit lock", IC_RADIO, C_RED, 2, v_onoff, 0 },	// on: nothing transmits (rf.c tx_lock); kept in wxs[WXS_TXLOCK], not in saved.x
+	[SET_MONS] = { "Stays on", IC_RADIO, C_ORANGE, 2, v_onoff, 0 },	// Monitor stays on over a channel change (x[50] bit 6); off: it clears
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
@@ -393,14 +437,15 @@ static void region_update(void) { int v = settings[SET_REGION].v; radio_set_regi
 static void toast(const char *s);
 static int vfo_clean(void); static void vfo_clean_note(int was);
 static int restoring;
-_Static_assert(NSET <= 102, "no room for another Settings row: x[151..187] is full");
+_Static_assert(SET_KNOB <= 102, "no room for another Settings row: x[151..187] is full (the rows from SET_KNOB on are kept at x[4..15], slot())");
 // 1.5.1: the FM presets (fmpre.h) right after the rows, the weather codes after them (weather.inc: x[178..187]). Rows 65 and
 // up take x[151 + (row - 65)] and the last row (About) is never kept: a new row needs room found first
 _Static_assert(FMP_N == 8, "the FM app says 8 presets (full, two columns of four)");
-_Static_assert(SET_ABOUT == NSET - 3 && SET_BEEPLVL == NSET - 2 && SET_KISSF == NSET - 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (x[169..177]: the FM presets); rows after About are kept in bits (slot)");
+_Static_assert(SET_ABOUT == NSET - 20 && SET_BEEPLVL == NSET - 19 && SET_KISSF == NSET - 18 && SET_KNOB == SET_KISSF + 1 && SET_MONS == NSET - 3 && SET_TXLOCK == NSET - 2 && SET_ZCARD == NSET - 1 && SET_MONW == SET_QM9 + 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (the test build's rows are in x[4..15])");
 _Static_assert(FMP_AT + FMP_BYTES <= 178, "the FM presets run into the weather codes");
-static uint8_t beep_row, kiss_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row), 1.7 KISS on in bit 5: their slots are these stand-ins (settings_apply, settings_restore)
-static uint8_t *slot(int i) { return i == SET_BEEPLVL ? &beep_row : i == SET_KISSF ? &kiss_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
+static void status_bar(void);
+static uint8_t beep_row, kiss_row, monw_row, monb_row, mons_row, txlock_row, zcard_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row), 1.7 KISS on in bit 5: their slots are these stand-ins (settings_apply, settings_restore)
+static uint8_t *slot(int i) { return i == SET_ZCARD ? &zcard_row : i == SET_TXLOCK ? &txlock_row : i == SET_MONW ? &monw_row : i == SET_MONB ? &monb_row : i == SET_MONS ? &mons_row : i >= SET_KNOB ? &wxs[WXS_KEYS + i - SET_KNOB] : i == SET_BEEPLVL ? &beep_row : i == SET_KISSF ? &kiss_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
 // 1.5: the new features' few bytes, packed (saved.x has 41 left): x[41..50] and, from x[187] down, x[166..187]. The
 // Settings rows take x[156..] going up (row 70 on), so a list kept from the top meets them last. A field is n bits from
 // bit b of x[at] on (little-endian bit order)
@@ -498,6 +543,11 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_BEEPLVL: beep_level(v); if (!restoring) xbits_set(45, 1, 2, (uint32_t)v); break;
 	case SET_KISSF: radio_set_kiss_here(v == 1); if (!restoring) { xbits_set(45, 5, 1, (uint32_t)v); if (v == 1) toast("KISS on this channel: Winlink, packet"); } break;	// EA7JRS (PR #107)	// (x[45] bit 0: DCS read upside down)
+	case SET_MONW: case SET_MONB: case SET_MONS:	// Monitor's own rows: kept in x[45] bits 6-7 and x[50] bit 6
+		if (!restoring) { xbits_set(45, 6, 1, settings[SET_MONW].v); xbits_set(45, 7, 1, settings[SET_MONB].v); xbits_set(50, 6, 1, settings[SET_MONS].v); settings_dirty(); }
+		radio_mon_cfg(settings[SET_MONW].v, settings[SET_MONB].v, settings[SET_MONS].v); break;
+	case SET_ZCARD: wxs[WXS_ZCARD] = (uint8_t)(v == 1); if (!restoring) { settings_dirty(); } break;
+	case SET_TXLOCK: wxs[WXS_TXLOCK] = (uint8_t)(v == 1); rf_tx_lock(v == 1); if (v == 1 && (rv.tx || rf_transmitting())) { radio_ptt(0); rf_tx_off(); } if (!restoring) { settings_dirty(); status_bar(); } break;	// the row (the key action and the PC link's 'l' come through ui_txlock_set)
 	case SET_ROGER: radio_set_roger(v); break;
 	case SET_HIPOW: cal_set_high_full(v == 0); break;	// 1.5 (PR #86, EA7JRS): 0 Full (as stock), 1 5 W
 	case SET_FMRXG: rf_fm_rx_db(fmrx_db[v % 5]); break;	// 1.5 (#76)
@@ -531,6 +581,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 }
 static void settings_restore(void)	// at power-on: the saved values (if any) to every row
 {
+	settings_wx_sweep_keys();			// (an older CPS writes the knob and key rows at x[4..15], settings.c)
 	dcs_names();
 	settings[SET_DCS].values = settings[SET_RDCS].values = v_dcs;
 	// 1.3: the rows from "APRS path" on were kept at x[230..], inside waypoint 1 (x[254] 3: moved). 1.2 had one row
@@ -548,6 +599,8 @@ static void settings_restore(void)	// at power-on: the saved values (if any) to 
 	}
 	if (saved.v[0] != 0xFF)
 		for (int i = 0; i < NSET; i++) if (settings[i].n && *slot(i) < settings[i].n) settings[i].v = *slot(i);
+	for (int i = SET_KNOB; i <= SET_QM9; i++) if (*slot(i) == 0xFF) *slot(i) = settings[i].v;	// a key row never set shows its default (the CPS reads it at x[4..15]: 0 there means the first choice)
+	settings_wx_sweep_keys();
 	settings[SET_SLEEP].v = 0;			// the sleep timer starts off at every power-on
 	// 1.1.3: squelch 4 is the start now (2 before, and the level counts from this radio's quiet reading since 1.1.3):
 	// a radio still on the old start moves up once (x[254] 1: done)
@@ -569,6 +622,16 @@ static void settings_restore(void)	// at power-on: the saved values (if any) to 
 	// once, so it starts on Mid (x[254] 5: done)
 	if (saved.x[254] < 5) { saved.x[45] &= 1u; saved.x[254] = 5; settings_dirty(); }
 	settings[SET_BEEPLVL].v = (uint8_t)(xbits(45, 1, 2) % 3);
+	settings[SET_MONW].v = (uint8_t)xbits(45, 6, 1); settings[SET_MONB].v = (uint8_t)xbits(45, 7, 1); settings[SET_MONS].v = (uint8_t)xbits(50, 6, 1);
+	radio_mon_cfg(settings[SET_MONW].v, settings[SET_MONB].v, settings[SET_MONS].v);
+#ifdef WAVEX_TX_LOCK_AT_START
+	settings[SET_TXLOCK].v = 1;			// a private test build: on at every start, whatever was kept (rf.c)
+#else
+	settings[SET_TXLOCK].v = wxs[WXS_TXLOCK] == 1;	// as it was left (a new radio: off)
+#endif
+	rf_tx_lock(settings[SET_TXLOCK].v);
+	radio_talk_b(wxs[WXS_TALKB] == 1);		// Talkaround on B: as it was left (off on a new radio)
+	settings[SET_ZCARD].v = wxs[WXS_ZCARD] == 1;	// 1.8: 0 (a new radio, or an upgrade) shows the zone
 	settings[SET_KISSF].v = (uint8_t)xbits(45, 5, 1);	// (1.7, PR #107: cleared with the rest of x[45] by step 5: APRS to start)
 #ifndef WAVEX_VOX
 	// 1.5: VOX is out of this build: a level kept from 1.4.1 is cleared, so a later build with VOX starts it Off (a
@@ -618,14 +681,28 @@ static char *put_hm(char *p, int h, int m)
 static int key_lock, raw_key, lock_fired;
 int ui_key_locked(void) { return key_lock; }	// (tests)	// hold Back on the home screen for 1.5 s: the keys lock (PTT still works)
 static uint8_t unread_txt, missed_calls;	// 1.6: DMR texts not read, private calls not answered (bugs 41, 42)
+#define BAT_W 30	// the battery icon in the top bar: its outline, and its height
+#define BAT_H 15
+static const uint8_t bat_digit[10][7] = {	// 5 x 7 digits for the percentage inside it, a row each, bit 4 the left pixel
+	{ 14, 17, 17, 17, 17, 17, 14 }, { 4, 12, 4, 4, 4, 4, 14 }, { 14, 17, 1, 2, 4, 8, 31 }, { 30, 1, 1, 14, 1, 1, 30 }, { 2, 6, 10, 18, 31, 2, 2 },
+	{ 31, 16, 30, 1, 1, 17, 14 }, { 6, 8, 16, 30, 17, 17, 14 }, { 31, 1, 2, 4, 8, 8, 8 }, { 14, 17, 17, 14, 17, 17, 14 }, { 14, 17, 17, 15, 1, 2, 12 },
+};
+void ui_txlock_set(int on, int keep)		// the transmit lock on or off now (the key action, the PC link's 'l'); keep: it is the choice that comes back at the next start
+{
+	settings[SET_TXLOCK].v = on ? 1 : 0;
+	if (keep) { restoring = 0; settings_apply(SET_TXLOCK); return; }
+	rf_tx_lock(on); if (on && (rv.tx || rf_transmitting())) { radio_ptt(0); rf_tx_off(); }
+	status_bar();
+}
 static void status_bar(void)
 {
 	char t[80];
 	time_text(t);
 	// issue #74: the clock (and LOCKED) in one go, not cleared first: it changes every minute. 1.5: VOX when it listens
 	// (green; red while it transmits), as the UV-32's top bar has it
-	gfx_item_t it[3] = { { &f_med, 10, 0, C_TEXT, t } };
+	gfx_item_t it[4] = { { &f_med, 10, 0, C_TEXT, t } };
 	int n = 1, x = 74;
+	if (rf_tx_locked()) { it[n++] = (gfx_item_t){ &f_tiny, x, 4, C_RED, "NO TX" }; x += gfx_text_w(&f_tiny, "NO TX") + 5; }	// the transmit lock is on (Settings > Transmit lock): shown on every screen
 #ifdef WAVEX_VOX
 	if (radio_vox_on()) { it[n++] = (gfx_item_t){ &f_tiny, x, 4, rv.vox ? C_RED : C_GREEN, "VOX" }; x += gfx_text_w(&f_tiny, "VOX") + 5; }
 #endif
@@ -648,11 +725,18 @@ static void status_bar(void)
 	}
 	// the GPS pin, the signal bars and the battery: made a row at a time and written once (a battery drawn as an outline
 	// and then its inside blinked each minute)
-	int gps_on = ui_gps_on(), w = rv.battery * 20 / 100, bx = 184 - 134, by = 5;
+	// The battery shows its percentage inside (the bottom card of the home screen is the zone now): 5 x 7 digits in the text
+	// colour, always. The level behind them is the level's colour toned down (fillc), so the digits read on it and on the empty part
+	// alike: digits that changed colour where the level ends were cut in two at some percentages (61, 55, 35...). The icon is 30 x 15
+	int gps_on = ui_gps_on(), bx = 184 - 134, by = 4, bw = BAT_W - 6, w;
+	int pct = rv.battery > 100 ? 100 : rv.battery;
+	char pd[4], *pq = put_u(pd, (uint32_t)pct, 1, ' '); *pq = 0;
+	int pn = (int)(pq - pd), px0 = bx + (BAT_W - (pn * 6 - 1)) / 2;
+	w = pct * bw / 100;
 	if (w < 3) w = 3;
-	color_t pin = gps.fix ? C_GREEN : C_DIM, lev = rv.battery > 20 ? C_TEXT : C_RED;
+	color_t pin = gps.fix ? C_GREEN : C_DIM, lev = rv.battery > 20 ? C_TEXT : C_RED, fillc = gfx_blend(lev, C_BG, 7);
 	for (int y = 0; y < 22; y++) {
-		color_t row[SAFE_W - 134], tmp[26];
+		color_t row[SAFE_W - 134], tmp[BAT_W + 2];
 		for (int k = 0; k < SAFE_W - 134; k++) row[k] = C_BG;
 		if (gps_on && y >= 3 && y < 3 + ICON_SMALL) {
 			const uint8_t *m = icons_small[IC_GPS] + (y - 3) * ((ICON_SMALL + 1) / 2);
@@ -665,21 +749,27 @@ static void status_bar(void)
 			gfx_round_row(tmp, 4, 1, e < 1 ? e : 1, rv.level > i * 3 ? C_TEXT : C_SEP, C_BG);
 			for (int k = 0; k < 4; k++) row[22 + i * 6 + k] = tmp[k];
 		}
-		if (y >= by && y < by + 13) {	// the battery: outline, inside, level
-			int e = y - by < by + 12 - y ? y - by : by + 12 - y;
-			gfx_round_row(tmp, 26, 4, e, C_DIM, C_BG);
-			for (int k = 0; k < 26; k++) row[bx + k] = tmp[k];
-			if (y >= by + 1 && y < by + 12) {
-				int ei = y - by - 1 < by + 11 - y ? y - by - 1 : by + 11 - y;
-				gfx_round_row(tmp, 24, 3, ei, C_BG, C_DIM);
-				for (int k = 0; k < 24; k++) row[bx + 1 + k] = tmp[k];
+		if (y >= by && y < by + BAT_H) {	// the battery: outline, inside, level, percentage
+			int e = y - by < by + BAT_H - 1 - y ? y - by : by + BAT_H - 1 - y;
+			gfx_round_row(tmp, BAT_W, 4, e, C_DIM, C_BG);
+			for (int k = 0; k < BAT_W; k++) row[bx + k] = tmp[k];
+			if (y >= by + 1 && y < by + BAT_H - 1) {
+				int ei = y - by - 1 < by + BAT_H - 2 - y ? y - by - 1 : by + BAT_H - 2 - y;
+				gfx_round_row(tmp, BAT_W - 2, 3, ei, C_BG, C_DIM);
+				for (int k = 0; k < BAT_W - 2; k++) row[bx + 1 + k] = tmp[k];
 			}
-			if (rv.battery_mv && y >= by + 3 && y < by + 10) {	// no reading yet: an empty outline
-				int el = y - by - 3 < by + 9 - y ? y - by - 3 : by + 9 - y;
-				gfx_round_row(tmp, w, 2, el, lev, C_BG);
+			if (rv.battery_mv && y >= by + 3 && y < by + BAT_H - 3) {	// no reading yet: an empty outline
+				int el = y - by - 3 < by + BAT_H - 4 - y ? y - by - 3 : by + BAT_H - 4 - y;
+				gfx_round_row(tmp, w, 2, el, fillc, C_BG);
 				for (int k = 0; k < w; k++) row[bx + 3 + k] = tmp[k];
+				int ty = y - (by + 4);
+				if (ty >= 0 && ty < 7)
+					for (int d = 0; d < pn; d++) {
+						uint8_t bits = bat_digit[pd[d] - '0'][ty];
+						for (int c = 0; c < 5; c++) if (bits >> (4 - c) & 1) { int x = px0 + d * 6 + c; row[x] = C_TEXT; }
+					}
 			}
-			if (y >= by + 4 && y < by + 9) row[bx + 26] = row[bx + 27] = C_DIM;
+			if (y >= by + 5 && y < by + 10) row[bx + BAT_W] = row[bx + BAT_W + 1] = C_DIM;
 		}
 		gfx_row(134, y, row, SAFE_W - 134);
 	}
@@ -833,16 +923,62 @@ static void pc_tick(void)			// from ui_tick: back to the screen it was on
 // issue #74: the home screen's parts are drawn in place, never cleared first (a clear and then the text shows on the
 // panel as a blink). The cards themselves only on a full drawing
 static int home_full;
+#ifndef WAVEX_CLASSIC_HOME
+static int hk_mock = 1;	// the tile home screen is the home screen (the sim tests turn it off, they check the classic one)
+static void hk_draw(void);
+static void hk_meter(int all);
+#define HK_ON() (hk_mock)	// the mock is the home screen, except in dual watch (classic then)
+#else
+#define HK_ON() 0
+#endif
 static void fit_dots(const font_t *f, char *s, int w);
+// 1.8 (#212; PR #246, wvunderground): on a channel, the zone's name over the channel's, the name large and the frequency under it in
+// the medium size (Settings > Display & sound > Zone name). The VFO, a number being typed and FM radio keep the other layout.
+// (The tile home already has the zone's name on its band row)
+static int zl_shown = -1;	// the layout on the screen now (-1: none yet)
+static int home_zl(void) { return !settings[SET_ZCARD].v && rv.ch && !entry[0] && !chn_entry[0] && !fm_on; }
+static void home_zone_card(const char *name, const char *sh, const char *tn)
+{
+	char z[40], n[64], fq[24], sub[3] = "";
+	strncpy(z, zone_name(radio_zone()), sizeof z - 1); z[sizeof z - 1] = 0; fit_dots(&f_small, z, 172);
+	strncpy(n, name, sizeof n - 1); n[sizeof n - 1] = 0;
+	const font_t *f = &f_big; int dy = 0;	// a long name: the medium size, then the small one cut with ".."
+	if (gfx_text_w(f, n) > 178) { f = &f_med; dy = 4; if (gfx_text_w(f, n) > 178) { f = &f_small; dy = 7; fit_dots(f, n, 178); } }
+	// the zone, and in the card's top right corner the side this card is (A or B)
+	const char *sd = side_b_now() ^ (rv.dual == 2 && !rv.tx) ? "B" : "A";
+	gfx_item_t zr[2] = { { &f_small, 14, NAME_Y - 1, C_TEAL, z }, { &f_small, (int16_t)(205 - gfx_text_w(&f_small, sd)), NAME_Y - 1, C_DIM, sd } };
+	gfx_text_panel(14, NAME_Y - 1, 192, 18, C_CARD, zr, 2);
+	gfx_item_t it[1] = { { f, 14, (int16_t)(NAME_Y + 17 + dy), rv.tx ? C_RED : rv.dual == 2 && !rv.tx ? C_ORANGE : C_TEXT, n } };
+	gfx_text_panel(14, NAME_Y + 17, 180, 31, C_CARD, it, 1);
+	gfx_round(194, NAME_Y + 26, 12, 12, 6, rv.tx ? C_RED : rv.rx ? C_GREEN : C_CARD, C_CARD);
+	// the frequency, its 10 Hz digits or "MHz", and at the right the shift and the tone (as the name line has them)
+	uint32_t hz = rv.tx ? rv.tx_hz : rv.hz;
+	put_freq(fq, hz, 4);
+	if (hz % 100) { sub[0] = (char)('0' + hz % 100 / 10); if (hz % 10) sub[1] = (char)('0' + hz % 10); }
+	int x = 14 + gfx_text_w(&f_med, fq), fy = NAME_Y + 49;
+	int tw = tn[0] ? gfx_text_w(&f_small, tn) : 0, sw = sh[0] ? gfx_text_w(&f_med, sh) + 6 : 0;
+	gfx_item_t fi[4] = { { &f_med, 14, (int16_t)fy, rv.tx ? C_RED : C_TEXT, fq },
+		{ &f_small, (int16_t)(x + (sub[0] ? 2 : 5)), (int16_t)(fy + 4), sub[0] ? C_TEXT : C_DIM, sub[0] ? sub : "MHz" },
+		{ &f_small, (int16_t)(206 - tw), (int16_t)(fy + 4), C_CYAN, tn },
+		{ &f_med, (int16_t)(206 - tw - sw), (int16_t)fy, sh[0] == '+' ? C_GREEN : C_ORANGE, sh } };
+	gfx_text_panel(10, fy, 206, 24, C_CARD, fi, sh[0] ? 4 : tn[0] ? 3 : 2);
+}
 static void home_name(void)
 {
+	if (HK_ON()) return;
 	char t[80];
+	int zl = home_zl();
+	if (zl != zl_shown) {		// the layout changed: the name and frequency area cleared and drawn whole
+		int first = zl_shown < 0; zl_shown = zl;
+		if (!first && !home_full) gfx_fill(10, NAME_Y - 2, 200, FREQ_Y + 46 - NAME_Y + 2, C_CARD);
+	}
 	if (rv.dual == 2 && !rv.tx) { char *p = put_s(t, side_b_now() ? "A: " : "B: "); put_s(p, rv.name); }	// (the other side on the receiver: its own state, so its own name)
 	else if (fm_on) put_s(t, "FM RADIO ON");
-	else put_s(t, rv.tx ? (rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : side_b_now() ? "VFO-B" : "VFO-A");	// 1.2: VOX says it keyed (Discord); 1.7 (PR #180, EA7JRS): which VFO
+	else put_s(t, rv.tx ? (pttb_hold ? (side_b_now() ? "TX A" : "TX B") : rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : side_b_now() ? "VFO-B" : "VFO-A");	// 1.2: VOX says it keyed (Discord); 1.7 (PR #180, EA7JRS): which VFO
 	// 1.7: a name too long for the line in the small size, then cut with ".." (it was cut through a letter at the dot)
 	const font_t *f = &f_med; int dy = 0;
-	t[60] = 0; if (gfx_text_w(f, t) > 178) { f = &f_small; dy = 3; fit_dots(f, t, 178); }
+	char name[64]; t[60] = 0; put_s(name, t);	// (uncut, for the zone card)
+	if (gfx_text_w(f, t) > 178) { f = &f_small; dy = 3; fit_dots(f, t, 178); }
 	// 1.7 (PR #180, EA7JRS): at the right of the name, the repeater shift (+ green, - orange) and, in FM, the tone in
 	// use: T (sent), TSQ (sent and listened for), SQL (listened for), DCS. Left out when the name has no room for them
 	// (a long name in the small size never has); the line under the meter still shows them in full. One panel: no blink
@@ -850,6 +986,7 @@ static void home_name(void)
 	uint16_t txt = rv.tx_hz ? radio_tx_tone() : 0, rxt = rv.tone;
 	const char *tn = fm_on || rv.mode || rv.am ? "" : (txt | rxt) & 0x8000 ? "DCS" : txt && rxt ? "TSQ" : txt ? "T" : rxt ? "SQL" : "";
 	int tw = tn[0] ? gfx_text_w(&f_small, tn) : 0, sw = sh[0] ? gfx_text_w(&f_med, sh) + 6 : 0;
+	if (zl) { home_zone_card(name, sh, tn); return; }
 	gfx_item_t it[3] = { { f, 14, (int16_t)(NAME_Y + dy), rv.tx ? C_RED : rv.dual == 2 ? C_ORANGE : fm_on ? C_PINK : C_TEXT, t },
 		{ &f_small, (int16_t)(186 - tw), NAME_Y + 4, C_CYAN, tn }, { &f_med, (int16_t)(186 - tw - sw), NAME_Y, sh[0] == '+' ? C_GREEN : C_ORANGE, sh } };
 	int room = f == &f_med && 14 + gfx_text_w(f, t) + 8 <= 186 - tw - sw;
@@ -859,7 +996,12 @@ static void home_name(void)
 
 static void home_freq(void)
 {
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); return; }	// the tile screen shows what is being typed too
+#endif
 	char t[80];
+	if (home_zl() && zl_shown == 1) { home_name(); return; }	// 1.8: the zone card has the frequency in it
+	if (home_zl() != 0 && zl_shown != 1) home_name();
 	if (chn_entry[0]) {		// 1.1.3: typing a channel number: "CH" small, the digits big (the frequency font is digits only)
 		int x = 44 + gfx_text_w(&f_freq, chn_entry);
 		gfx_item_t it[3] = { { &f_small, 12, FREQ_Y + 18, C_DIM, "CH" }, { &f_freq, 44, FREQ_Y, C_CYAN, chn_entry }, { &f_tiny, (int16_t)(x + 8), FREQ_Y + 21, C_DIM, "OK: go  *: MHz" } };
@@ -882,7 +1024,7 @@ static void home_freq(void)
 	gfx_text_panel(10, FREQ_Y, 206, 46, C_CARD, it, x + 5 + gfx_text_w(&f_small, sub[0] ? sub : "MHz") <= 214 ? 2 : 1);
 }
 
-static int side_b_now(void) { return saved.x[150] == 1; }	// 1.1.2: side B in use (A/B, see ab_swap)
+static int side_b_now(void) { return saved.x[150] & 1; }	// 1.1.2: side B in use (A/B, see ab_swap); upstream 1.8: bits 1-4 hold the other side's squelch
 // 1.1.3: the row fits the card whatever it shows (B, SCAN, MON, NXDN96, D-STAR...): the roomiest layout that fits,
 // then less padding, the mode in the small font, every pill in it, tighter still, and last short names (NX96, DSTAR,
 // SQ4). In test1 NXDN96 and D-STAR ran off the card's edge
@@ -897,6 +1039,9 @@ static int pill_at(int x, const char *s, color_t c, const font_t *f, int pad)
 }
 static void home_pills(void)
 {
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); return; }	// test build: the tiles show the squelch and MON (only what changed is drawn)
+#endif
 	char ch[80], sq[80], sq2[80], *p;
 	// 1.1.3: the side in use always shows, in a red pill of its own ("A" from the start, not "CH" until * was used)
 	if (rv.scan) put_s(ch, "SCAN");
@@ -946,6 +1091,7 @@ static void tiny_num(int x, int y, const char *s, color_t c)	// 3 x 5 pixel digi
 // S-meter's colours, so you can see when you are too loud; -1: not FM, the power level as before. 1.5 (#76): the
 // digital modes too, from the loudest mic sample of the last 100 ms (the samples the vocoder gets, 6 dB a segment)
 static int mic_seg = -1;
+static int8_t pk_lv; static uint16_t pk_ms;	// 1.8 (EA7JRS, PR #218): the S-meter peak, held for 2 s
 static int mic_seg_now(void)
 {
 	int v = rv.tx && rv.mode ? c7_mic_peak() : rf_mic_level();
@@ -956,11 +1102,15 @@ static int mic_seg_now(void)
 }
 static void home_meter(void)
 {
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_meter(0); return; }	// the meter alone: it changes many times a second
+#endif
 	int lv = rv.tx ? (mic_seg >= 0 ? mic_seg : 5 + 5 * settings[SET_POWER].v) : rv.level;	// transmitting: the power level in red (FM: the mic, EA7JRS #76)
+	if (rv.tx) pk_lv = 0; else if (lv >= pk_lv) { pk_lv = (int8_t)lv; pk_ms = 0; }	// the peak held: the highest segment of the last 2 s stays lit
 	if (home_full) gfx_fill(10, METER_Y - 2, 204, 21, C_CARD);	// the segments are drawn over what they were
 	for (int i = 0; i < 15; i++) {
 		color_t c = rv.tx ? (mic_seg >= 0 ? s_col[i] : C_RED) : rv.blocked ? C_DIM : s_col[i];	// 1.3: grey: a signal the tone or code keeps muted
-		if (i >= lv) c = gfx_blend(c, C_CARD, 2);
+		if (i >= lv && i != pk_lv - 1) c = gfx_blend(c, C_CARD, 2);
 		int h = i < 9 ? 9 : 12;
 		gfx_round(s_seg_x(i), METER_Y + 10 - h, 10, h, 2, c, C_CARD);
 	}
@@ -971,8 +1121,10 @@ static void home_meter(void)
 	for (int i = 0; i < 8; i++) tiny_num(s_seg_x(at[i]) + (i < 5 ? 3 : -1), METER_Y + 13, lab[i], i == 4 ? s_col[8] : C_DIM);
 }
 
+static const char *cy_pos(void);	// cycle.inc: "  2/5" while a contact of the cycle is in use, else ""
 static void home_info(void)
 {
+	if (HK_ON()) return;
 	char t[80], l[24], *p;		// 1.3: room for the longest line (24 was 2 short for "FM W  RX only  tx  T103.5": the radio crashed)
 	int s = rv.level > 9 ? 9 : rv.level;
 	if (rv.tx) {
@@ -986,7 +1138,7 @@ static void home_info(void)
 	strncpy(l, t, sizeof l - 1); l[sizeof l - 1] = 0;
 	color_t lc = rv.tx ? C_RED : rv.blocked ? C_ORANGE : rv.level ? s_col[(rv.level > 15 ? 15 : rv.level) - 1] : C_DIM;	// APRS+: the reading in its segment's colour
 	p = t;
-	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); put_u(p, rv.cc, 1, '0'); }
+	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); p = put_u(p, rv.cc, 1, '0'); if (radio_quick_tscc_active()) *p++ = '*'; *p = 0; }	// (* : picked for now, Pick time slot / color code)
 	else if (rv.mode == 2) { static const char hx[] = "0123456789ABCDEF"; int nac = rv.rx ? rv.nac : radio_p25_nac_now(); p = put_s(p, "NAC ");	// 1.7: idle, the one sent
 		*p++ = hx[(nac >> 8) & 15]; *p++ = hx[(nac >> 4) & 15]; *p++ = hx[nac & 15]; *p = 0; }
 	else if (rv.am) put_s(p, rv.hz < 30000000 ? "AM  CB, RX only" : rv.hz >= 108000000 && rv.hz < 137000000 ? "AM air band" : "AM  RX only");
@@ -1137,6 +1289,9 @@ static void mute_text(char *t, int why, const char *code, uint32_t v, int hex)
 }
 static void home_side_b(void)
 {
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); return; }	// the tiles: the call card follows the call (drawn by parts, only what changed)
+#endif
 	char t[80], *p;
 	if (home_full) gfx_round(CARD_X, B_Y, CARD_W, 66, 14, C_CARD, C_BG);
 	gfx_item_t it[3]; char bf[3][64]; int ni = 0;	// issue #74: the three lines are drawn in one go at the end
@@ -1208,7 +1363,7 @@ static void home_side_b(void)
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 3 || sm == 4) {	// NXDN: the caller from the VCALL
 		if (mu) mute_text(t, mu, "RAN", nxdn.ran, 0);
-		else { p = put_s(t, rv.rx ? "NXDN CALL   RAN " : "NXDN   RAN "); put_u(p, rv.rx ? nxdn.ran : (uint32_t)radio_nxdn_ran_now(), 1, ' '); }	// 1.7: idle, the one sent
+		else { p = put_s(t, rv.rx ? "NXDN CALL   RAN " : "NXDN   RAN "); p = put_u(p, rv.rx ? nxdn.ran : (uint32_t)radio_nxdn_ran_now(), 1, ' '); if (radio_quick_ran_get() >= 0) { *p++ = '*'; *p = 0; } }	// 1.7: idle, the one sent
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
 		else put_s(t, rv.rx ? "Voice" : "Listening");
@@ -1230,7 +1385,8 @@ static void home_side_b(void)
 			   cs == 2 ? C_RED : rv.rx ? C_GREEN : C_DIM); }
 		p = put_s(t, (rv.rx ? rv.group : radio_dst_group()) ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' ');
 		const char *nm = tg_name(rv.tg);
-		if (nm) { p = put_s(p, "  "); put_s(p, nm); }
+		if (nm) { p = put_s(p, "  "); p = put_s(p, nm); }
+		put_s(p, cy_pos());
 		SB_FIT(&f_med, 14, B_Y + 24, t, C_CYAN);
 		if (rv.rx && dmr_call.emergency) { p = put_s(t, "EMERGENCY  "); put_u(p, rv.src, 1, ' '); }
 		else if (rv.rx && dmr_call.alias[0] && !iddb_has(rv.src)) { p = put_s(t, dmr_call.alias); const dmr_pos_t *ps = dmr_pos_of(rv.src); if (ps) { char w[80]; char *q = put_caller(w, rv.src, 1); (void)q; char *d = w; while (*d && !(d[0] == ' ' && d[1] == ' ' && d[2] >= '0' && d[2] <= '9')) d++; if (*d) put_s(p, d); } }
@@ -1256,33 +1412,39 @@ static void home_side_b(void)
 #undef SB_FIT
 }
 
-static void home_gps(void)		// the small card at the bottom: GPS and battery
+static void home_zone(void)		// the small card at the bottom: the zone of the channel in use and its place in it ("VFO" on the VFO)
 {
-	char t[80], b[24], *p = b;
+	if (HK_ON()) return;
+	char zn[24], pos[16], *q = pos;
 	if (home_full) gfx_round(CARD_X, G_Y, CARD_W, 32, 12, C_CARD, C_BG);
-	gfx_icon(14, G_Y + 6, icons_small[IC_GPS], ICON_SMALL, gps.fix ? C_GREEN : C_DIM, C_CARD);
-	// the battery on the right first; the GPS words get the room that is left (shorter words if they don't fit)
-	if (rv.battery_mv) { p = put_fix(p, rv.battery_mv / 10, 2); p = put_s(p, " V  "); p = put_u(p, rv.battery, 1, ' '); put_s(p, "%"); }
-	else put_s(p, "--");
-	int room = 206 - gfx_text_w(&f_small, b) - 10 - 40;
-	p = t;
-	if (!ui_gps_on()) put_s(p, "GPS off");
-	else if (gps.fix) { p = put_u(p, gps.used, 1, ' '); put_s(p, " sats, fix"); if (gfx_text_w(&f_small, t) > room) { p = put_u(t, gps.used, 1, ' '); put_s(p, " sats"); } }
-	else if (gps.sentences) { p = put_s(t, "No fix, "); p = put_u(p, gps.in_view, 1, ' '); put_s(p, " sats"); if (gfx_text_w(&f_small, t) > room) put_s(t, "No fix"); }
-	else { put_s(p, "GPS starting"); if (gfx_text_w(&f_small, t) > room) put_s(t, "GPS..."); }
-	gfx_item_t it[2] = { { &f_small, 40, G_Y + 7, gps.fix ? C_TEXT : C_DIM, t }, { &f_small, (int16_t)(206 - gfx_text_w(&f_small, b)), G_Y + 7, !rv.battery_mv || rv.battery > 20 ? C_DIM : C_RED, b } };
+	gfx_icon(14, G_Y + 6, icons_small[IC_ZONES], ICON_SMALL, C_TEAL, C_CARD);
+	if (radio_is_vfo()) { strcpy(zn, "VFO"); pos[0] = 0; }
+	else {
+		strncpy(zn, zone_name(radio_zone()), 20); zn[20] = 0;
+		q = put_u(q, (uint32_t)radio_index() + 1, 1, ' '); q = put_s(q, " / "); put_u(q, (uint32_t)zone_len(radio_zone()), 1, ' ');
+	}
+	int room = 206 - gfx_text_w(&f_small, pos) - 40 - 8;	// the name gets what the place leaves; cut to fit
+	for (int l = (int)strlen(zn); l > 0 && gfx_text_w(&f_small, zn) > room; ) zn[--l] = 0;
+	gfx_item_t it[2] = { { &f_small, 40, G_Y + 7, C_TEXT, zn }, { &f_small, (int16_t)(206 - gfx_text_w(&f_small, pos)), G_Y + 7, C_DIM, pos } };
 	gfx_text_panel(36, G_Y + 7, 171, 19, C_CARD, it, 2);	// in one go: the card is not cleared each second (issue #74)
 }
 
+#ifndef WAVEX_CLASSIC_HOME
+#include "hkhome.inc"
+void ui_hk_mock(int on) { hk_mock = on != 0; hk_dbg_tone = on == 2 ? 1035 : on == 3 ? (uint16_t)(0x8000 | 0x4000 | 023) : 0; ui_redraw(); }
+#endif
 static void home_draw(void)
 {
 	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
 	status_bar();
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_force = 1; hk_draw(); return; }	// cleared: drawn whole
+#endif
 	gfx_round2(CARD_X, HOME_Y, CARD_W, CARD_H, 16, C_CARD, C_BG, C_BG);
 	home_full = 1;
 	home_name(); home_freq(); home_pills(); home_meter(); home_info();
 	home_side_b();
-	home_gps();
+	home_zone();
 	home_full = 0;
 }
 
@@ -1298,6 +1460,8 @@ static const app_t apps[] = {
 	{ "SIGNALS", IC_PAGER, C_ORANGE, A_SIGNALS }, { "HUNT", IC_SCAN, C_RED, A_HUNT }, { "GAMES", IC_GAME, C_GREEN, A_GAME }, { "TOOLS", IC_TOOLS, C_GRAY, A_TOOLS }, { "GPS", IC_GPS, C_BLUE, A_GPS }, { "CB", IC_RADIO, C_ORANGE, A_CB },
 	{ "IMAGES", IC_IMAGE, C_TEAL, A_IMAGES },	// last, so the website's hide mask keeps its bits (EA7JRS, PR #123: SSTV and SSDV)
 	{ "MESSAGES", IC_MAIL, C_GREEN, A_MSGS },	// EA7JRS: the inbox, APRS messages, the Pager, Text (after SSTV: the bits before keep theirs)
+	{ "CALL ID", IC_RADIO, C_ORANGE, A_CALLID },	// WaveX Custom: the call sign, said at the end of an over (callid.inc; after the others: the hide mask keeps its bits)
+	{ "MAP", IC_GPS, C_TEAL, A_MAP },	// WaveX Custom: the APRS stations on a land map (aprs_ui.inc: the APRS app, opened on the map; after the others: the hide mask keeps its bits)
 };
 static const app_t dock[] = {
 	{ "CALL", IC_PHONE, C_GREEN, A_CALL }, { "TEXT", IC_CHAT, C_PURPLE, A_TEXT }, { "RADIO", IC_RADIO, C_BLUE, A_NONE },
@@ -1305,7 +1469,7 @@ static const app_t dock[] = {
 };
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
 // Features left out of a build, to make room (make EXTRA="-DWAVEX_NO_GAMES -DWAVEX_NO_VOR -DWAVEX_NO_SAT
-// -DWAVEX_NO_SSTV -DWAVEX_NO_M17", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
+// -DWAVEX_NO_SSTV -DWAVEX_NO_M17 -DWAVEX_NO_CALLID -DWAVEX_NO_MAP", any of them, after a make clean; NO_SSTV is SSDV too). Their code is not in the
 // image. Their apps keep their place in apps[] and their A_ number, so the hide mask below means the same in every build;
 // they are not on the app screen, and open_app says so when something else opens one
 static int app_out(int id)
@@ -1321,6 +1485,12 @@ static int app_out(int id)
 #endif
 #ifdef WAVEX_NO_SSTV
 	if (id == A_SSTV || id == A_SSDV || id == A_IMAGES) return 1;	// (1.7: both are in the IMAGES tile)
+#endif
+#ifdef WAVEX_NO_CALLID
+	if (id == A_CALLID) return 1;	// (Test: the call sign ID; apps[] entry 23, key action 26)
+#endif
+#ifdef WAVEX_NO_MAP
+	if (id == A_MAP) return 1;
 #endif
 	return 0;
 }
@@ -1481,8 +1651,10 @@ static void apps_key(int k)
 // ---- an app's page: the status bar, a title, a body ----
 static uint8_t redraw_soft;		// an app drawn again over itself (its parts paint their own background): no clear first
 static int hint_y = -1;			// the list's line of keys on this screen (list_hint), -1 none: a toast going clears round it
+static char last_title[32];		// the last title drawn (the PC link's screen report, port.c 'g')
 static void app_title(const char *t)
 {
+	strncpy(last_title, t, sizeof last_title - 1);
 	if (!redraw_soft) { gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG); hint_y = -1; }
 	status_bar();
 	if (gfx_text_w(&f_big, t) <= SAFE_W - 8) gfx_text_c(&f_big, SAFE_W / 2, 19, t, C_TEXT, C_BG);
@@ -1711,7 +1883,7 @@ static uint32_t hunt_center(int w)
 	if (w < (int)HUNT_VHF) return 136000000u + HUNT_WIN / 2 + (uint32_t)w * HUNT_WIN;
 	return 400000000u + HUNT_WIN / 2 + (uint32_t)(w - (int)HUNT_VHF) * HUNT_WIN;
 }
-static void hunt_start(void) { hunt_win = 0; hunt_fine = 0; hunt_best = -200; scope_start(hunt_center(0), HUNT_STEP); hunt_seen = scope_pass(); }
+static void hunt_start(void) { scope_settle(0); hunt_win = 0; hunt_fine = 0; hunt_best = -200; scope_start(hunt_center(0), HUNT_STEP); hunt_seen = scope_pass(); }
 // 1.5 (Discord, Eric): what the fine sweeps found, the strongest first: up to six frequencies with the strongest reading
 // of each (one within 15 kHz of another is the same signal); 1-6 listens there, * clears the list
 static struct { uint32_t hz; int16_t dbm; } hunt_list[6];
@@ -1812,7 +1984,7 @@ static void hunt_tick(void)		// a sweep finished: the next window, then the fine
 		(void)avg;
 		if (peak > hunt_best) { hunt_best = (int16_t)peak; hunt_best_hz = hz; }
 		if (++hunt_win < (int)HUNT_WINS) scope_start(hunt_center(hunt_win), HUNT_STEP);
-		else if (hunt_best > -120) { hunt_fine = 1; scope_start(hunt_best_hz, 5000); }	// +-100 kHz round it
+		else if (hunt_best > -120) { hunt_fine = 1; scope_settle(1); scope_start(hunt_best_hz, 10000); }	// 1.8: +-200 kHz round it, each point read settled (the coarse peak can sit a few points low)
 		else hunt_start();		// nothing above the noise: round again
 		hunt_seen = scope_pass();
 	}
@@ -1935,10 +2107,24 @@ static void text_key(int k)
 	}
 	tx_tapkey = -1;
 	if (k == K_P1 || k == K_P2) {		// quick texts, one after another
-		static const char *const quick[] = { "OK", "YES", "NO", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD", "73" };
-		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]);
+		// 1.8 (EA7JRS, PR #233): the common replies, plus ham standard messages (Q codes) like the FT5D's GM set
+		static const char *const quick[] = { "OK", "YES", "NO", "73", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD",
+			"QRZ?", "QRL?", "QSY", "QRX", "QRT", "QRV", "THANKS", "URGENT" };
+		// 1.8 (#189): after them, "MY POSITION": your grid locator and position from the GPS ("POS JO62QM 52.5231N 13.4123E")
+		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]) + 1;
 		qi = k == K_P2 ? (qi + 1) % nq : (qi + nq - 1) % nq;
-		strcpy(tx_comp, quick[qi]); tx_clen = (int)strlen(tx_comp);
+		if (qi == nq - 1) {
+			if (!gps.fix) { tx_comp[0] = 0; tx_clen = 0; compose_draw(""); toast("My position: needs a GPS fix"); return; }
+			char *p = put_s(tx_comp, "POS "), g[10];
+			geo_locator(gps.lat_e5, gps.lon_e5, 6, g); for (int i = 0; g[i]; i++) *p++ = g[i] >= 'a' && g[i] <= 'z' ? (char)(g[i] - 32) : g[i];
+			for (int a = 0; a < 2; a++) {
+				int32_t v = a ? gps.lon_e5 : gps.lat_e5; uint32_t m = (uint32_t)(v < 0 ? -v : v);
+				*p++ = ' '; p = put_u(p, m / 100000u, 1, ' '); *p++ = '.'; p = put_u(p, m % 100000u / 10u, 4, '0');
+				*p++ = a ? (v < 0 ? 'W' : 'E') : (v < 0 ? 'S' : 'N');
+			}
+			*p = 0;
+		} else strcpy(tx_comp, quick[qi]);
+		tx_clen = (int)strlen(tx_comp);
 		compose_draw(""); return;
 	}
 	if ((k == K_STAR || k == K_HASH) && tx_clen) { tx_comp[--tx_clen] = 0; compose_draw(rv.mode == 1 ? "Type a DMR text" : "Type a text"); return; }	// both delete (the polarity finds itself)
@@ -2235,7 +2421,12 @@ static int clock_set_apply(void)	// the local time typed, to UTC
 	int known = yy >= 24 && yy < 80 && mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31;
 	if (dated && !known) return 0;
 	int y = 2000 + (known ? yy : 26);
-	return clock_set_local(GPS_TIME_HAND, days_from_civil(y, known ? mo : 1, known ? dd : 1), y, hh, mi, 0, known, dated);
+	int ok = clock_set_local(GPS_TIME_HAND, days_from_civil(y, known ? mo : 1, known ? dd : 1), y, hh, mi, 0, known, dated);
+	// 1.8 (GitHub #241: "the time must be set again every time the radio is switched on"): only a GPS time was written into the
+	// radio's battery-backed clock, so a time typed without GPS was gone at power-off. A typed time with its date goes there too
+	// (local time, as power-on reads it back)
+	if (ok && known) board_rtc_write((uint16_t)(days_from_civil(y, mo, dd) + 10957), (uint8_t)hh, (uint8_t)mi, 0);
+	return ok;
 }
 // a centred line of text painted once over the full width (issue #74: no clearing first)
 static void line_c(const font_t *f, int py, int ph, int ty, const char *t, color_t fg) { gfx_text_box(f, 0, py, SAFE_W, ph, (SAFE_W - gfx_text_w(f, t)) / 2, ty - py, t, fg, C_BG); }
@@ -2350,9 +2541,29 @@ static void keytest_draw(void)
 
 static uint32_t raw_ms;
 static void morse_air_end(const char *note);	// (extras.inc)
+#ifndef WAVEX_NO_CALLID
+static int callid_back(void);
+static void callid_stop(const char *why), callid_raw(int k), callid_live(void), callid_key(int k), callid_open(void), callid_draw(int full), cid_tick_ui(uint32_t ms);
+#else	// left out of this build (WAVEX_NO_CALLID): what the rest of ui.c asks of it does nothing
+#define callid_back() 0
+#define callid_stop(why) ((void)0)
+#define callid_raw(k) ((void)0)
+#define callid_live() ((void)0)
+#define callid_key(k) ((void)0)
+#define callid_open() ((void)0)
+#define callid_draw(full) ((void)0)
+#define cid_tick_ui(ms) ((void)0)
+#define cid_over_begins() ((void)0)
+#define cid_release() 0
+#define cid_air 0
+#define cid_pv 0
+#define cid_pv_armed 0
+#define cid_pv_end(why, cut) ((void)0)
+static uint8_t cid_armed, cid_ptt_armed; static int ptt_held;
+#endif	// (callid.inc)
 void ui_key_raw(int k)
 {
-	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; if (k != K_NONE) morse_air_end("Stopped"); }	// (here: also with the screen dark)
+	if (k != raw_key) { raw_key = k; raw_ms = 0; lock_fired = 0; callid_raw(k); if (k != K_NONE) morse_air_end("Stopped"); }	// (here: also with the screen dark)
 	if (screen != S_APP || app_id != A_KEYTEST) return;
 	if (k != key_now) { key_now = k; if (k) keys_seen |= 1u << k; keytest_draw(); }
 }
@@ -2459,7 +2670,7 @@ static void list_row(int i)
 	if (r < 0 || r >= LROWS || i >= lst_n) return;
 	int y = LIST_Y + r * LROW_H, sel = i == lst_i, last = i + 1 >= lst_n || r + 1 >= LROWS;
 	color_t bg = sel ? C_SELBG : C_CARD;
-	char a[224], b[64];	// 1.3: room to spare (24 each was enough only by a few characters for some rows); 1.6: a page (200)
+	char a[272], b[64];	// 1.3: room to spare (24 each was enough only by a few characters for some rows); 1.6: a page (200)
 	a[0] = b[0] = 0;
 	lst_row(i, a, b);
 	if (lst_tall) {		// 1.6: who and when on the first line, the text below it on two lines ("left" is "who\ntext")
@@ -2510,7 +2721,7 @@ static void list_rows(void)
 {
 	if (!lst_small && !lst_tall)	// 1.7: one size for the page (list_fits_med)
 		for (int i = lst_top; i < lst_top + LROWS && i < lst_n; i++) {
-			char a[224], b[64]; a[0] = b[0] = 0;
+			char a[272], b[64]; a[0] = b[0] = 0;
 			lst_row(i, a, b);
 			if (!list_fits_med(a, b)) { lst_small = 1; break; }
 		}
@@ -2953,9 +3164,11 @@ static void mode_button(void)
 // ---- 1.1.2: sides A and B, as on the UV-32. * swaps them; each side keeps its own channel or VFO (frequency and
 // mode). The side not in use shows in the small card on the home screen and is the one dual watch looks at.
 // Kept in saved.x[140..150]: [140] 0xB1 when set, [141] 1 = VFO, [142] zone, [143..144] channel, [145..148] VFO Hz,
-// [149] VFO mode, [150] 1 while B is in use
+// [149] VFO mode, [150] bit 0: B in use; bits 1-4 (upstream 1.8, #241): the other side's default squelch + 1 (0: not set yet)
+static int other_sq(void) { unsigned v = xbits(150, 1, 4); return v >= 1 && v <= 10 ? (int)v - 1 : settings[SET_SQ].v; }
 static void side_show_other(void)	// the other side's frequency and name to the home card and dual watch
 {
+	radio_set_b_squelch(other_sq());
 	if (saved.x[140] != 0xB1) return;
 	uint32_t hz; memcpy(&hz, &saved.x[145], 4);
 	int z = saved.x[142], i = saved.x[143] | saved.x[144] << 8;
@@ -2967,11 +3180,12 @@ static void ab_swap(void)
 	if (rv.scan) radio_scan(0);
 	// what this side is on now
 	uint8_t was_vfo = (uint8_t)radio_is_vfo(), was_z = (uint8_t)radio_zone(), was_mode = (uint8_t)settings[SET_MODE].v;
-	int was_i = radio_index(); uint32_t was_hz = rv.hz;
+	int was_i = radio_index(), was_sq = settings[SET_SQ].v; uint32_t was_hz = rv.hz;
 	// the other side (first time: the dual watch channel, so B starts somewhere useful)
 	int vfo, z, i, mode; uint32_t hz;
 	if (saved.x[140] == 0xB1) { vfo = saved.x[141]; z = saved.x[142]; i = saved.x[143] | saved.x[144] << 8; memcpy(&hz, &saved.x[145], 4); mode = saved.x[149]; }
 	else { vfo = 0; z = 0; i = saved.b_idx < 40 ? saved.b_idx : 11; hz = 0; mode = 0; }
+	settings[SET_SQ].v = (uint8_t)other_sq(); settings_apply(SET_SQ);	// upstream 1.8: each side its own squelch
 	if (vfo || z >= zone_count() || i >= zone_len(z)) {
 		if (!hz) hz = rv.hz;
 		settings[SET_MODE].v = mode <= 10 ? mode : 0; settings_apply(SET_MODE);
@@ -2981,7 +3195,7 @@ static void ab_swap(void)
 	}
 	saved.x[140] = 0xB1; saved.x[141] = was_vfo; saved.x[142] = was_z;
 	saved.x[143] = (uint8_t)was_i; saved.x[144] = (uint8_t)(was_i >> 8); memcpy(&saved.x[145], &was_hz, 4); saved.x[149] = was_mode;
-	saved.x[150] = side_b_now() ? 0 : 1;
+	saved.x[150] ^= 1; xbits_set(150, 1, 4, (uint32_t)was_sq + 1u);
 	settings_dirty();
 	side_show_other();
 	home_draw();
@@ -3017,7 +3231,7 @@ static void other_get(int *vfo, int *z, int *i, uint32_t *hz)
 }
 static void other_put(int vfo, int z, int i, uint32_t hz)
 {
-	if (saved.x[140] != 0xB1) { saved.x[149] = 0; saved.x[150] = 0; }	// the first other side: this side is A
+	if (saved.x[140] != 0xB1) { saved.x[149] = 0; saved.x[150] &= (uint8_t)~1u; }	// the first other side: this side is A
 	if (!vfo) hz = zone_chan(z, i)->rx;
 	saved.x[140] = 0xB1; saved.x[141] = (uint8_t)(vfo != 0); saved.x[142] = (uint8_t)z;
 	saved.x[143] = (uint8_t)i; saved.x[144] = (uint8_t)(i >> 8); memcpy(&saved.x[145], &hz, 4);
@@ -3038,7 +3252,7 @@ static void dual_part(void)		// the card and the on / off line, each painted who
 	char t1[80], t2[80], t3[80], *p;
 	int vfo, z, i; uint32_t hz;
 	other_get(&vfo, &z, &i, &hz);
-	int b = saved.x[150] == 1;		// this side is B (the other one is A)
+	int b = side_b_now();		// this side is B (the other one is A)
 	p = put_s(t1, rv.name); p = put_s(p, "  "); put_freq(p, rv.hz, 3);
 	p = put_s(t2, b ? "SIDE A  " : "SIDE B  "); put_s(p, vfo ? "VFO" : zone_name(z));
 	if (vfo) { p = put_freq(t3, hz, 4); put_s(p, " MHz"); }
@@ -3047,7 +3261,9 @@ static void dual_part(void)		// the card and the on / off line, each painted who
 			     fit_line(&f_med, 16, 140, t1, 184, C_TEXT), fit_line(&f_small, 16, 174, t2, 184, C_TEAL), fit_line(&f_med, 16, 192, t3, 184, C_TEXT) };
 	gfx_text_panel(CARD_X + 6, 120, CARD_W - 12, 116, C_CARD, it, 4);
 	const char *s = radio_dual_on() ? "Dual watch ON" : "Dual watch off";
-	gfx_text_box(&f_med, 0, 244, SAFE_W, 28, (SAFE_W - gfx_text_w(&f_med, s)) / 2, 2, s, radio_dual_on() ? C_GREEN : C_DIM, C_BG);
+	gfx_text_box(&f_med, 0, 240, SAFE_W, 26, (SAFE_W - gfx_text_w(&f_med, s)) / 2, 2, s, radio_dual_on() ? C_GREEN : C_DIM, C_BG);
+	s = radio_talk_b_get() ? "Talkaround on B: ON" : "Talkaround on B: off";	// #: TX B talks direct, dual watch on or off
+	gfx_text_box(&f_tiny, 0, 266, SAFE_W, 16, (SAFE_W - gfx_text_w(&f_tiny, s)) / 2, 0, s, radio_talk_b_get() ? C_ORANGE : C_DIM, C_BG);
 }
 static void dual_draw(void)
 {
@@ -3055,14 +3271,15 @@ static void dual_draw(void)
 	gfx_round(83, 54, 54, 54, 14, C_ORANGE, C_BG);
 	gfx_icon(95, 66, icons[IC_DUAL], ICON_SIZE, C_WHITE, C_ORANGE);
 	gfx_round(CARD_X, 116, CARD_W, 124, 14, C_CARD, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 274, "OK: on / off   Up Dn: its channel", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 290, "P1 P2: its zone   * at home: swap", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 284, "OK: on / off   #: talkaround on B", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 298, "Up Dn: channel  P1 P2: zone  * home: swap", C_DIM, C_BG);
 	dual_part();
 }
 static void dual_key(int k)
 {
 	int vfo, z, i; uint32_t hz;
 	if (k == K_OK) { dual_set(!radio_dual_on()); return; }
+	if (k == K_HASH) { int on = !radio_talk_b_get(); radio_talk_b(on); wxs[WXS_TALKB] = (uint8_t)on; settings_dirty(); return; }	// Talkaround on B
 	if (k != K_UP && k != K_DOWN && k != K_P1 && k != K_P2) return;
 	other_get(&vfo, &z, &i, &hz);
 	if (k == K_UP || k == K_DOWN) {
@@ -3193,7 +3410,8 @@ static void pager_row(int i, char *a, char *b)	// 1.6: the capcode, then the pag
 {
 	const page_t *pg = &pages[i];
 	char *p = put_s(a, pg->baud == 16 ? "FLEX " : "RIC "); p = put_u(p, pg->ric, 1, ' '); *p++ = '\n';
-	strncpy(p, pg->text, PAGER_TXT - 1); p[PAGER_TXT - 1] = 0;
+	for (int k = 0; k < PAGER_TXT - 1 && pg->text[k]; k++) *p++ = pg->text[k];
+	*p = 0;	// (not strncpy: it pads to 240 bytes; and a[] holds a page and its first line: 1.8 pages are 240 characters)
 	int h = pg->hour; if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12;
 	p = put_u(b, (uint32_t)h, 1, ' '); *p++ = ':'; put_u(p, pg->minute, 2, '0');
 }
@@ -3280,12 +3498,33 @@ static void sat_work(void) {}
 #endif
 
 // ---- contacts (1.7: contacts.inc, a page for each mode) ----
+static void qm_open(void);			// test build: the quick menu (qmenu.inc)
 // DMR privacy (crypt.h) in saved.x: [64] type, [65..66] basic key, [67] key ID, [68..99] key (the PC page), [100] encrypt TX
 void ui_crypt_apply(void)
 {
 	crypt_set(saved.x[64], (uint16_t)(saved.x[65] << 8 | saved.x[66]), saved.x[67], &saved.x[68], saved.x[100]);
 }
-void ui_reapply(void) { analog_apply(); ui_crypt_apply(); }
+// The PC saved settings ('C', port.c): they take effect now, as they do at power-on. Before, the radio went on with the
+// values it had in memory: its Settings menu still showed the old ones, a row changed there started from them, and only
+// the next power-on used what was saved (so "the CPS didn't write the settings"). Only a row that differs is applied, the
+// way restoring does it (no toasts, nothing saved again). Left for the next power-on: GPS, the cable mode, trunking (they
+// switch hardware or the cable under the PC's feet), the PIN (it asks a new one), the sleep timer (always off at start)
+void ui_reapply(void)
+{
+	settings_wx_sweep_keys();			// (an older CPS saved its knob and key rows at x[4..15])
+	for (int i = 0; i < NSET; i++) {
+		if (!settings[i].n || i == SET_GPS || i == SET_PORT || i == SET_TRUNK || i == SET_PIN || i == SET_SLEEP || i == SET_ABOUT || i == SET_TXLOCK) continue;	// (the transmit lock is not the CPS's to change)
+#ifndef WAVEX_VOX
+		if (i == SET_VOX) continue;
+#endif
+		int nv = i == SET_BEEPLVL ? (int)(xbits(45, 1, 2) % 3) : i == SET_MONW || i == SET_MONB || i == SET_MONS ? settings[i].v : *slot(i);
+		if (nv >= settings[i].n || nv == settings[i].v) continue;
+		settings[i].v = (uint8_t)nv;
+		restoring = 1; settings_apply(i); restoring = 0;
+		if (i == SET_THEME) theme_redraw = 1;
+	}
+	analog_apply(); ui_crypt_apply();
+}
 static int key_present(void) { for (int i = 0; i < 32; i++) if (saved.x[68 + i]) return 1; return 0; }
 // 1.2.1: the standard DCS code in a 23-bit word the chip read off the air (0x69 / 0x6A), which can sit at any
 // rotation and either way up, as the stock firmware's code search takes it. An inverted code is also some other
@@ -3375,8 +3614,11 @@ static void radiochk_draw(int full)
 		p = put_s(p, "  DSP "); p = put_u(p, dsp_load, 1, ' '); put_s(p, "%  ");
 	}
 	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
-	p = put_s(t, "Freq "); p = put_freq(p, rf.hz, 4); p = put_s(p, "  no-lock "); put_u(p, rf.pll_fail, 1, ' ');
-	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
+	p = put_s(t, "Freq "); p = put_freq(p, rf.hz, 4); p = put_s(p, "  no-lock "); p = put_u(p, rf.pll_fail, 1, ' ');
+	// 1.7 test2 (GitHub #175): the last digital transmission's slots the modem found nothing queued for (a break in the stream), of those it sent
+	if (phy_stats.chunks) { p = put_s(p, "  TX late "); p = put_u(p, phy_stats.underruns, 1, ' '); *p++ = '/'; p = put_u(p, phy_stats.chunks, 1, ' '); }
+	if (radio_dstar_dev(-1) != 1000) { p = put_s(p, "  DS "); put_u(p, (uint32_t)radio_dstar_dev(-1), 1, ' '); }	// (a trimmed D-STAR deviation shows)
+	RC_FIT(&f_small, 16, y, t, phy_stats.underruns ? C_ORANGE : C_TEXT, 206); y += 24;
 	{ char ct[80]; p = put_s(ct, "Codec: "); strncpy(p, codec_status(), 50); p[50] = 0;
 	  RC_FIT(&f_tiny, 16, y + 2, ct, codec_ready() ? C_GREEN : C_ORANGE, 206); }
 	uint32_t ns; int st = settings_state(&ns);
@@ -3546,10 +3788,16 @@ static void dmrchk_key(int k)
 #include "wx11.inc"
 static void wp_multitap(char *s, int max, int k) { multitap(s, max, k); }	// 1.7: the waypoints' names (extras.inc)
 static void wp_tap_reset(void) { mt_tap = -1; }
+static int zero_knob;		// the knob is turned with 0 held: it changes zones, whatever Settings > Knob turns says (ui_knob, home_key)
+static int knob_turn;		// test build: the key being handled is the channel knob (home_key, qmenu.inc)
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: PR #162, a contact's chat from Contacts)
 #include "contacts.inc"		// 1.7: Contacts, a page for each mode
-#include "cycle.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
+#include "cycle.inc"
+const char *ui_cy_pos(void) { return cy_pos(); }	// (sim tests) the place shown on the home screen
+void ui_key_action(int a) { key_action(a); }	// (sim tests) a key action by its number
+#include "pickq.inc"		// Next / Previous / Pick contact on a key (WaveX Custom)
+#include "qmenu.inc"		// test build: the quick menu
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
 #include "ssdv.h"
 #ifndef WAVEX_NO_SSTV
@@ -3680,6 +3928,7 @@ static void app_draw(void)
 	case A_RSSI: graph_draw(1); return;
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
+	case A_CALLID: callid_draw(1); return;
 	case A_REF: ref_draw(); return;
 	case A_CB: cb_draw(); return;
 	case A_CLONE: clone_draw(); return;
@@ -3694,6 +3943,7 @@ static void app_draw(void)
 	case A_CHATS: chats_draw(); return;
 	case A_DV: dvapps_draw(); return;	// EA7JRS
 	case A_IMAGES: images_draw(); return;	// EA7JRS (PR #123)
+	case A_QMENU: qm_draw(); return;
 	case A_NET: net_draw(1); return;
 	case A_LIGHT: light_draw(); return;
 	case A_KEYTEST: keytest_draw(); return;
@@ -3721,6 +3971,7 @@ static void app_draw(void)
 	case A_CONTACTS: contacts_draw(); return;
 	case A_CHEDIT: ched_draw(); return;
 	case A_PICKCT: cy_pick_draw(); return;
+	case A_PICKQ: pk_draw(); return;
 	case A_FIND: find_draw(); return;
 	case A_VOR: vor_draw(1); return;
 	case A_FCOUNT: fcount_draw(1); return;
@@ -3732,6 +3983,9 @@ static void app_draw(void)
 
 static void open_app(int id)
 {
+	int to_map = id == A_MAP;		// the MAP tile is the APRS app, opened on its land map (it needs the APRS frequency and decoder all the same)
+	if (to_map && app_out(A_MAP)) { toast("Not in this firmware"); return; }	// (-DWAVEX_NO_MAP)
+	if (to_map) id = A_APRS;
 	if (app_out(id)) { toast("Not in this firmware"); return; }
 	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
 	p25_editing = 0;			// (a number half typed in the P25 app, left by any way)
@@ -3740,6 +3994,8 @@ static void open_app(int id)
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	screen = S_APP;
 	app_id = id;
+	p25_editing = 0;			// (a number half typed in the P25 app, left by any way)
+	if (id == A_CHANNELS || id == A_ZONES) chans_refresh();	// test build: a zone table read wrong once is read again (chans.c)
 	if (id == A_CHANNELS) channels_open(radio_zone());
 	if (id == A_ZONES) { zmap_build(); zdel_z = -1; zones_list_set(zmap_pos(radio_zone())); }
 	ysf_wx_list = 0; if (id == A_WIRESX) wiresx_open();	// (EA7JRS: its rooms' list shares the scope's waterfall)
@@ -3753,9 +4009,10 @@ static void open_app(int id)
 	if (id == A_TOOLS) tools_list();
 	if (id == A_CB) cb_open();
 	if (id == A_TONE) tone_open();
+	if (id == A_CALLID) callid_open();
 	if (id == A_WEATHER) weather_open();
 	if (id == A_REPEAT) repeaters_open();
-	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; }
+	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; if (to_map) aprs_open_map(); }
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
 	if (id == A_CONTACTS) contacts_open();
@@ -3777,15 +4034,10 @@ static int light_home;		// the flashlight came from home (SK2): back there
 static void home_live(void);
 static void sk2_action(void)		// Settings > SK2 key
 {
-	switch (settings[SET_SK2].v) {
-	case 1: light_home = screen == S_HOME; open_app(A_LIGHT); return;
-	case 2: radio_monitor(!radio_monitoring()); toast(radio_monitoring() ? "Monitor on" : "Monitor off"); if (screen == S_HOME) home_pills(); return;
-	case 3: if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
-	case 4: open_app(A_CALL); return;
-	case 5: open_app(A_SMETER); return;
-	case 6: toast(radio_roam_now() ? "Looking for a repeater" : "Roaming: on a DMR repeater channel"); return;	// EA7JRS (#66)
-	default: fm_button(); return;
-	}
+	int v = settings[SET_SK2].v;
+	if (v == 6) { toast(radio_roam_now() ? "Looking for a repeater" : "Roaming: on a DMR repeater channel"); return; }	// EA7JRS (#66)
+	// test build: the choices are SK1's (key_action): 0-5 are the old list's FM radio .. S-meter (actions 1-6), 7 and up are the action's own number
+	key_action(v < 6 ? v + 1 : v);
 }
 static void app_leave(void)
 {
@@ -3810,9 +4062,11 @@ static void app_key(int k)
 		return;
 	}
 	if (app_id == A_CALL) { call_key(k); return; }
+	if (app_id == A_QMENU) { qm_key(k); return; }
 	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
 	if (app_id == A_CHEDIT) { ched_key(k); return; }
 	if (app_id == A_PICKCT) { cy_pick_key(k); return; }
+	if (app_id == A_PICKQ) { pk_key(k); return; }
 	if (app_id == A_ZONES && zr_on) {		// 1.3: typing a zone's new name
 		int n = (int)strlen(zr_buf);
 		if (k >= K_0 && k <= K_9) multitap(zr_buf, 16, k);
@@ -3874,11 +4128,16 @@ static void app_key(int k)
 		if (app_id == A_GW) { if (!gw_back()) dvapps_back(A_GW); return; }
 		if (app_id == A_SSDV || app_id == A_SSTV) { images_back(app_id); return; }	// EA7JRS (PR #123): back to IMAGES
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
+		if (app_id == A_CALLID && callid_back()) return;	// (callid.inc: a call sign half typed)
 		if (app_id == A_CHANNELS && zone_count() > 1) { open_app(A_ZONES); return; }
 		app_leave(); return;
 	}
 	switch (app_id) {
 	case A_RADIOCHK:
+		if (k == K_8) {		// 1.8 (GitHub #175): the D-STAR transmit deviation, for tests against a hotspot's BER
+			static char m[40]; char *p = put_s(m, "D-STAR TX dev "); p = put_u(p, (uint32_t)radio_dstar_dev(1), 1, ' '); put_s(p, " Hz");
+			toast(m); radiochk_draw(1); break;
+		}
 		if (k == K_OK && codec_ready()) { toast("Testing codec..."); codec_selftest(); toast_ms = 0; radiochk_draw(1); }
 		break;
 	case A_DMRCHK: dmrchk_key(k); break;
@@ -3969,6 +4228,7 @@ static void app_key(int k)
 		if (k == K_UP || k == K_DOWN) { gr_win = (gr_win + (k == K_UP ? 1 : 4)) % 5; graph_draw(1); }
 		break;
 	case A_MORSE: morse_key(k); return;
+	case A_CALLID: callid_key(k); return;
 	case A_REF: ref_key(k); return;
 	case A_CLONE: clone_key(k); return;
 	case A_SMETER: if (k == K_OK) { sm_peak = -999; smeter_draw(0); }
@@ -4155,10 +4415,11 @@ static void app_key(int k)
 		}
 		if ((k == K_2 || k == K_3) && rv.mode == 2) {	// the systems to scan: add this control channel / clear
 			uint32_t sys[4]; int n = 0;
-			for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (h) sys[n++] = h; }
+			for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (settings_p25_sys(h)) sys[n++] = h; }
 			if (k == K_3) n = 0;
 			else if (n < 4) { int dup = 0; for (int i = 0; i < n; i++) dup |= sys[i] == rv.hz; if (!dup) sys[n++] = rv.hz; }
 			for (int i = 0; i < 4; i++) for (int b = 0; b < 4; b++) saved.x[4 + 4 * i + b] = (uint8_t)(i < n ? sys[i] >> (24 - 8 * b) : 0);
+			settings_wx_forget();		// (the keys shown in the groups that are free again come back from wxs, not as zeros)
 			settings_dirty();
 			radio_trunk_systems(sys, n);
 			char t[80], *p = put_s(t, "Systems: "); put_u(p, (uint32_t)n, 1, ' ');
@@ -4257,10 +4518,10 @@ static void app_key(int k)
 #define GRP_Y 52
 
 // Settings come in groups: the first page lists them (Channel, FM, DMR ...), OK opens one
-static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "Keys", "Zones & region", "About",
-	"CTCSS", "DCS", "Quick settings", "More settings" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
-static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
-static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
+static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "Keys", "Zones & region", "Quick menu", "Monitor", "About",
+	"CTCSS", "DCS", "Quick settings", "More settings" };	// 1.2.1: the last four are pages opened from elsewhere, not groups of the first page (test build: Quick menu before About)
+static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_TOOLS, IC_RADIO, IC_RADIO };
+static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_ORANGE, C_ORANGE, C_GRAY };
 static const int8_t grp_rows[][18] = {
 	{ SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },
 #ifdef WAVEX_VOX
@@ -4269,22 +4530,24 @@ static const int8_t grp_rows[][18] = {
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_MDC, SET_DTMFLEAD, SET_DECODE, -1 },	// 1.7: Decoders here (DTMF, MDC-1200, Morse: FM)
 #endif
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, -1 },
-	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, -1 },
-	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
+	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, SET_ZCARD, -1 },
+	{ SET_TXLOCK, SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK,
 #ifndef WAVEX_NO_SAT
 	  SET_SATALARM,
 #endif
 	  SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, SET_KISSF, -1 },
-	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
+	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1K, SET_P1L, SET_P2K, SET_P2L, SET_KNOB, -1 },
 	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, SET_CBREG, -1 },	// 1.1.3, 1.2 the APRS path
+	{ SET_QM1, SET_QM2, SET_QM3, SET_QM4, SET_QM5, SET_QM6, SET_QM7, SET_QM8, SET_QM9, -1 },	// test build: the quick menu (qmenu.inc)
+	{ SET_MONW, SET_MONB, SET_MONS, -1 },	// Monitor
 	{ -1 },
 	{ SET_RTONE, SET_TONE, -1 },		// [NGRP]: the CTCSS page
 	{ SET_RDCS, SET_DCS, -1 },		// [NGRP + 1]: the DCS page
 	{ -1 },					// [QGRP]: Quick settings (quick_rows: made when it opens, PR #153)
 	{ SET_GPS, SET_PORT, SET_POWER, SET_BW, SET_LIGHT, SET_APO, SET_BRIGHT, -1 },	// [QGRP2]: More settings
 };
-#define NGRP 9
+#define NGRP 11
 // set_grp -1: the group list; else the open group (set_grp_i: where the list was)
 static int set_n(void) { if (set_grp < 0) return NGRP; if (set_grp == QGRP) return quick_n; int n = 0; while (grp_rows[set_grp][n] >= 0) n++; return n; }
 static int set_id(int i) { return set_grp == QGRP ? quick_rows[i] : grp_rows[set_grp][i]; }	// the setting on row i of the open group
@@ -4594,15 +4857,17 @@ void ui_init(void)
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
 	int fresh17 = saved.v[0] == 0xFF;	// Custom: nothing saved yet (asked before settings_restore writes the rows)
 	settings_restore();
+	{ unsigned q = xbits(150, 1, 4); if (q < 1 || q > 10) { xbits_set(150, 1, 4, (uint32_t)settings[SET_SQ].v + 1u); settings_dirty(); } }	// upstream 1.8: B's squelch starts as A's
 	ui_crypt_apply();
 	{ int first17 = mig17_first();	// Custom: asked before 1.7's first start marks Contacts
 	contacts_seed(tgs, NTGS);	// the first start only: the talk groups above become contacts (contacts.h)
 	migrate17(first17, fresh17); }
 	waypts_load();			// 1.7: your waypoints (the three of 1.6 come over once)
+	{ extern void msgkeep_load(void) __attribute__((weak)); if (msgkeep_load) msgkeep_load(); }	// 1.8: the messages kept over power-off (radio only)
 	sats_init();
 	fm_khz = saved.fm_khz >= 65000 && saved.fm_khz <= 108000 ? saved.fm_khz : 100000;
 	{ uint32_t sys[4]; int n = 0;			// P25 trunking: the systems to scan
-	  for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (h) sys[n++] = h; }
+	  for (int i = 0; i < 4; i++) { uint32_t h = 0; for (int b = 0; b < 4; b++) h = h << 8 | saved.x[4 + 4 * i + b]; if (settings_p25_sys(h)) sys[n++] = h; }
 	  radio_trunk_systems(sys, n); }
 	if (saved.v[0] != 0xFF && (saved.v[20] | saved.v[21] | saved.v[22] | saved.v[23]))	// P25 transmit: NAC, talk group
 		radio_set_p25((uint16_t)(saved.v[20] << 8 | saved.v[21]), (uint16_t)(saved.v[22] << 8 | saved.v[23]));
@@ -4643,10 +4908,45 @@ void ui_redraw(void)
 static void fm_toggle(void);
 static void scope_off_for_tx(void);
 static void home_live(void);
+#ifndef WAVEX_NO_CALLID
+#include "callid.inc"	// WaveX Custom: the call sign ID (after the forward declarations it keys the radio with)
+#endif
 // PTT latch (Settings): one press starts, the next stops; only with a TX limit set, so it never talks for ever
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
+// (thiccnugget, PR #204) SK1 hold / SK2 hold = PTT B: from 0.7 s until release, talk on side B. A short press stays the key's own job
+static void pttb_begin(void)
+{
+	int ok;
+	if ((screen == S_PIN && !pin_new) || rv.tx || pttb_hold) return;
+	radio_wake();
+	// OUR DIFFERENCE FROM UPSTREAM (PR #204, thiccnugget): upstream's PTT B talks on "side B", so with B swapped to be the main side
+	// (the * key) it did the same as the plain PTT. Here it talks on the side in the background (the other card), whichever of A and B
+	// that is, and the release ends that transmission. Listed in notes/UPSTREAM-DIFFERENCES.md (guard); tests/pttb_test.sh guards it.
+	if (saved.x[140] != 0xB1) {
+		toast("The other side is not set");
+		return;
+	}
+	if (fm_on) fm_toggle();
+	scope_off_for_tx();
+	ok = radio_ptt_other(1);
+	if (!ok) { toast(radio_tx_why()); return; }
+	pttb_hold = 1;
+	if (screen == S_HOME) home_live();
+	else toast(side_b_now() ? "TX A" : "TX B");
+}
+static void pttb_end(void)
+{
+	if (!pttb_hold) return;
+	pttb_hold = 0;
+	radio_ptt_other(0);
+	if (screen == S_HOME) home_live();
+}
 void ui_ptt(int down)
 {
+	if (pttb_hold) return;		// (PR #204) side B's key owns this transmission
+	ptt_held = down; if (!down) cid_ptt_armed = 1;
+	if (down && cid_pv) cid_pv_end("Stopped", 1);	// a preview (callid.inc) ends and PTT goes on as usual
+	if (cid_air) { if (down) { cid_armed = 1; callid_stop("Stopped"); } return; }	// the call sign ID: PTT stops it, press again to talk (never held back by it)
 	if (mo_air) { if (down) morse_air_end("Stopped"); return; }	// Morse on a digital mode: PTT stops it, press again to talk
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
@@ -4655,8 +4955,10 @@ void ui_ptt(int down)
 		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
 		scope_off_for_tx();
 		if (!radio_ptt(1)) { toast(radio_tx_why()); return; }
+		cid_over_begins();
 	} else {
 		if (!rv.tx) return;
+		if (cid_release()) return;	// the call sign is due: the radio stays keyed for it (callid.inc), never longer than its cap
 		radio_ptt(0);
 	}
 	if (screen == S_HOME) { home_live(); }
@@ -4692,7 +4994,16 @@ static void plan_note(void)
 	strcpy(told, n);
 	toast(n);
 }
-static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); plan_note(); }
+static void home_live(void)
+{
+#ifndef WAVEX_CLASSIC_HOME
+	if (HK_ON()) { hk_draw(); plan_note(); return; }	// (1.7's band plan note shows on the tiles too)
+#endif
+	home_name(); home_freq(); home_pills(); home_meter(); home_info();
+	if (!toast_ms) home_zone();	// (a new channel may be in another zone; not over a message: a toast takes this card's place, and callers show the
+				// message first and then call this, so the zone would wipe it at once. When the message ends the screen is drawn whole)
+	blocked_note(); plan_note();
+}
 
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----
@@ -4769,6 +5080,7 @@ static int auto_offs(int region, uint32_t hz)
 		if (hz >= 145600000 && hz < 145800000) return 2;	// -600k
 		if (hz >= 438650000 && hz < 439437500) return 6;	// -7.6M
 		if (hz >= 430025000 && hz < 430387500) return 7;	// +1.6M
+		if (hz >= 434600000 && hz < 434993750) return 8;	// -1.6M (1.8, EA7JRS #211)
 		return 0;
 	}
 	if (hz >= 146610000 && hz < 147000000) return 2;	// -600k
@@ -4843,6 +5155,7 @@ static void home_key(int k)
 	switch (k) {
 	case K_OK: screen = S_APPS; apps_draw(); return;
 	case K_UP: case K_DOWN:
+		if (knob_turn && (settings[SET_KNOB].v || zero_knob) && !rv.scan && !radio_is_vfo()) { key_action(k == K_UP ? 8 : 17); return; }	// test build: the knob turns zones (Settings > Keys)
 		if (rv.scan) { radio_scan_skip(k == K_UP ? 1 : -1); home_live(); return; }	// scanning: on to the next, this way
 		{ int z0 = radio_zone(), v0 = radio_is_vfo();
 		  radio_step(k == K_UP ? 1 : -1);
@@ -4851,6 +5164,7 @@ static void home_key(int k)
 		  if (!v0 && radio_zone() != z0) ch_note(); }	// 1.3: channel mode went on into the next ticked zone
 		return;
 	case K_P1: case K_P2:
+		if (settings[k == K_P1 ? SET_P1K : SET_P2K].v) { key_action(settings[k == K_P1 ? SET_P1K : SET_P2K].v); return; }	// test build: the key's own job (Settings > Keys)
 		rv.sq = (uint8_t)(k == K_P2 ? (rv.sq < 9 ? rv.sq + 1 : 9) : (rv.sq ? rv.sq - 1 : 0));
 		settings[SET_SQ].v = rv.sq; settings_apply(SET_SQ);	// 1.1.3: kept across power-off (it wasn't)
 		home_pills();
@@ -4894,7 +5208,24 @@ void ui_knob(int dir)
 {
 	if (screen == S_APP && app_id == A_FM) ui_key(dir > 0 ? K_P2 : K_P1);
 	else if (screen == S_APP && app_id == A_SCOPE) ui_key(dir > 0 ? K_HASH : K_STAR);	// the scope's marker
-	else ui_key(dir > 0 ? K_UP : K_DOWN);
+	else {
+		// 0 held and the knob turned, on the home screen: the next / previous zone, whatever "Knob turns" says (as in HK6B-RadioFoundry-DM32,
+		// its issue #2). The 0 itself has already started a typed number ("0"): that goes. Digits typed beyond it: the knob keeps its job
+		zero_knob = screen == S_HOME && raw_key == K_0 && !key_lock && !radio_is_vfo() && (!strcmp(chn_entry, "0") || !strcmp(entry, "0") || (!chn_entry[0] && !entry[0]));
+		if (zero_knob) { chn_entry[0] = 0; entry[0] = 0; }
+		knob_turn = 1; ui_key(dir > 0 ? K_UP : K_DOWN); knob_turn = 0; zero_knob = 0;
+	}	// (knob_turn: home_key can turn zones instead; the keys Up / Down always step channels)
+}
+void ui_knob_n(int n)	// 1.8 (PR #245, wvunderground): the first click the usual way (lock, dual watch, apps), on the VFO the rest at once
+{
+	int d = n > 0 ? 1 : -1, m = n * d;
+	uint32_t hz0 = rv.hz; int vfo0 = radio_is_vfo();
+	ui_knob(d);
+	if (m > 1 && screen == S_HOME && !entry[0] && !chn_entry[0] && !rv.scan && vfo0 && radio_is_vfo() && rv.hz != hz0) {
+		radio_vfo_steps(d * (m - 1)); ars_step(); home_live();
+		return;
+	}
+	for (int i = 1; i < m; i++) ui_knob(d);
 }
 
 // ---- the power-on PIN: four digits, asked at power-on (Settings > Power-on PIN; set when it is switched on).
@@ -4957,14 +5288,41 @@ void ui_crash_screen(uint32_t vec, uint32_t pc)
 	gfx_text_c(&f_tiny, SAFE_W / 2, 257, "us fix it: wavexradio.com", dim, bk);
 }
 
+// The PC link's screen report (port.c 'g', sim "scr"): 64 bytes, text state instead of a picture. [0] version 1, [1] screen
+// (0 home, 1 apps, 2 settings, 3 about, 4 app, 5 PIN, 6 PC), [2] app id (255 none), [3] settings group (255 none, the first page),
+// [4] selected row, [5] first row shown, [6] rows in the list, [7] flags (bit 0 a toast is showing, bit 1 transmitting now, bit 2 the transmit lock is on), [8..9] the selected
+// setting's number, [10] its value, [11] how many values it has, [12] selected app on the grid, [13] radio mode (rv.mode),
+// [16..47] the last title drawn (0-ended), [48..63] the selected row's name or the group's (0-ended)
+void ui_screen_report(uint8_t *o)
+{
+	memset(o, 0, 64);
+	o[0] = 1; o[1] = (uint8_t)screen; o[2] = screen != S_APP || app_id == A_NONE ? 255 : (uint8_t)app_id; o[3] = set_grp < 0 ? 255 : (uint8_t)set_grp;
+	o[4] = (uint8_t)set_i; o[5] = (uint8_t)set_top; o[7] = (uint8_t)((toast_ms ? 1 : 0) | (rv.tx ? 2 : 0) | (rf_tx_locked() ? 4 : 0)); o[12] = (uint8_t)app_i; o[13] = (uint8_t)rv.mode;
+	memcpy(o + 16, last_title, sizeof last_title);
+	if (screen == S_APPS) {		// the app grid: the tile selected (and the dock's four: RADIO, Settings ...)
+		o[6] = (uint8_t)NV;
+		const char *nm = app_i < NV ? APP(app_i).name : app_i - NV < 4 ? dock[app_i - NV].name : "";
+		if (nm) strncpy((char *)o + 48, nm, 15);
+	}
+	if (screen == S_SETTINGS) {
+		int n = set_n(); o[6] = (uint8_t)n;
+		if (set_grp < 0) { if (set_i >= 0 && set_i < NGRP) strncpy((char *)o + 48, grp_name[set_i], 15); }
+		else if (set_i >= 0 && set_i < n) {
+			int id = set_id(set_i); o[8] = (uint8_t)id; o[9] = (uint8_t)(id >> 8); o[10] = settings[id].v; o[11] = settings[id].n;
+			if (settings[id].name) strncpy((char *)o + 48, settings[id].name, 15);
+		}
+	}
+}
 void ui_key(int k)
 {
 	idle_key_ms = 0; led_emerg_rx = 0;
+	if (cid_air) { callid_stop("Stopped"); return; }	// the call sign ID: any key stops it and does nothing else
+	if (cid_pv) { if (cid_pv_armed) cid_pv_end("Stopped", 1); return; }	// a preview: the same (the key that started it doesn't count until it is let go)
 	if (mo_air) { morse_air_end("Stopped"); return; }	// Morse on a digital mode: any key stops it and does nothing else
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
-	if (k != K_PTT && !rv.tx && radio_on_b()) radio_b_back();	// dual watch had side B on the receiver: a key is for side A
+	if (k != K_PTT && !rv.tx) radio_b_back();	// dual watch had side B on the receiver: a key is for side A
 	ui_key2(k);
 	if (theme_redraw) { theme_redraw = 0; ui_redraw(); }
 }
@@ -5091,6 +5449,7 @@ void ui_demo_banner(void) { text_banner("HI FROM THE UV-32, HOW ARE YOU DOING TO
 
 void ui_tick(uint32_t ms)
 {
+	cid_tick_ui(ms);	// first of all: the call sign ID's time cap does not wait for anything below
 #ifndef WAVEX_NO_SAT
 	if (radio_sat_on() && !(screen == S_APP && app_id == A_SAT && sat_view >= 0 && sat_tuned)) radio_sat_end();	// left the satellite: the radio as it was
 #endif
@@ -5140,7 +5499,8 @@ void ui_tick(uint32_t ms)
 	{	// Share position: 1 s after a DMR transmission ends, at most every 2 minutes
 		static int was_tx; static uint32_t wait_ms, since_ms = 120000;
 		if (since_ms < 120000) since_ms += ms;
-		if (rv.tx) { was_tx = rv.mode == 1; wait_ms = 0; }
+		// (1.8 test10, wavex-uv32 #203: your own voice only. A text or a timed beacon counted too, and got a second position to the talk group after it)
+		if (rv.tx) { if (!radio_sending_data()) was_tx = rv.mode == 1; wait_ms = 0; }
 		else if (was_tx && (wait_ms += ms) >= 1000) {
 			was_tx = 0;
 			if (settings[SET_SHAREPOS].v && since_ms >= 120000 && radio_share_position()) since_ms = 0;
@@ -5235,7 +5595,7 @@ void ui_tick(uint32_t ms)
 	if (rv.minute != last_minute || rv.hour != last_hour || rv.battery != last_batt) {	// 1.5: the hour too (a new time zone)
 		last_minute = rv.minute; last_hour = rv.hour; last_batt = rv.battery;
 		if (screen != S_ABOUT && !toast_ms) status_bar();
-		if (screen == S_HOME && !toast_ms) home_gps();
+		if (screen == S_HOME && !toast_ms) home_zone();
 	}
 	// the radio: the home card follows the receiver; the live apps follow their data
 	static uint32_t live_acc;
@@ -5248,6 +5608,7 @@ void ui_tick(uint32_t ms)
 	  t_lv = rv.level; t_rx = rv.rx; t_bl = rv.blocked; }
 	if (live_acc >= 100 && !toast_ms) {
 		live_acc = 0;
+		if (pk_lv > rv.level && (pk_ms += 100) >= 2000) { pk_lv = 0; if (screen == S_HOME && !entry[0] && !chn_entry[0]) home_meter(); }	// (PR #218) the peak let go
 		{ int m = mic_seg_now(); if (m != mic_seg) { mic_seg = m; if (screen == S_HOME && !entry[0] && !chn_entry[0]) home_meter(); } }	// EA7JRS (#76): the mic, 10 times a second
 		if (radio_changed()) {
 			if (screen == S_HOME && !entry[0] && !chn_entry[0]) {
@@ -5378,7 +5739,7 @@ void ui_tick(uint32_t ms)
 		redraw_acc = 0;
 		if (screen == S_APP && app_id == A_GPS) gps_draw_part(0);
 		if (screen == S_APP && app_id == A_CLOCK && !sw_run) clock_part(0);
-		if (gps.fix != last_fix) { last_fix = gps.fix; if (screen == S_HOME && !toast_ms) { home_gps(); status_bar(); } }
-		else if (screen == S_HOME && !toast_ms) home_gps();
+		if (gps.fix != last_fix) { last_fix = gps.fix; if (screen == S_HOME && !toast_ms) status_bar(); }
+		else if (screen == S_HOME && !toast_ms) home_zone();
 	}
 }

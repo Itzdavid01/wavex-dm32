@@ -21,7 +21,9 @@ static void cl_recent(uint32_t id, uint8_t kind, uint32_t secs)
 }
 static int cl_tuned, cl_old_mode, cl_old_cc, cl_old_ts;	// the radio moved to the call channel by the app (put back on leaving)
 static uint32_t cl_check_id, cl_check_ms;	// a radio check waiting for its answer
+static uint32_t cl_end_to; static int cl_end_ms, cl_quiet;	// 1.8 test6: the end of a call sent once more after 1.5 s; 3 min of nobody talking ends it
 static int in_call(void) { return cl_state == CL_OUT || cl_state == CL_IN || cl_state == CL_TALK; }
+int call_state(void) { return cl_state; }	// 1.8: tests (sim.c "callst")
 
 static void circle(int cx, int cy, int d, color_t c, color_t bg)	// a filled disc, row by row (no corner stubs)
 {
@@ -326,7 +328,7 @@ static void call_key(int k)
 		return;
 	}
 	if (cl_state == CL_OUT || cl_state == CL_TALK) {
-		if (k == K_BACK || k == K_OK) { if (rv.tx) radio_ptt(0); cl_hf = 0; cl_send('E'); cl_finish("Call ended", cl_state == CL_TALK ? 0 : 0); }	// (1.5: talking stops first)
+		if (k == K_BACK || k == K_OK) { if (rv.tx) radio_ptt(0); cl_hf = 0; cl_send('E'); cl_end_to = cl_peer; cl_end_ms = 1500; cl_finish("Call ended", cl_state == CL_TALK ? 0 : 0); }	// (1.5: talking stops first)
 		else if (k == K_P1) { cl_mute = !cl_mute; rf_mute(cl_mute); cl_bar(); }
 		else if (k == K_P2 && cl_state == CL_TALK) {	// hands-free talk
 			if (rv.tx) { radio_ptt(0); cl_hf = 0; }
@@ -413,7 +415,7 @@ static void call_tick(uint32_t ms)
 			uint32_t from = dmr_ev.from; char w[80], *q;
 			int on = settings[SET_DREPLY].v == 0;
 			switch (dmr_ev.kind) {
-			case 'L': case 'Q': dmr_sig.src = from; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = dmr_ev.kind; dmr_sig.seq++; break;
+			case 'L': case 'Q': dmr_sig.src = from; dmr_sig.dst = radio_dmr_id_now(); dmr_sig.kind = dmr_ev.kind; dmr_sig.seq++; break;
 			case 'K': q = put_caller(w, from, 0); put_s(q, " got the call alert"); toast(w); break;
 			case 'C': case 'P':			// answered by itself (DMR replies on), else what would answer it
 				if (!on) { q = put_caller(w, from, 0); put_s(q, dmr_ev.kind == 'C' ? ": private call\nDMR replies: On answers it" : ": radio check\nDMR replies: On answers it"); toast(w); }
@@ -423,13 +425,17 @@ static void call_tick(uint32_t ms)
 	}
 	if (dmr_sig.seq != cl_sig_seq) {
 		cl_sig_seq = dmr_sig.seq;
-		if (dmr_sig.dst == saved.dmr_id && saved.dmr_id) {
+		if (dmr_sig.dst && dmr_sig.dst == radio_dmr_id_now()) {
 			uint32_t from = dmr_sig.src;
 			switch (dmr_sig.kind) {
 			case 'R':
 				if (cl_state == CL_IN && from == cl_peer) cl_ring_at = 0;		// still ringing: keep ringing
+				else if (cl_state == CL_OUT && from == cl_peer) { cl_send('A'); cl_state = CL_TALK; cl_ms = 0; if (here) cl_call_draw(); }	// 1.8: both called each other: that is an answer
 				else if (in_call() && from != cl_peer) { uint32_t p = cl_peer; cl_peer = from; radio_call_signal(from, 'D'); cl_peer = p; }	// busy
-				else if (!in_call() && screen != S_PIN) {
+				else if (screen != S_PIN) {
+					// (1.8 test6: or still "in a call" with this same station: they hung up, that signal was lost, and now they call
+					// again. It was ignored: no call from them got through until a restart)
+					if (cl_state == CL_TALK) { if (rv.tx) radio_ptt(0); cl_hf = 0; cl_finish("Call ended", 1); }
 					if (screen == S_APP) { radio_decoders(0); if (app_id == A_SCOPE || app_id == A_HUNT) scope_stop(); if (app_id == A_TEXT) radio_text_listen(0); }
 					cl_peer = from; cl_state = CL_IN; cl_ms = 0; cl_ring_at = 0; cl_ring_ms = 1000000;
 					if (fm_on) fm_toggle();
@@ -467,6 +473,13 @@ static void call_tick(uint32_t ms)
 		}
 	}
 	if (cl_check_id && (cl_check_ms += ms) > 6000) { char w[80], *q = put_caller(w, cl_check_id, 0); put_s(q, ": no answer"); toast(w); cl_check_id = 0; }
+	// 1.8 test6: the end of the call once more, 1.5 s after the first is out: lost, the other radio stayed in the call
+	if (in_call() || !cl_end_to) {}
+	else if (!rv.tx && !rv.rx) { if (!radio_call_ready()) cl_end_to = 0; else if (cl_end_ms > (int)ms) cl_end_ms -= (int)ms; else { radio_call_signal(cl_end_to, 'E'); cl_end_to = 0; } }
+	if (in_call()) cl_end_to = 0;
+	radio_call_hold(in_call() || cl_end_to != 0);
+	if (cl_state != CL_TALK || rv.rx || rv.tx) cl_quiet = 0;
+	else if ((cl_quiet += (int)ms) > 180000) { cl_finish("Call ended", 1); return; }	// 1.8 test6: 3 minutes with nobody talking
 	if (!in_call() && cl_state != CL_END) return;
 	cl_ms += ms; cl_ring_ms += (int)ms;
 	if (cl_state == CL_END) { if (cl_ms > 1500) { cl_state = CL_DIAL; if (here) call_draw(); } return; }

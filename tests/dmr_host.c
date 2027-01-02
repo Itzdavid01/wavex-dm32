@@ -122,6 +122,7 @@ void crypt_tx_late(uint8_t *f27, int sf, int vi) { (void)f27; (void)sf; (void)vi
 void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot) { (void)dtype; (void)b; (void)crc_ok; (void)slot; }
 void voice_init(void) {}
 int voice_room(void) { return 1; }
+int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_out(const int16_t *pcm) { (void)pcm; stat_voice_out++; }
 void voice_idle_check(void) {}
 void voice_stop(void) {}
@@ -669,16 +670,129 @@ static void test_morse(int via, uint32_t t0)
 	sender = 0; dmr_set_repeater(0);
 }
 
+// the channel's gate (no Rx list reported as "the radio always opens"): with no list only the channel's own talk group,
+// its colour code and private calls to this radio play; a list plays its groups; the VFO (no own functions) plays all
+static uint32_t gate_tg = 91, gate_id = 3100001;
+static uint32_t gate_tg_fn(void) { return gate_tg; }
+static uint32_t gate_id_fn(void) { return gate_id; }
+// one call: the frames played, from a header with the colour code cc to a terminator
+static int gate_call(uint32_t dst, int group, int cc)
+{
+	int before = stat_voice_out;
+	sender_on();
+	lc_to_rxram(dst, 444444); RXRAM[0] = group ? 0 : 3;
+	run_ms(30); deframed(INFO_DATA(1, cc));
+	for (int n = 1; n <= 6; n++) { run_ms(60); deframed(INFO_VOICE(n, cc)); }
+	run_ms(40);
+	int played = stat_voice_out - before;
+	deframed(INFO_DATA(2, cc)); run_ms(40);
+	return played;
+}
+static void test_gate(char section, uint32_t t0)
+{
+	fresh(section, 0, t0);
+	CHECK(gate_call(9, 1, 1) == 18, "no gate set (the VFO): a group plays, %c", section);
+	CHECK(gate_call(555, 0, 1) == 18, "no gate set: a private call plays");
+	dmr_rx_own(gate_tg_fn, gate_id_fn);
+	CHECK(gate_call(91, 1, 1) == 18, "no list: the channel's own group plays, %c", section);
+	CHECK(gate_call(9, 1, 1) == 0, "no list: another group (9) stays muted, %c", section);
+	CHECK(gate_call(3100, 1, 1) == 0, "no list: another group (3100) stays muted");
+	CHECK(gate_call(3100001, 0, 1) == 18, "no list: a private call to this radio plays");
+	CHECK(gate_call(555, 0, 1) == 0, "no list: a private call to another radio stays muted");
+	if (section == 'A') CHECK(gate_call(91, 1, 2) == 0, "classic section hears every code: another colour code muted by the driver");
+	CHECK(gate_call(91, 1, 1) == 18, "and the own group on the own code plays again");
+	gate_tg = 0; CHECK(gate_call(9, 1, 1) == 18 && gate_call(91, 1, 1) == 0, "a channel with no talk group: 9, as PTT sends"); gate_tg = 91;
+	gate_tg = 3100; CHECK(gate_call(3100, 1, 1) == 18 && gate_call(91, 1, 1) == 0, "a temporary talk group is followed"); gate_tg = 91;
+	uint32_t list[2] = { 9, 3100 }; dmr_rx_groups(list, 2);
+	CHECK(gate_call(9, 1, 1) == 18 && gate_call(3100, 1, 1) == 18, "with a list: its groups play");
+	CHECK(gate_call(91, 1, 1) == 0 && gate_call(2, 1, 1) == 0, "with a list: others stay muted");
+	CHECK(gate_call(3100001, 0, 1) == 18, "with a list: a private call to this radio plays");
+	dmr_rx_groups(list, 0); dmr_rx_own(0, 0);
+	CHECK(gate_call(2, 1, 1) == 18, "gate off again: all play");
+	// Monitor (Settings > Monitor): level 1 every group plays (list or not), private calls to others and other colour codes
+	// stay muted; level 2 any colour code (the classic section already hears them, the newer one is restarted for it)
+	dmr_rx_own(gate_tg_fn, gate_id_fn); dmr_mon = 1;
+	CHECK(gate_call(9, 1, 1) == 18 && gate_call(3100, 1, 1) == 18, "Monitor 1: other groups play");
+	CHECK(gate_call(555, 0, 1) == 0, "Monitor 1: a private call to another radio stays muted");
+	if (section == 'A') CHECK(gate_call(9, 1, 2) == 0, "Monitor 1: another colour code stays muted");
+	dmr_mon = 2; dmr_start(441000000, 1, 1); dmr_rx_own(gate_tg_fn, gate_id_fn); sender_on();
+	CHECK(gate_call(9, 1, 2) == 18, "Monitor 2: another group on another colour code plays, %c", section);
+	CHECK(gate_call(555, 0, 2) == 0, "Monitor 2: a private call to another radio stays muted");
+	CHECK(section == 'A' || dmr_diag.any == 1, "Monitor 2: the modem takes every colour code (any %d)", dmr_diag.any);
+	dmr_mon = 0; dmr_start(441000000, 1, 1); dmr_rx_own(gate_tg_fn, gate_id_fn); sender_on();
+	CHECK(gate_call(9, 1, 1) == 0, "Monitor off: strict again");
+	CHECK(section == 'A' || dmr_diag.any == 0, "Monitor off: the newer section takes the channel's code only again");
+	dmr_rx_own(0, 0);
+	if (section == 'A') { dmr_cc_mode = 2; dmr_start(441000000, 1, 1); dmr_rx_own(gate_tg_fn, gate_id_fn); sender_on(); CHECK(gate_call(91, 1, 2) == 18, "Tools > DMR check 'every code': not checked"); }
+	// the other timeslot is the modem path's (want_ts), as before: a burst of slot 2 on a slot 1 channel is dropped
+	fresh(section, 0, t0); dmr_rx_own(gate_tg_fn, gate_id_fn);
+}
+
+// the talker alias we send, read back by our own receiver (it had no test): each text goes out as the embedded LCs
+// tas_build makes and comes in through got_lc as a received alias would
+static int alias_roundtrip(const char *text, char *got)
+{
+	fresh('A', 0, 5000);
+	static uint8_t lc[12];
+	memset(lc, 0, sizeof lc); lc[3] = 0; lc[4] = 0; lc[5] = 91; lc[6] = 0; lc[7] = 0x0F; lc[8] = 0x42;	// a group call to 91 from 3906
+	got_lc(lc, 1);
+	dmr_set_alias(text); tas_build();
+	for (int k = 0; k < tas_n; k++) { memset(lc, 0, sizeof lc); memcpy(lc, tas_lc[k], 9); got_lc(lc, 0); }
+	strcpy(got, dmr_call.alias);
+	return tas_n;
+}
+static void test_alias(void)
+{
+	static const char *texts[] = { "N0CALL", "W1AW", "EA7JRS-9", "DAVID KD2ABC", "A", "0123456789012345678901234", "ABCDEFGHIJKLMNOPQRSTUVWXYZ" };
+	for (unsigned i = 0; i < sizeof texts / sizeof texts[0]; i++) {
+		char got[40]; int n = alias_roundtrip(texts[i], got);
+		CHECK(!strcmp(got, texts[i]), "alias \"%s\" sent in %d LCs reads back as \"%s\"", texts[i], n, got);
+	}
+	// a header from another make, 7-bit format as TS 102 361-2 7.2.18 lays it out: "W1AW" = 4 characters, bits
+	// 1010111 0110001 1000001 1010111 then zeros: fmt 0, len 4: byte 2 = 00 00100 + bit 1 -> 0x09
+	{ char got[40]; uint8_t lc[12] = { 0x04, 0, 0x09, 0x5D, 0x8C, 0x1A, 0xE0, 0, 0, 0, 0, 0 };
+	  fresh('A', 0, 5000); got_lc(lc, 0); strcpy(got, dmr_call.alias);
+	  CHECK(!strcmp(got, "W1AW"), "another make's 7-bit header: \"%s\"", got); }
+}
+
+static void test_data_hold(uint32_t t0)
+{
+	fresh('A', 0, t0);
+	dmr_set_my_id(0x123456);
+	uint8_t pre[10] = {0xBD, 0, 0x80, 3, 0x12, 0x34, 0x57};
+	CHECK(!dmr_data_busy(), "initially no data hold");
+	csbk_rx(pre);
+	CHECK(!dmr_data_busy(), "unrelated private preamble does not hold");
+	pre[6] = 0x56; csbk_rx(pre);
+	CHECK(dmr_data_busy(), "addressed preamble holds");
+	run_ms(260);
+	CHECK(!dmr_data_busy(), "data hold times out");
+	pre[2] = 0xC0; csbk_rx(pre);
+	CHECK(dmr_data_busy(), "group preamble holds");
+	uint8_t h[10] = {2, 0x40, 0x12, 0x34, 0x56, 1, 2, 3, 2, 0};
+	data_header(h);
+	run_ms(100);
+	CHECK(dmr_data_busy() && data_left == 2, "addressed data header holds");
+	uint8_t block[12] = {0};
+	data_block(block, sizeof block);
+	run_ms(100);
+	CHECK(dmr_data_busy() && data_left == 1, "packet block refreshes hold");
+	run_ms(260);
+	CHECK(!dmr_data_busy() && !data_left && !data_len, "incomplete packet expires");
+	data_header(h); rx_restart();
+	CHECK(!dmr_data_busy() && !data_left && !data_len, "retune clears partial data");
+}
+
 int main(void)
 {
 	// the buffers the driver reaches by address: TX / RX RAM and the voice RAM (0x16000000), the mic's samples (0x18000000)
 	if (mmap((void *)0x16000000u, 0x2000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void *)0x16000000u ||
 	    mmap((void *)0x18000000u, 0x2000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void *)0x18000000u) { printf("no memory at the modem's addresses\n"); return 2; }
 	static const uint32_t starts[] = { 1000, 0xFFFFFFFFu - 300u * TICK_MS, 0xFFFFFFFFu - 2500u * TICK_MS, 0x7FFFFFFFu - 400u * TICK_MS };	// (the 51 s count wraps inside the test)
-	test_start();
+	test_start(); test_alias();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
-		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); }
-		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]); test_morse(0, starts[i]); test_morse(1, starts[i]);
+		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); test_gate("AB"[s], starts[i]); }
+		test_data_hold(starts[i]); test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]); test_morse(0, starts[i]); test_morse(1, starts[i]);
 	}
 	if (fails) { printf("dmr_host: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("dmr_host: %d checks passed (start-up words on both RF sections, a direct over, a key-up without slot ticks, receive and its restarts, a lost request, the repeater path left alone, the standard CSBKs answered, texts in three formats; with the clock wrapping)\n", checks);

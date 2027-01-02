@@ -41,7 +41,12 @@ void voice_init(void)
 	irq_on();
 	ready = 1;
 }
-int voice_room(void) { return N - (head - tail) >= 160; }
+int voice_room_frames(int frames)
+{
+	uint32_t used = head - tail;
+	return used <= N && frames > 0 && (uint32_t)frames <= (N - used) / 160u;
+}
+int voice_room(void) { return voice_room_frames(1); }
 static void on(int o)
 {
 	if (o == playing) return;
@@ -59,6 +64,7 @@ void voice_gain_db(int db) { static const int16_t g[] = { 128, 181, 256, 362, 51
 void voice_out(const int16_t *pcm)
 {
 	voice_init();
+	if (!voice_room()) return;	// never overwrite unplayed PCM, even for a caller without pacing
 	static int16_t tmp[160];
 	if (agc_on) {
 		int32_t pk = 0;

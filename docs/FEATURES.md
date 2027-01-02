@@ -31,7 +31,7 @@
 
 ## 1.6
 - [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
-- [x] DIGITAL home tile in P25's place: P25 trunking, Reflectors, WIRES-X, DMR check (out of TOOLS); M17, D-STAR and P25 receive share 11.6 KB (src/dvmem.h) (EA7JRS, #124)
+- [x] DIGITAL home tile in P25's place: P25 trunking, Reflectors, WIRES-X, DMR check (out of TOOLS); M17, D-STAR and P25 receive share 10.2 KB (src/dvmem.h) (EA7JRS, #124)
 - [x] DMR texts: banner with the sender (callsign from the ID database), screen wakes, message icon with the count until Text is opened (#136, bug 41)
 - [x] DMR private calls: the screen wakes; not answered in 20 s: "Missed private call", chime, Recent calls entry, phone icon with the count (#136, bug 42)
 - [x] Call app: typed ID + P2 = a standard DMR private call on the DMR channel or VFO in use; OK stays WaveX's ringing call on the Call freq (#136, bug 44)

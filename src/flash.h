@@ -21,6 +21,8 @@ uint32_t flash_id(void);
 #define FLASH_APMSG2   0xFBB000u
 #define FLASH_CONTACTS 0xFBC000u	// your DMR contacts made on the radio (contacts.h): one sector
 #define FLASH_WAYPT    0xFBD000u	// 1.7: your waypoints (waypts.h): one sector
+#define FLASH_INBOX    0xFBE000u	// 1.8: the received messages (inbox.h), kept over power-off (msgkeep.c): one sector
+#define FLASH_PAGES    0xFBF000u	// 1.8: the pager's pages (pocsag.h), kept over power-off: one sector
 #define FLASH_RPT      0xFC0000u	// repeaters from the website: "WXRP" header sector, then 32-byte records
 #define FLASH_RPT_END  0xFF0000u
 int flash_save(uint32_t addr, const void *buf, uint32_t len);

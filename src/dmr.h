@@ -27,10 +27,15 @@ uint32_t dmr_phase_now(void);		// PHASE_OUT as it reads now: the AF phase's larg
 extern int dmr_emergency;		// send emergency calls
 void dmr_start(uint32_t rx_hz, int cc, int ts);
 void dmr_rx_groups(const uint32_t *tg, int n);	// 1.1.3: only these talk groups play (n 0: every group)	// DMR receive on rx_hz; ts 1/2 (0 = either)
+void dmr_rx_own(uint32_t (*tg)(void), uint32_t (*id)(void));	// the channel's talk group and this radio's ID (asked per call); with no receive list only these play (0, 0: the VFO, all)
+extern uint8_t dmr_mon, dmr_mon_both;	// Monitor on a DMR channel (radio.c sets them): 1 every group, 2 any colour code too (the modem restarts for it); both: either timeslot
+int dmr_pass(int group, uint32_t dst, int cc);	// the gate itself (host-tested)
 void dmr_stop(void);			// back to FM (the caller retunes)
 int dmr_active(void);
+int dmr_data_busy(void);		// bounded receive hold for addressed data (upstream 1.8)
 int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src);	// PTT; 0 = refused / ended
 int dmr_transmitting(void);
+int dmr_data_busy(void);		// bounded receive hold for addressed data
 void dmr_poll(void);			// main loop: codec work, receiver upkeep
 void dmr_set_repeater(int on);		// a repeater channel: aligned transmit, wake-up when not heard
 int dmr_tx_failed(void);			// 1 the repeater didn't answer the wake-up, 2 it was lost during the over
@@ -54,7 +59,7 @@ extern dmr_cap_t dmr_cap;
 typedef struct { uint32_t src, dst; uint8_t group, mine, unread, st; uint16_t at; char text[64]; } dmr_msg_t;
 enum { DMR_ST_SENDING = 1, DMR_ST_SENT, DMR_ST_FAILED };
 extern dmr_msg_t dmr_msgs[DMR_NMSG];	// the last texts heard (and sent), oldest first
-extern uint16_t dmr_clock_min;		// the radio's clock, minutes of the day (set by ui.c): the time on each text
+extern uint16_t dmr_clock_min;		// the radio's clock, minutes of the day (published by the UI tick): the time on each text
 extern int dmr_nmsg;
 extern uint32_t dmr_msg_seq;
 typedef struct { uint32_t src, dst, seq; char kind; } dmr_sig_t;

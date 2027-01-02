@@ -8,12 +8,14 @@
 //   Setup: Up/Down a row  OK/P2 the next value  P1 the one before  Back saves; Symbol: a grid to pick from;
 //          Emergency: OK twice starts Mic-E Emergency beacons every minute, OK stops them
 
-static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart" };
+static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart", "EMERGENCY", "30 s", "1 min", "2 min", "3 min", "15 min", "20 min", "60 min" };	// 1.8 (EA7JRS, PR #220): more times; the order the key goes through them is beacon_next(); 30 s and 1 min (7, 8) are not in it, as upstream
+static uint8_t beacon_next(uint8_t m) { static const uint8_t ord[11] = { 0, 9, 10, 1, 2, 11, 12, 3, 13, 4, 5 }; for (int i = 0; i < 11; i++) if (ord[i] == m) return ord[(i + 1) % 11]; return 0; }
 static int call_edit, call_len, tap_key, tap_n;
 static uint32_t tap_ms;
 enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT, AV_SYM, AV_GROUP, AV_BEACON };	// AV_BEACON (1.5): My beacon
 static int aprs_v, aprs_back = AV_LIST;	// the view; where AV_EDIT goes back to
 static int aprs_map_team;		// the map with only the group's stations: the GM radar
+static uint8_t aprs_map_ret, aprs_map_tile;	// the land map: 1 a station card came from it (Back returns to it); 1 it was opened by the MAP tile (Back leaves the app)
 static int aprs_map, aprs_range;	// 1.1.3: the map (0); aprs_range: index into map_km (0: automatic)
 static int aprs_info_i;			// the station on the card
 static char aprs_to[10], aprs_comp[68];
@@ -159,6 +161,163 @@ static void aprs_map_draw(void)
 	gfx_text_c(&f_tiny, SAFE_W / 2, 292, aprs_range ? "P1 P2: station  Up Dn: range  0: list" : "P1 P2: station  Up Dn: range (auto)", C_DIM, C_BG);
 }
 
+static void aprs_draw(void); static void aprs_list_set(void);
+#ifndef WAVEX_NO_MAP		// the map can be left out of a build: -DWAVEX_NO_MAP (the MAP tile is then refused before the APRS app opens)
+// ---- the land map (the MAP tile; the APRS app opened on it): the coast of an area with the stations heard on it ----
+// The area is a box and rings of points (map.h); Puerto Rico is built in, so it opens there with no GPS fix and no station heard.
+// North up. Up Dn zoom 1x 2x 4x 8x: at 1x the whole area, zoomed the view is centred on the chosen station. Land is filled row by
+// row (even-odd over the rings, integer maths on the points once converted to the screen: map_px, 4 bytes a point).
+#define MAP_Y0 54			// the map's band on the screen
+#define MAP_Y1 256
+#define MAP_PTS 400			// points of one area that can be drawn (Puerto Rico: 279)
+#define MAP_LAND RGB(46, 82, 58)
+static const map_area_t *map_area = &map_area_pr;
+static uint8_t map_zoom;		// 0..3: 1x, 2x, 4x, 8x
+static int16_t map_px[MAP_PTS * 2];
+static int map_has_pos(int i) { return stations[i].lat_e5 != 0x7FFFFFFF; }
+static int map_inside(const station_t *st)
+{
+	const map_area_t *a = map_area;
+	return st->lat_e5 >= a->south && st->lat_e5 <= a->north && st->lon_e5 >= a->west && st->lon_e5 <= a->east;
+}
+// a position on the screen (the view centred on uc, vc in the area's own 0..65535 units; kx, ky as map_land_draw makes them)
+static void map_xy(const map_area_t *a, int32_t la, int32_t lo, int uc, int vc, int kx, int ky, int *x, int *y)
+{
+	int u = (int)((int64_t)(lo - a->west) * 65535 / (a->east - a->west)), v = (int)((int64_t)(la - a->south) * 65535 / (a->north - a->south));
+	*x = SAFE_W / 2 + ((((u - uc) >> 2) * kx) >> 14);
+	*y = (MAP_Y0 + MAP_Y1) / 2 - ((((v - vc) >> 2) * ky) >> 18);
+}
+static void aprs_open_map(void)		// opens on the whole area; the first station on it is the chosen one
+{
+	aprs_map = 2; aprs_map_tile = 1; aprs_map_ret = 0; map_zoom = 0;
+	if (nstations && lst_i >= nstations) lst_i = 0;
+	for (int n = 0; n < nstations; n++) { int j = (lst_i + n) % nstations; if (map_has_pos(j) && map_inside(&stations[j])) { lst_i = j; break; } }
+}
+static void map_land_draw(void)
+{
+	const map_area_t *a = map_area;
+	char t[80], *p;
+	app_title(a->name);
+	gfx_fill(0, 52, SAFE_W, 268, C_BG);
+	int z = map_zoom;
+	int32_t span = a->east - a->west, lat_span = a->north - a->south;
+	double cphi = m_cos((a->south + a->north) / 2e5 * M_PI_D / 180.0);
+	// the view's centre in the area's own units (0..65535): the middle at 1x, the chosen station zoomed
+	int uc = 32768, vc = 32768;
+	const station_t *sel = nstations && lst_i < nstations && map_has_pos(lst_i) && map_inside(&stations[lst_i]) ? &stations[lst_i] : 0;
+	if (z && sel) { uc = (int)((int64_t)(sel->lon_e5 - a->west) * 65535 / span); vc = (int)((int64_t)(sel->lat_e5 - a->south) * 65535 / lat_span); }
+	int cx = SAFE_W / 2, cy = (MAP_Y0 + MAP_Y1) / 2;
+	int kx = (SAFE_W << z), ky = (int)(kx * ((double)lat_span / ((double)span * cphi)) * 16 + 0.5);	// px per full width; y: the same per full height, times 16
+	int np = 0;				// the points on the screen
+	for (int r = 0; r < a->rings; r++) {
+		for (int i = 0; i < a->ring[r].n && np < MAP_PTS; i++, np++) {
+			int u = a->ring[r].xy[2 * i], v = a->ring[r].xy[2 * i + 1];
+			map_px[2 * np] = (int16_t)(cx + ((((u - uc) >> 2) * kx) >> 14));
+			map_px[2 * np + 1] = (int16_t)(cy - ((((v - vc) >> 2) * ky) >> 18));
+		}
+	}
+	for (int y = MAP_Y0; y < MAP_Y1; y++) {		// the land, row by row
+		int xs[48], nx = 0, base = 0;
+		for (int r = 0; r < a->rings; r++) {
+			int n = a->ring[r].n; if (base + n > np) break;
+			for (int i = 0; i < n; i++) {
+				int x0 = map_px[2 * (base + i)], y0 = map_px[2 * (base + i) + 1], j = i + 1 < n ? i + 1 : 0;
+				int x1 = map_px[2 * (base + j)], y1 = map_px[2 * (base + j) + 1];
+				if ((y0 <= y) == (y1 <= y)) continue;			// the edge doesn't cross this row
+				int x = x0 + (int)((int32_t)(y - y0) * (x1 - x0) / (y1 - y0));
+				if (nx < 48) { int k = nx++; while (k && xs[k - 1] > x) { xs[k] = xs[k - 1]; k--; } xs[k] = x; }
+			}
+			base += n;
+		}
+		for (int k = 0; k + 1 < nx; k += 2) {
+			int xa = xs[k] < 0 ? 0 : xs[k], xb = xs[k + 1] > SAFE_W ? SAFE_W : xs[k + 1];
+			if (xb > xa) gfx_fill(xa, y, xb - xa, 1, MAP_LAND);
+		}
+	}
+	if (gps.fix || saved.last_lat != 0x7FFFFFFF) {		// you, if the radio knows where it is
+		int32_t mla = gps.fix ? gps.lat_e5 : saved.last_lat, mlo = gps.fix ? gps.lon_e5 : saved.last_lon;
+		if (mla >= a->south && mla <= a->north && mlo >= a->west && mlo <= a->east) {
+			int x, y; map_xy(a, mla, mlo, uc, vc, kx, ky, &x, &y);
+			if (x > 3 && x < SAFE_W - 3 && y > MAP_Y0 && y < MAP_Y1) circle(x, y, 7, C_CYAN, MAP_LAND);
+		}
+	}
+	int inside = 0, outside = 0;				// the stations: a dot each (the chosen one bigger, orange, on top)
+	int16_t dx[NSTATIONS], dy[NSTATIONS]; uint8_t dv[NSTATIONS];	// where each dot is, and whether it is on the screen
+	for (int i = 0; i < nstations && i < NSTATIONS; i++) {
+		dv[i] = 0;
+		const station_t *st = &stations[i];
+		if (!map_has_pos(i)) continue;
+		if (!map_inside(st)) { outside++; continue; }
+		int x, y; map_xy(a, st->lat_e5, st->lon_e5, uc, vc, kx, ky, &x, &y);
+		inside++;
+		if (x < 3 || x > SAFE_W - 3 || y < MAP_Y0 || y > MAP_Y1) continue;
+		dx[i] = (int16_t)x; dy[i] = (int16_t)y; dv[i] = 1;
+	}
+	// the calls (drawn first, the dots on top of them): the chosen one always; the others only where there is room (not on a dot, not on another call), else the dot alone
+	{ int16_t lx0[NSTATIONS + 1], lx1[NSTATIONS + 1], ly0[NSTATIONS + 1]; int nl = 0;
+	  for (int pass = 0; pass < 2; pass++)
+	    for (int i = 0; i < nstations && i < NSTATIONS; i++) {
+		if (!dv[i] || (pass == 0) != (i == lst_i)) continue;
+		char cs[10]; strncpy(cs, stations[i].call, 7); cs[7] = 0;
+		int w = gfx_text_w(&f_tiny, cs), best = 0, bx = 0, bs = 0, side;
+		for (side = 0; side < (pass ? 2 : 4) && !best; side++) {		// right of the dot, then left (the chosen one: then above, below)
+			int x0 = side == 1 ? dx[i] - 8 - w : side >= 2 ? dx[i] - w / 2 : dx[i] + 8, y0 = side == 2 ? dy[i] - 20 : side == 3 ? dy[i] + 9 : dy[i] - 6;
+			int free = x0 >= 0 && x0 + w <= SAFE_W && y0 >= MAP_Y0 - 4 && y0 <= MAP_Y1 - 8;
+			for (int k = 0; free && k < nstations && k < NSTATIONS; k++)		// a dot (its circle is 9 px wide each way)
+				if (k != i && dv[k] && dx[k] + 9 > x0 - 1 && dx[k] - 9 < x0 + w + 1 && dy[k] + 9 > y0 - 1 && dy[k] - 9 < y0 + 13) free = 0;
+			for (int k = 0; free && k < nl; k++)
+				if (lx0[k] < x0 + w + 2 && lx1[k] > x0 - 2 && ly0[k] < y0 + 13 && ly0[k] + 13 > y0) free = 0;
+			if (free) { best = 1; bx = x0; bs = side; }
+		}
+		if (!best && pass) continue;				// no room: the dot shows, the name does not
+		int by = dy[i] - 6;
+		if (best) { by = bs == 2 ? dy[i] - 20 : bs == 3 ? dy[i] + 9 : dy[i] - 6; }
+		else { bx = dx[i] + 8 + w > SAFE_W ? dx[i] - 8 - w : dx[i] + 8; }	// the chosen one with no free place: beside its dot all the same
+		gfx_text(&f_tiny, bx, by, cs, i == lst_i ? C_TEXT : C_DIM, C_BG);
+		lx0[nl] = (int16_t)bx; lx1[nl] = (int16_t)(bx + w); ly0[nl++] = (int16_t)by;
+	    }
+	}
+	for (int i = 0; i < nstations && i < NSTATIONS; i++) if (dv[i] && i != lst_i) circle(dx[i], dy[i], 6, stations[i].flags & ST_EMERG ? C_RED : C_GREEN, MAP_LAND);
+	if (lst_i < nstations && lst_i < NSTATIONS && dv[lst_i]) circle(dx[lst_i], dy[lst_i], 8, stations[lst_i].flags & ST_EMERG ? C_RED : C_ORANGE, MAP_LAND);
+	{ static const uint16_t bars[] = { 1, 2, 5, 10, 20, 50, 100 };		// the scale (a bar and its length) and the zoom
+	  double kmpx = span / 1e5 * 111.32 * cphi / (SAFE_W << z);			// km per pixel
+	  int b = 0; for (int i = 0; i < 7; i++) if (bars[i] / kmpx <= 70) b = i;
+	  int len = (int)(bars[b] / kmpx), u = ui_units();
+	  uint32_t v = u == 2 ? (uint32_t)bars[b] * 621 / 1000 : u == 1 ? (uint32_t)bars[b] * 540 / 1000 : bars[b];
+	  line(6, MAP_Y1 - 4, 6 + len, MAP_Y1 - 4, 2, C_TEXT);
+	  p = put_u(t, v ? v : 1, 1, ' '); put_s(p, unit_dist[u]);
+	  gfx_text(&f_tiny, 6 + len + 5, MAP_Y1 - 11, t, C_DIM, C_BG);
+	  p = put_u(t, 1u << z, 1, ' '); put_s(p, "x");
+	  gfx_text(&f_tiny, SAFE_W - 6 - gfx_text_w(&f_tiny, t), MAP_Y1 - 11, t, C_DIM, C_BG); }
+	if (nstations && lst_i < nstations && map_has_pos(lst_i)) {	// what is chosen, and the keys
+		const station_t *st = &stations[lst_i];
+		p = put_s(t, st->call);
+		if (!map_inside(st)) put_s(p, "  (outside this map)");
+		else if (gps.fix) { p = put_s(p, "  "); aprs_put_dist(p, st); }
+		gfx_text_c(&f_small, SAFE_W / 2, 262, t, st->flags & ST_EMERG ? C_RED : C_TEXT, C_BG);
+	} else gfx_text_c(&f_small, SAFE_W / 2, 262, inside || outside ? "No station chosen" : "No positions heard yet", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 281, "P1 P2: station   Up Dn: zoom", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 296, "OK: details   0: list   Back: exit", C_DIM, C_BG);
+}
+static void map_land_key(int k)
+{
+	if (k == K_UP || k == K_DOWN) { int z = map_zoom + (k == K_UP ? 1 : -1); if (z < 0 || z > 3) return; map_zoom = (uint8_t)z; aprs_draw(); return; }
+	if ((k == K_P1 || k == K_P2) && nstations) {
+		for (int n = 1; n <= nstations; n++) {		// the next one with a position
+			int j = (lst_i + (k == K_P2 ? n : nstations * 2 - n)) % nstations;
+			if (map_has_pos(j)) { lst_i = j; break; }
+		}
+		aprs_draw(); return;
+	}
+	if (k == K_OK && nstations && lst_i < nstations) { aprs_info_i = lst_i; aprs_map = 0; aprs_map_ret = 1; aprs_v = AV_INFO; aprs_draw(); return; }
+	if (k == K_0) { aprs_map = 0; aprs_map_tile = 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); return; }
+}
+#else
+static void aprs_open_map(void) {}	// (left out of this build: open_app says so, aprs_map is never 2)
+static void map_land_draw(void) {}
+static void map_land_key(int k) { (void)k; }
+#endif
+
 // ---- a station's card ----
 static void aprs_info_line(int *y, const char *a, const char *b)
 {
@@ -208,8 +367,9 @@ static void aprs_info_draw(void)
 	int y = 60;
 	p = put_s(t, aprs_sym_name(st->sym_t, st->sym_c));
 	if (st->flags & ST_OBJ) p = put_s(p, st->flags & ST_KILLED ? "  (object, gone)" : "  (object)");
-	int sx = aprs_sym(14, y + (APRS_SYM_N > 20 ? -4 : 1), st->sym_t, st->sym_c, C_CARD) ? 14 + APRS_SYM_N + 6 : 14;
-	gfx_text(&f_small, sx, y, t, st->flags & ST_EMERG ? C_RED : C_CYAN, C_CARD); y += APRS_SYM_N > 20 ? 28 : 24;
+	// 1.8 (EA7JRS, PR #230): the station's symbol is in the list; here the card gives the type the full width, so long names are not cut
+	text_fit(&f_small, CARD_X + 10, y, t, st->flags & ST_EMERG ? C_RED : C_CYAN, C_CARD, CARD_W - 20);
+	y += 24;
 	if (st->lat_e5 != 0x7FFFFFFF) {
 		if (gps.fix) { int d = aprs_bearing(st); p = aprs_put_dist(t, st); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); put_s(p, aprs_compass(d)); }
 		else put_s(t, "(no GPS fix here)");
@@ -240,6 +400,14 @@ static void aprs_info_draw(void)
 			put_speed(p, (uint32_t)w * 10);
 			aprs_info_line(&y, "Wind", t);
 		}
+		if (st->wx_gust != 255) {		// 1.8 (EA7JRS, PR #222): gust
+			p = t; put_speed(p, (uint32_t)st->wx_gust * 10);
+			aprs_info_line(&y, "Gust", t);
+		}
+		if (st->wx_rain != 255) {		// rain in the last hour
+			p = t; p = put_u(p, (uint32_t)st->wx_rain / 10, 1, ' '); *p++ = '.'; p = put_u(p, (uint32_t)st->wx_rain % 10, 1, '0'); put_s(p, " mm/h");
+			aprs_info_line(&y, "Rain", t);
+		}
 	}
 	if (st->tl_n & 7) {		// telemetry: the analog channels, then the digital ones
 		p = t;
@@ -269,8 +437,8 @@ static void aprs_info_draw(void)
 		for (int l = 0; l < n && y < 262; l++) { gfx_text(&f_tiny, 14, y, ln[l], C_TEXT, C_CARD); y += 16; }
 	}
 	aprs_qsy_t qq; int qsy = aprs_qsy_of(st, &qq), grp = aprs_team_slot(st->call) >= 0;
-	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? (qsy ? "0: QSY  #: GO TO  Up Dn: next" : "#: GO TO   Up Dn: next   Back")
-		: qsy ? (grp ? "OK msg  0 QSY  # GO TO  * ungroup" : "OK msg  0 QSY  # GO TO  * group") : grp ? "OK: msg  #: GO TO  *: out of group" : "OK: msg  #: GO TO  *: to the group", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? (qsy ? "0 QSY  # GOTO  9 del  Up Dn" : "# GOTO  9 del  Up Dn  Back")
+		: qsy ? (grp ? "OK msg 0 QSY # GOTO * ungrp 9 del" : "OK msg 0 QSY # GOTO * grp 9 del") : grp ? "OK msg  # GOTO  * out  9 del" : "OK msg  # GOTO  * group  9 del", C_DIM, C_BG);
 }
 
 // ---- messages ----
@@ -388,7 +556,7 @@ static void asu_row(int i, char *a, char *b)
 	strcpy(a, asu_name[i]);
 	char *p;
 	switch (i) {
-	case ASU_BEACON: strcpy(b, saved.beacon < 6 ? v_beacon[saved.beacon] : "Off"); break;
+	case ASU_BEACON: strcpy(b, saved.beacon < 14 ? v_beacon[saved.beacon] : "Off"); break;
 	case ASU_SB: strcpy(b, aprs_sb_names[aprs_cfg.sb]); break;
 	case ASU_FMT: strcpy(b, aprs_fmt_names[aprs_cfg.fmt]); break;
 	case ASU_FEC: strcpy(b, aprs_fec_name(aprs_cfg.fec)); break;
@@ -466,7 +634,7 @@ static void asu_change(int dir)
 {
 	#define CYC(v, n) v = (uint8_t)(((int)(v) + dir + (n)) % (n))
 	switch (lst_i) {
-	case ASU_BEACON: CYC(saved.beacon, 6); settings_dirty(); return;
+	case ASU_BEACON: saved.beacon = beacon_next(saved.beacon); settings_dirty(); return;
 	case ASU_SB: CYC(aprs_cfg.sb, N_SB); break;
 	case ASU_FMT: CYC(aprs_cfg.fmt, FMT_N); break;
 	case ASU_FEC: CYC(aprs_cfg.fec, FEC_N); break;
@@ -555,7 +723,7 @@ static void aprs_group_key(int k)
 // of every 60; and your callsign in Morse at the start and every 10 minutes. Man down: no key for the time set starts
 // the emergency for "Emerg. lasts", with a warning 30 s before; any key cancels the warning.
 static int cwb_wait(uint32_t ms); static int cwb_key(const char *s); static void cwb_expand(char *out, int max, const char *in);	// (cwb.inc)
-static uint32_t eai_ms, eai_id_ms; static uint8_t eai_was, eai_mic, md_warned, md_fired;
+static uint32_t eai_ms, eai_id_ms; static uint8_t eai_was, eai_mic, eai_told, md_warned, md_fired;
 static void aprs_note_banner(const char *head, const char *text, color_t bg, int chimes)
 {
 	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
@@ -578,7 +746,14 @@ static void eai_tick(void)		// every 100 ms
 	if (on && !eai_was) { eai_ms = 0; eai_id_ms = 600000; }
 	if (!on && eai_was && eai_mic) { radio_ptt(0); eai_mic = 0; }
 	eai_was = (uint8_t)on;
-	if (!on || !aprs_cfg.eai_local) return;
+	if (!on || !aprs_cfg.eai_local) { eai_told = 0; return; }
+	// upstream 1.8 test10 (wavex-uv32 #203): beeps, Morse and the open microphone are for FM. On a DMR channel each beep was a
+	// call to its talk group, 24 a minute, for the whole network behind a hotspot or repeater. Said once; the position goes on
+	if (radio_digital()) {
+		if (eai_mic) { radio_ptt(0); eai_mic = 0; }
+		if (!eai_told) { eai_told = 1; toast("Emergency signal: FM only\nThe position still goes out"); }
+		return;
+	}
 	if (!radio_ham_tx()) { if (eai_mic) { radio_ptt(0); eai_mic = 0; } return; }	// on an amateur band only (as the CW beacon)
 	eai_ms += 100; if (eai_id_ms < 600000) eai_id_ms += 100;
 	if (rv.tx && !eai_mic) return;			// (a beacon going out, or you on the PTT)
@@ -630,7 +805,7 @@ static void aprs_beacon_draw(int full)
 	}
 	aprs_my_call(t); bk_line(0, "Callsign", t[0] ? t : "none: * sets it", t[0] ? C_TEXT : C_ORANGE);
 	int mode = aprs_emergency_on() ? 6 : saved.beacon;
-	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 6 ? v_beacon[mode] : "?", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
+	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 14 ? v_beacon[mode] : "?", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
 	if (rv.mode == 1) put_s(t, "DMR, to BrandMeister");
 	else { p = put_freq(t, radio_aprs_hz(), 3); put_s(p, " FM"); }
 	bk_line(2, "Goes out", t, rv.mode == 1 ? C_ORANGE : C_TEXT);
@@ -669,6 +844,7 @@ static void aprs_draw(void)
 		gfx_text_c(&f_small, SAFE_W / 2, 226, "OK: done", C_DIM, C_BG);
 		return;
 	}
+	if (aprs_map == 2) { map_land_draw(); return; }	// the land map (below)
 	if (aprs_map) { aprs_map_draw(); return; }	// 1.1.3
 	if (aprs_v == AV_INFO) { aprs_info_draw(); return; }
 	if (aprs_v == AV_MSGS) { aprs_msgs_draw(1); return; }
@@ -683,7 +859,7 @@ static void aprs_draw(void)
 	gfx_fill(0, 268, SAFE_W, 42, C_BG);
 	// 1.5: "2:" opens My beacon; the call, the beacon mode and the last one sent (or what holds it)
 	p = put_s(t, "2: "); aprs_my_call(p); if (!*p) strcpy(p, "No callsign");
-	p = t + strlen(t); p = put_s(p, "  "); p = put_s(p, saved.beacon && saved.beacon < 6 ? v_beacon[saved.beacon] : "no beacon");
+	p = t + strlen(t); p = put_s(p, "  "); p = put_s(p, saved.beacon && saved.beacon < 14 ? v_beacon[saved.beacon] : "no beacon");
 	{ uint32_t ts, os, ns; int dm; radio_beacon_last(&ts, &os, &dm); const char *h = aprs_beacon_hold(&ns);
 	  if (saved.beacon && h && (h[0] == 'W' || h[0] == 'P')) p = put_s(p, h[0] == 'W' ? "  no GPS fix" : "  poor fix");
 	  else if (os != 0xFFFFFFFFu) { p = put_s(p, "  sent "); if (os < 60) p = put_s(p, "now"); else { p = put_u(p, os < 7200 ? os / 60 : os / 3600, 1, ' '); p = put_s(p, os < 7200 ? "m ago" : "h ago"); } }
@@ -708,7 +884,9 @@ static void aprs_restore(void)
 	aprs_v = AV_LIST;
 	if (!aprs_moved) return;
 	aprs_moved = 0;
-	if (rf.hz == radio_aprs_hz()) { if (aprs_pv) radio_vfo(aprs_ph); else radio_select(aprs_pz, aprs_pi); }	// (tuned elsewhere meanwhile: left there)
+	// 1.8 (GitHub #241: "switches to VFO by itself"): rf.hz is wherever the receiver is this moment (side B, a scan step), so leaving
+	// APRS then left the radio on the APRS VFO. The radio's own frequency says it
+	if (rv.hz == radio_aprs_hz() && radio_is_vfo()) { if (aprs_pv) radio_vfo(aprs_ph); else radio_select(aprs_pz, aprs_pi); }	// (tuned elsewhere meanwhile: left there)
 	if (aprs_pm >= 0) { aprs_vfo_mode(aprs_pm); aprs_pm = -1; }
 }
 static void aprs_show_card(int i)	// a station's card, from elsewhere (the Weather app)
@@ -720,6 +898,8 @@ static void aprs_show_card(int i)	// a station's card, from elsewhere (the Weath
 static void aprs_open(void)
 {
 	call_edit = 0; aprs_v = AV_LIST;
+	if (aprs_map == 2) aprs_map = 0;
+	aprs_map_tile = aprs_map_ret = 0;
 	if (rf.hz != radio_aprs_hz()) {			// the APRS frequency (Settings > APRS frequency)
 		if (!aprs_moved) { aprs_moved = 1; aprs_pv = radio_is_vfo(); aprs_pz = radio_zone(); aprs_pi = radio_index(); aprs_ph = rv.hz; }
 		radio_vfo(radio_aprs_hz());
@@ -752,6 +932,8 @@ static int aprs_back_key(void)		// Back inside the app: 1 if it stayed in the ap
 	}
 	if (aprs_v == AV_SYM) { aprs_v = AV_SETUP; list_set(N_ASU, ASU_SYM, asu_row); lst_small = 1; aprs_draw(); return 1; }
 	if (aprs_v == AV_SETUP) { aprs_cfg_dirty(); aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); return 1; }
+	if (aprs_map == 2) { aprs_map = 0; if (aprs_map_tile) return 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); return 1; }	// the land map: Back leaves it (the MAP tile: the app)
+	if (aprs_v == AV_INFO && aprs_map_ret) { aprs_map_ret = 0; aprs_map = 2; aprs_v = AV_LIST; aprs_draw(); return 1; }	// a station's card opened from the land map: back to it
 	if (aprs_map && aprs_map_team) { aprs_map = 0; aprs_map_team = 0; aprs_v = AV_GROUP; aprs_draw(); return 1; }
 	if (aprs_v != AV_LIST || aprs_map) { aprs_v = AV_LIST; aprs_map = 0; aprs_list_set(); aprs_draw(); return 1; }
 	return 0;
@@ -777,6 +959,7 @@ static void aprs_key(int k)
 		}
 		return;
 	}
+	if (aprs_map == 2) { map_land_key(k); return; }
 	if (aprs_map) {
 		if (k == K_0 || k == K_BACK) { aprs_map = 0; if (aprs_map_team) { aprs_map_team = 0; aprs_v = AV_GROUP; } else aprs_list_set(); aprs_draw(); return; }
 		if (k == K_UP || k == K_DOWN) { int n = (int)(sizeof map_km / sizeof map_km[0]); aprs_range = (aprs_range + (k == K_UP ? 1 : n - 1)) % n; aprs_draw(); return; }
@@ -787,7 +970,7 @@ static void aprs_key(int k)
 	if (aprs_v == AV_GROUP) { aprs_group_key(k); return; }
 	if (aprs_v == AV_BEACON) {		// 1.5: My beacon
 		if (k == K_P2) { const char *w = radio_beacon(); aprs_beacon_draw(0); toast(w); }
-		else if (k == K_HASH) { saved.beacon = (uint8_t)((saved.beacon + 1) % 6); settings_dirty(); aprs_beacon_draw(0); }
+		else if (k == K_HASH) { saved.beacon = beacon_next(saved.beacon); settings_dirty(); aprs_beacon_draw(0); }
 		else if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
 		return;
 	}
@@ -797,6 +980,12 @@ static void aprs_key(int k)
 			const station_t *st = &stations[aprs_info_i];
 			if (st->lat_e5 == 0x7FFFFFFF) toast("Station has no position"); else nav_goto(1, st->call, st->lat_e5, st->lon_e5);
 			return;
+		}
+		if (k == K_9 && aprs_info_i < nstations) {		// 1.8 (EA7JRS, PR #221) 9: drop this station from the list
+			aprs_station_del(aprs_info_i);
+			if (!nstations) { aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
+			else { if (aprs_info_i >= nstations) aprs_info_i = nstations - 1; aprs_info_draw(); }
+			toast("Off the list"); return;
 		}
 		if (k == K_0 && aprs_info_i < nstations) {		// QSY: to the frequency it announces
 			aprs_qsy_t q;
@@ -880,7 +1069,7 @@ static void aprs_key(int k)
 	if (k == K_5) { aprs_v = AV_GROUP; aprs_group_draw(1); return; }		// the group (GM)
 	if (k == K_2) { aprs_v = AV_BEACON; aprs_beacon_draw(1); return; }	// 1.5: My beacon
 	if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
-	if (k == K_HASH) { saved.beacon = (uint8_t)((saved.beacon + 1) % 6); settings_dirty(); aprs_draw(); return; }
+	if (k == K_HASH) { saved.beacon = beacon_next(saved.beacon); settings_dirty(); aprs_draw(); return; }
 	if (k == K_P2) { const char *w = radio_beacon(); aprs_draw(); toast(w); return; }
 	if (k == K_OK && lst_n) { aprs_info_i = lst_i; aprs_v = AV_INFO; aprs_draw(); return; }
 	list_key(k);

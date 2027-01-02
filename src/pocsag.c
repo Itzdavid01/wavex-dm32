@@ -15,7 +15,7 @@ extern void inbox_add(int type, const char *from, const char *text) __attribute_
 #define SYNC 0x7CD215D8u
 #define IDLE 0x7A89C197u
 #define GEN  0x769u			// x^10+x^9+x^8+x^6+x^5+x^3+1
-#define PMAX 20				// message words kept: 52 characters of text
+#define PMAX 84				// message words kept: 240 characters of text (1.8, Discord: long pages were cut at 52)
 page_t pages[NPAGERMSG];
 int npages;
 uint32_t pocsag_syncs;

@@ -202,7 +202,7 @@ static void vw_frame(void)
 	if (vw_n < 2) vw_n++;
 }
 static miclimit_t mic_lim;		// 1.7 (GitHub #168): DN's mic chain, +12 dB with a peak limiter as P25 and VW have it
-#define MIC_GAIN_Q8 1019u
+#define MIC_GAIN_Q8 511u	/* +6 dB (1.8, Discord "12 dB distortion": 1.7 had +12 dB, too hot for many; 1.6 had none) */
 
 void ysftx_start(const ysftx_cfg_t *cfg)
 {
@@ -307,6 +307,18 @@ int ysftx_wx_unit(int cmd, uint32_t room, uint8_t serial, uint8_t out[20])
 	uint8_t u[60];
 	if (cmd < 1 || cmd > 3 || ysftx_wx_req(cmd, room, 0, serial, u) != 20) return 0;
 	memcpy(out, u, 20); return 1;
+}
+// Connect to a browsed room by its exact ID string, echoed back at byte 5 (so a non-numeric node code like "***P0" works,
+// not just a 5-digit room number): the CONN_REQ command "5D 23 5F", the 5-char ID, ETX and an 8-bit checksum through it.
+int ysftx_wx_connect_id(const char *id, uint8_t serial, uint8_t out[20])
+{
+	memset(out, ' ', 20);
+	out[0] = serial; out[1] = 0x5D; out[2] = 0x23; out[3] = 0x5F;		// connect (CONN_REQ); the ID at byte 5
+	for (int i = 0; i < 5 && id[i]; i++) out[5 + i] = (uint8_t)id[i];	// 5 bytes, space-padded if the stored ID is short
+	out[10] = 3;
+	uint8_t s = 0; for (int i = 0; i <= 10; i++) s += out[i];
+	out[11] = s;
+	return 1;
 }
 int ysftx_chunk(uint8_t out[36])
 {

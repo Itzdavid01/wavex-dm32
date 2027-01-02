@@ -17,6 +17,7 @@
 // what p25.c needs around it
 uint32_t board_ticks(void) { return 0; }
 void voice_out(const int16_t *p) { (void)p; } int voice_room(void) { return 0; } void voice_idle_check(void) {}
+int voice_room_frames(int frames) { (void)frames; return 1; }
 void imbe_decode(const int16_t *f, int16_t *p) { (void)f; (void)p; } void imbe_init(void) {}
 uint32_t rf_rx_max(void) { return 0xFFFFFFFFu; }
 
@@ -28,7 +29,7 @@ static int nout, ngood, nwrong, played, wplayed, at;
 static conceal_t cc;
 void p25_airtest_cw(const int16_t *v, int e0, int et)
 {
-	nout++; ncw_all++; if (p25_encrypted()) ncw_enc++;
+	nout++; ncw_all++; if (p25_encrypted() || p25_unsure()) ncw_enc++;
 	int hit = -1;
 	for (int k = at; k < nsent && k < at + 3000; k++) if (!memcmp(sent[k], v, 4 * sizeof v[0])) { hit = k; break; }
 	if (hit >= 0) { ngood++; at = hit + 1; } else nwrong++;
@@ -206,6 +207,14 @@ int main(int argc, char **argv)
 		CHECK(ncw_all > 150 && ncw_enc == ncw_all && p25.prot, "an encrypted call by its link control: %d of %d code words muted, from the first", ncw_enc, ncw_all);
 		lc_opts = 0x00; ncw_enc = ncw_all = 0; run(30, 0, 4, 7);
 		CHECK(ncw_all > 150 && ncw_enc == 0 && !p25.prot && p25.lc_ok > 5, "a clear call with its link control: none muted (%d of %d)", ncw_enc, ncw_all);
+		// 1.8 (#178): on a trunked system: a clear call that says so plays whole; one whose link control never says is
+		// held for three frames, then plays; off trunking it plays from the start, as before
+		p25_trunked(1); ncw_enc = ncw_all = 0; run(30, 0, 4, 8);
+		CHECK(ncw_all > 150 && ncw_enc == 0, "trunked, a clear call: none held (%d of %d)", ncw_enc, ncw_all);
+		lc_opts = -1; ncw_enc = ncw_all = 0; run(30, 0, 4, 9);
+		CHECK(ncw_all > 150 && ncw_enc > 0 && ncw_enc <= 27, "trunked, not said: held for three frames at most (%d of %d)", ncw_enc, ncw_all);
+		p25_trunked(0); ncw_enc = ncw_all = 0; run(30, 0, 4, 9);
+		CHECK(ncw_all > 150 && ncw_enc == 0, "not trunked: as before (%d of %d)", ncw_enc, ncw_all);
 		lc_opts = -1;
 		printf("%d failed\n", fails);
 		return fails != 0;

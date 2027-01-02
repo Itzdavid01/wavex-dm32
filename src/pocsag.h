@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 #define NPAGERMSG 12
-#define PAGER_TXT 201	// a text and its end: POCSAG gives 52 characters, P2000 (FLEX) up to 200; was 53
+#define PAGER_TXT 241	// a text and its end: POCSAG up to 240 characters (1.8; it kept 52), FLEX (P2000) up to 200
 typedef struct { uint32_t ric; uint8_t func, numeric, hour, minute, baud; char text[PAGER_TXT]; } page_t;
 extern page_t pages[NPAGERMSG];
 extern int npages;

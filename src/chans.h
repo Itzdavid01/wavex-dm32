@@ -47,9 +47,12 @@
 #define CH_RXG_AT 0xC20u
 
 void chans_load(void);
+void chans_cache_clear(void);		// forget the decoded channels (a channel sector was written over the cable)
+void chans_refresh(void);		// the zone table read again if it is not what the flash holds (a read that failed once)
 void chans_decode(const uint8_t *r, chan_t *c);	// a 40-byte record (as above) into a channel (the repeater list uses it too)				// read the zone list again (after the website wrote it)
 int chans_zones(void);
 const char *chans_zone_name(int z);
+void chans_cache_clear(void);		// 1.8: forget the decoded channels (a sector was written over the cable)
 int chans_zone_len(int z);
 const chan_t *chans_get(int z, int i);		// i-th channel of zone z (a cached copy)
 int chans_rec_of(int z, int i);		// its record number, -1 if none

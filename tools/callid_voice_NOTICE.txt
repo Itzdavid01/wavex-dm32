@@ -1,0 +1,20 @@
+The call sign ID's voice (src/callid_clips.h, made by tools/gen_callid.py)
+
+Voice: "af_sarah" (a woman's voice, American English) of Kokoro-82M v1.0, spoken on the PC; the 36 words (Alpha ... Niner) were
+cut, levelled and coded with Codec 2 3200 bit/s and are kept in the firmware as data (about 9.2 kB). Nothing of Kokoro, ONNX
+Runtime, kokoro-onnx or espeak-ng runs on the radio; they ran once, on the PC, to make the audio.
+
+Licences (checked from the projects' own pages when this was made; see the links to read them again):
+- Kokoro-82M model and its voice packs: Apache License 2.0 (https://huggingface.co/hexgrad/Kokoro-82M, hexgrad). Its card says it was
+  trained on permissive / non-copyrighted and synthetic audio. Apache-2.0 allows use and redistribution of what the model makes.
+- kokoro-onnx (the package that runs the model, and the ONNX files of the "model-files-v1.0" release): MIT
+  (https://github.com/thewh1teagle/kokoro-onnx).
+- espeak-ng (finds a word's sounds for the package): GPL-3.0-or-later. It only produced the phoneme text that went into the model; no espeak-ng
+  code or data is in the firmware.
+- The audio itself is generated speech, kept as data. The firmware is GPL-3.0-or-later; Apache-2.0 material is compatible with GPL-3.0.
+This file is a record, not legal advice: if the licence of the voice matters to a release, read the pages above.
+
+Why this voice and not the one before (Flite "kal16", a man's voice, 109 Hz): measured on the PC with the radio's own coders
+(Codec 2 3200 as stored, then the P25 full-rate coder of src/mbe as sent). Flite lost 22 % of its voiced frames in the two coders (they
+came out unvoiced: whispery, buzzy); the woman's voices lost 8-13 %. A closed-set word recogniser (PocketSphinx, 36 words) still
+told 33 of 36 words after the coders for both, so the problem is the sound, not the words. Details in notes/STATUS.md (guard).

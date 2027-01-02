@@ -3,6 +3,7 @@
 // Keys: 0-9 * # ok back up down p1 p2 sk1 sk2. Writes the 240 x 320 panel as RGB565, little endian.
 #include "../src/fmpre.h"
 #include "../src/pcread.h"
+#include "../src/flash.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -13,6 +14,7 @@
 #include "../src/fmath.h"
 #include "../src/analog.h"
 #include "../src/same.h"
+#include "../src/aprs.h"
 #include "../src/radio.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
@@ -23,6 +25,7 @@
 #include "../src/dmr.h"
 #include "../src/ysf.h"
 #include "../src/dpmr.h"
+#include "../src/aprs.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 
@@ -30,6 +33,7 @@ static color_t fb[LCD_H][LCD_W];
 static int wx, wy, ww, wh, cx, cy;
 
 void disp_init(void) { memset(fb, 0, sizeof fb); }
+void disp_wake(void) {}
 void disp_window(int x, int y, int w, int h) { wx = x; wy = y; ww = w; wh = h; cx = x; cy = y; }
 // Tests (SIM_FLICKER, issue #74): a pixel that a redraw sets to a colour it had neither before nor after (a clear
 // before the text) is one the real panel shows blinking
@@ -71,6 +75,7 @@ int main(int argc, char **argv)
 	disp_init();
 	settings_load();
 #ifndef WASM
+	if (getenv("SIM_SETLOAD")) { FILE *sf = fopen(getenv("SIM_SETLOAD"), "rb"); if (sf) { if (fread(&saved, sizeof saved, 1, sf) != 1 || fread(wxs, 1, WX_N, sf) != WX_N) fprintf(stderr, "SIM_SETLOAD: short file\n"); fclose(sf); } }	// tests: the settings of the run before (the driver's restart)
 	fl_on = getenv("SIM_FLICKER") ? atoi(getenv("SIM_FLICKER")) : 0;
 	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
 		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
@@ -78,8 +83,12 @@ int main(int argc, char **argv)
 			int i = atoi(t + 1); char *e = strchr(t, '='); if (!e) continue;
 			if (t[0] == 'v' && i >= 0 && i < 24) saved.v[i] = (uint8_t)atoi(e + 1);
 			if (t[0] == 'x' && i >= 0 && i < 255) saved.x[i] = (uint8_t)atoi(e + 1);
+			if (t[0] == 'w' && i >= 0 && i < WX_N) wxs[i] = (uint8_t)atoi(e + 1);	// w12=5: a byte of the extras block
 			if (t[0] == 'f') saved.vfo = (uint8_t)atoi(e + 1);		// f=1: the radio starts on the VFO (with the offset and tone poked)
 			if (t[0] == 'd') saved.dmr_id = (uint32_t)atol(e + 1);	// d=3136001: the DMR ID (PTT keys up on DMR)
+			if (i >= 0 && i < NMEM && (t[0] == 'T' || t[0] == 'R' || t[0] == 'U')) {	// call sign ID tests: after m<i>: T<i>= its transmit Hz, R<i>= receive tone, U<i>= transmit tone (0.1 Hz)
+				mem_t *m = &saved.mem[i]; if (t[0] == 'T') m->tx = (uint32_t)atol(e + 1); else if (t[0] == 'R') m->rx_tone = (uint16_t)atoi(e + 1); else m->tx_tone = (uint16_t)atoi(e + 1);
+			}
 			if (t[0] == 'm' && i >= 0 && i < NMEM) {	// a memory: m3=146520000
 				mem_t *m = &saved.mem[i]; memset(m, 0, sizeof *m); sprintf(m->name, "M%d", i); m->rx = m->tx = (uint32_t)atol(e + 1); m->wide = 1; m->used = 1;
 			}
@@ -114,6 +123,9 @@ int main(int argc, char **argv)
 	}
 	ui_init();
 	radio_init();
+#if !defined(WASM) && !defined(WAVEX_CLASSIC_HOME)
+	if (!getenv("SIM_HK")) { extern void ui_hk_mock(int); ui_hk_mock(0); }	// tests check the classic home screen; SIM_HK=1 (or hk:1) shows the tile one
+#endif
 	ui_redraw();
 	{ const char *radio_boot_note(void); void ui_toast(const char *); const char *n = radio_boot_note(); if (n) ui_toast(n); }
 #ifdef WAVEX_NORPT
@@ -129,7 +141,11 @@ int main(int argc, char **argv)
 	  } }
 #endif
 	if (argc > 1) {
-		char *buf = strdup(argv[1]);	// (a script of any length: 1023 characters were all that ran before)
+	int repl = !strcmp(argv[1], "--repl");	// the PC test driver: script lines on stdin, each answered by what it printed and a line "\x04"
+	for (;;) {
+		char *buf, line[8192];
+		if (repl) { if (!fgets(line, sizeof line, stdin)) break; line[strcspn(line, "\r\n")] = 0; buf = strdup(line); }
+		else buf = strdup(argv[1]);	// (a script of any length: 1023 characters were all that ran before)
 		for (char *t = strtok(buf, " "); t; t = strtok(0, " ")) {
 			if (!strcmp(t, "gps") || !strcmp(t, "gps2d")) {	// a fix in New York, ten satellites
 				// APRS+: four constellations, GSA with the satellites of the fix (gps2d: a poor 2D fix)
@@ -192,13 +208,27 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
-			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,TX NAC (hex; 0 the radio's)[,RX list]" in a zone of your own, selected
-				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0, rl = 0; sscanf(t + 6, "%15[^,],%u,%u,%x,%u", nm, &hz, &tg, &nac, &rl);
+			if (!strncmp(t, "p25ch:", 6)) {	// tests: a P25 channel "name,Hz,talk group,TX NAC (hex; 0 the radio's)[,RX list[,1: selective]]" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, nac = 0, rl = 0, sel = 0; sscanf(t + 6, "%15[^,],%u,%u,%x,%u,%u", nm, &hz, &tg, &nac, &rl, &sel);
 				int z = chans_zones() ? 0 : chans_new_zone("P25");
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 3; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1; c.rxg = (uint8_t)rl;
 				void chm_set_nac_tx(chan_t *, int);
 				if (nac) chm_set_nac_tx(&c, (int)nac);
+				if (sel) { void chm_set_selective(chan_t *, int); chm_set_selective(&c, 1); }
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "nxch:", 5)) {	// tests: an NXDN channel "name,Hz,talk group,RAN (0: none)" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0, ran = 0; sscanf(t + 5, "%15[^,],%u,%u,%u", nm, &hz, &tg, &ran);
+				int z = chans_zones() ? 0 : chans_new_zone("NXDN");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 2; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
+				void chm_set_ran_rx(chan_t *, int); if (ran) chm_set_ran_rx(&c, (int)ran);
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "nxcall:", 7)) {	// tests: an NXDN group call heard "RAN,talk group"
+				extern nxdn_state_t nxdn; unsigned r = 0, tg = 100; sscanf(t + 7, "%u,%u", &r, &tg);
+				nxdn.ran = (uint8_t)r; nxdn.group = 1; nxdn.dst = (uint16_t)tg; nxdn.src = 1234; nxdn.active = 1;
+				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
+				continue;
 			}
 			if (!strncmp(t, "modech:", 7)) {	// tests: a channel of your own in a mode (the record's number) "name,Hz,mode", selected
 				char nm[16] = ""; unsigned hz = 0, m = 0; sscanf(t + 7, "%15[^,],%u,%u", nm, &hz, &m);
@@ -213,12 +243,22 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.wide = 1; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
+#ifndef WAVEX_CLASSIC_HOME
+			if (!strncmp(t, "hk:", 3)) { extern void ui_hk_mock(int); ui_hk_mock(atoi(t + 3)); continue; }	// the HK6B-style home screen mock (hk:2 T103.5, hk:3 D023N on FM)
+#endif
+			if (!strncmp(t, "batt:", 5)) { int v = 0; sscanf(t + 5, "%d", &v); rv.battery = (uint8_t)v; rv.battery_mv = v ? 6000 + v * 30 : 0; ui_tick(1000); continue; }	// tests: the battery's percentage (0: no reading yet)
 			if (!strcmp(t, "mode")) { printf("%d/%d|", rv.mode, chans_zones() ? chans_get(0, 0)->digital : -1); continue; }	// tests: the mode in use, and the first channel's as saved
 			if (!strncmp(t, "dmrch:", 6)) {	// tests: a DMR channel "name,Hz,talk group[,RX list]" in a zone of your own, selected
 				char nm[16] = ""; unsigned hz = 0, tg = 0, rl = 0; sscanf(t + 6, "%15[^,],%u,%u,%u", nm, &hz, &tg, &rl);
 				int z = chans_zones() ? 0 : chans_new_zone("DMR");
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1; c.rxg = (uint8_t)rl;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "hear:", 5)) { printf("%d|", radio_rxg_hear(atoi(t + 5))); continue; }	// tests: receive list n is a Hear only list (1) or cycle only (0)
+			if (!strncmp(t, "rxget:", 6)) {	// tests: receive list n as "name=tg/tg/" (what the radio reads back)
+				int n = atoi(t + 6); char nm[9] = ""; uint32_t tg[12] = {0}; chans_rxg(n, nm, tg);
+				printf("%s=", nm); for (int i = 0; i < 12; i++) if (tg[i] && tg[i] != 0xFFFFFFFFu) printf("%u/", (unsigned)tg[i]);
+				printf("|"); continue;
 			}
 			if (!strncmp(t, "rxg:", 4)) {	// tests: receive list "n,name,tg/tg/..." written as the radio writes it
 				char nm[16] = "", l[128] = ""; int n = 0; sscanf(t + 4, "%d,%15[^,],%127s", &n, nm, l);
@@ -235,7 +275,11 @@ int main(int argc, char **argv)
 				if (contacts_find((uint32_t)atol(t + 5), &c) >= 0) printf("%s%s|", c.name, c.priv ? " p" : ""); else printf("-|"); continue;
 			}
 			if (!strncmp(t, "tgnof:", 6)) { int k = 0; unsigned n = 0; sscanf(t + 6, "%d,%u", &k, &n); const char *nm = chans_tg_name(k, n); printf("%s|", nm && *nm ? nm : "-"); continue; }	// tests: a talk group's name, "-" if none
+#ifndef WAVEX_CLASSIC_HOME
+			if (!strcmp(t, "hkmode")) { extern const char *ui_hk_mode_label(void); printf("%s|", ui_hk_mode_label()); continue; }
+#endif	// tests: the tile screen's mode chip
 			if (!strcmp(t, "nacnow")) { printf("%03X|", radio_p25_nac_now()); continue; }	// tests: the NAC P25 sends now
+			if (!strcmp(t, "mon")) { printf("%d|", radio_monitoring()); continue; }	// tests: Monitor on (1) or off
 			if (!strcmp(t, "gate")) { extern int (*voice_gate)(void); printf("%d|", voice_gate ? voice_gate() : 1); continue; }	// tests: the call heard plays (1) or is kept silent (0)
 			if (!strcmp(t, "p25tx")) { extern uint32_t sim_p25_tg; extern uint16_t sim_p25_nac; printf("%u %03X|", (unsigned)sim_p25_tg, sim_p25_nac); continue; }	// tests: the TG and NAC last given to the P25 transmitter
 			if (!strncmp(t, "dpmrch:", 7)) {	// 1.7 tests: a dPMR channel "name,Hz,Talk to,My ID,colour code (-1 the radio's)" in a zone of your own, selected
@@ -248,10 +292,23 @@ int main(int argc, char **argv)
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
+			if (!strncmp(t, "saveset:", 8)) { FILE *sf = fopen(t + 8, "wb"); if (sf) { fwrite(&saved, sizeof saved, 1, sf); fwrite(wxs, 1, WX_N, sf); fclose(sf); } continue; }	// the driver's restart: the settings kept in a file (loaded again by SIM_SETLOAD)
+			if (!strncmp(t, "txlock:", 7)) { int rf_tx_locked(void); void ui_txlock_set(int, int); if (t[7] != '?') ui_txlock_set(atoi(t + 7) != 0, 0); printf("%d|", rf_tx_locked()); continue; }	// the PC test link's transmit lock
+			if (!strcmp(t, "scrhex")) { void ui_screen_report(uint8_t *); uint8_t o[64]; ui_screen_report(o); for (int i = 0; i < 64; i++) printf("%02x", o[i]); printf("|"); continue; }	// the 64 bytes of the PC link's 'g' answer, in hex
+			if (!strcmp(t, "scr")) { void ui_screen_report(uint8_t *); uint8_t o[64]; ui_screen_report(o); printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d|%.31s|%.15s|", o[1], o[2] == 255 ? -1 : o[2], o[3] == 255 ? -1 : o[3], o[4], o[5], o[6], o[7], o[8] | o[9] << 8, o[10], o[11], o[12], o[13], (char *)o + 16, (char *)o + 48); continue; }	// the PC link's screen report: screen,app,group,row,top,rows,flags,setting,value,values,app_i,mode|title|name
+			if (!strncmp(t, "wxs:", 4)) { int i = 0, v = 0; sscanf(t + 4, "%d,%d", &i, &v); if (i >= 0 && i < WX_N) wxs[i] = (uint8_t)v; continue; }	// tests: a byte of the extras block (settings.h)
 			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// tests: a byte of saved.x
 			if (!strncmp(t, "dgtype:", 7)) { radio_dgid_typed(atoi(t + 7)); continue; }	// tests: a DG-ID typed in Reflectors
 			if (!strcmp(t, "dgid")) { int f, d = radio_dgid_sent(&f); printf("%d %d %d|", d, f, radio_dgid_cmd()); continue; }	// tests: the DG-ID sent, from where, a command's
 			if (!strncmp(t, "vfo:", 4)) { radio_vfo((uint32_t)atol(t + 4)); ui_redraw(); continue; }	// tests: the VFO on a frequency, Hz
+			if (!strncmp(t, "sideb:", 6)) {	// the other side: a VFO on this Hz (PTT B). sideb:145500000
+				uint32_t hz = (uint32_t)atol(t + 6);
+				saved.x[140] = 0xB1; saved.x[141] = 1; saved.x[149] = 0; saved.x[150] = 0;
+				memcpy(&saved.x[145], &hz, 4);
+				radio_set_b_side(1, 0, 0, hz, 0);
+				ui_redraw();
+				continue;
+			}
 			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
@@ -323,10 +380,48 @@ int main(int argc, char **argv)
 			}
 			if (!strncmp(t, "vfomode:", 8)) { radio_set_dmr(atoi(t + 8), 1, 1, 0); ui_redraw(); continue; }	// 1.5: tests: the VFO's mode (3 P25)
 			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
+#ifndef WAVEX_NO_CALLID	// the call sign ID commands
+			if (!strncmp(t, "cidcfg:", 7)) {	// call sign ID tests: cidcfg:<when 0-2>,<own>,<GMRS>,<temporary for this frequency> (- for none)
+				extern void ui_demo_cid(int, const char *, const char *, const char *);
+				char b[96], *f[4] = { "-", "-", "-", "-" }; strncpy(b, t + 7, sizeof b - 1); b[sizeof b - 1] = 0;
+				int n = 0; for (char *q = b; n < 4; ) { f[n++] = q; q = strchr(q, ','); if (!q) break; *q++ = 0; }	// (not strtok: the script is being split by it)
+				for (int i = 1; i < 4; i++) if (!strcmp(f[i], "-")) f[i] = "";
+				ui_demo_cid(atoi(f[0]), f[1], f[2], f[3]); continue;
+			}
+			if (!strcmp(t, "cid")) { extern int ui_cid(int); printf("%d %d %d|", ui_cid(0), ui_cid(1), ui_cid(2)); continue; }	// call sign ID: sounding (1) / ending (2), method (1 voice, 2 Morse), the Morse tone now
+			if (!strncmp(t, "chsel:", 6)) { int z = 0, i = 0; sscanf(t + 6, "%d,%d", &z, &i); radio_select(z, i); ui_redraw(); continue; }	// tests: channel i of zone z (0 WaveX's, 1 Memories)
+			if (!strcmp(t, "txhz")) { printf("%u|", (unsigned)radio_tx_hz()); continue; }	// tests: the frequency PTT transmits on (not the receive one)
+			if (!strncmp(t, "stallpcm:", 9)) { extern int sim_stall_pcm; sim_stall_pcm = atoi(t + 9); continue; }	// tests: the voice coder stops asking for samples
+			if (!strcmp(t, "cidok")) { extern int ui_cid(int); printf("%d|", ui_cid(5)); continue; }	// the last one was said whole
+			if (!strcmp(t, "cidms")) { extern int ui_cid(int); printf("%d|", ui_cid(3)); continue; }	// what it was planned to take (ms)
+			if (!strcmp(t, "cidleft")) { extern int ui_cid(int); printf("%d|", ui_cid(4)); continue; }	// ms until the clock is due, for the frequency in use
+			if (!strcmp(t, "cidwhy")) { extern const char *ui_cid_why(void); printf("%s|", ui_cid_why()); continue; }
+			if (!strcmp(t, "cidcall")) { extern const char *ui_cid_call(void); printf("%s|", ui_cid_call()); continue; }	// the call sign for a transmission on the frequency in use
+#endif
+			if (!strncmp(t, "batt:", 5)) { rv.battery = (uint8_t)atoi(t + 5); rv.battery_mv = rv.battery ? 7400 : 0; continue; }	// tests: the battery in percent
+			if (!strncmp(t, "rawkey:", 7)) { ui_key_raw(atoi(t + 7)); continue; }	// tests: the key as the scanner sees it (also with the screen dark), 0 let go
 			if (!strcmp(t, "mcw")) { int mcw_on(void); printf("%d|", mcw_on()); continue; }	// tests: the Morse tone in the microphone's place
 			if (!strcmp(t, "phystall")) { void phy_abort(void); phy_abort(); continue; }	// tests: the physical layer stops during an over, as its watchdog does
 			if (!strcmp(t, "phyhz")) { extern uint32_t sim_phy_hz; printf("%u|", (unsigned)sim_phy_hz); continue; }	// tests: the frequency the last digital transmission was started on
 			if (!strcmp(t, "msg")) { const char *ui_said(void); printf("%s|", ui_said()); continue; }	// tests: the last message shown
+			if (!strcmp(t, "pvstat")) { extern unsigned sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls, sim_vcmax; printf("%u %u %u %u %u|", sim_vframes, sim_vnz, sim_vstop, sim_keyed, sim_tonecalls); continue; }	// tests: speaker frames, frames with sound, speaker stops, times the transmitter was keyed, times the chip's tone was started
+			if (!strcmp(t, "pvhz")) { extern unsigned sim_vcmax; printf("%u|", sim_vcmax * 25u); continue; }	// tests: the pitch the speaker got (Hz, from the sign changes in its fullest frame)
+			if (!strncmp(t, "wxget:", 6)) { int i = atoi(t + 6); printf("%d|", i >= 0 && i < WX_N ? wxs[i] : -1); continue; }	// tests: a byte of the extras block
+			if (!strncmp(t, "xget:", 5)) { int i = atoi(t + 5); printf("%d|", i >= 0 && i < 255 ? saved.x[i] : -1); continue; }	// tests: a saved byte
+			// what transmits by itself (adapted from upstream 1.8 test10): "auto:b=4,e=1,l=1,m=1,c=1": APRS beacon, your emergency on, its
+			// signal on the channel, man down, the Morse app's beacon mode; "autotx": DMR key-ups / positions since the last; "fmtx": FM key-ups
+			if (!strncmp(t, "auto:", 5)) {
+				for (char *q = t + 5; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : 0) {
+					int v = atoi(q + 2);
+					if (q[0] == 'b') saved.beacon = (uint8_t)v; else if (q[0] == 'e') aprs_emergency(v); else if (q[0] == 'l') aprs_cfg.eai_local = (uint8_t)v;
+					else if (q[0] == 'm') aprs_cfg.mandown = (uint8_t)v; else if (q[0] == 'c') saved.x[41] = (uint8_t)((saved.x[41] & ~3) | v);
+				}
+				continue;
+			}
+			if (!strcmp(t, "rptst")) { printf("%d|", radio_rpt_state()); continue; }	// tests: DMR PTT through a repeater: 0 direct, 1 waking it, 2 it answered
+			if (!strcmp(t, "fmhz")) { extern uint32_t sim_fm_hz; printf("%u|", (unsigned)sim_fm_hz); continue; }	// tests: the frequency of the last FM key-up
+			if (!strcmp(t, "fmtx")) { extern int sim_fm_keys; printf("%d|", sim_fm_keys); sim_fm_keys = 0; continue; }
+			if (!strcmp(t, "autotx")) { extern int sim_dmr_keys, sim_dmr_pos; printf("%d/%d|", sim_dmr_keys, sim_dmr_pos); sim_dmr_keys = sim_dmr_pos = 0; continue; }
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
 				extern int sim_mic_adc; sim_mic_adc = atoi(t + 4); const char *c = strchr(t + 4, ':');
@@ -354,6 +449,13 @@ int main(int argc, char **argv)
 				printf("|"); continue;
 			}	// 1.6: tests: a DMR text from that ID (bug 41)
 			if (!strcmp(t, "dmrcap")) { static const uint8_t h[10] = { 0x43, 0x40, 0x30, 0xA3, 0xC6, 0x2F, 0x4D, 0x61, 0x05, 0x50 }; memcpy(dmr_cap.hdr, h, 10); for (int i = 0; i < 48; i++) dmr_cap.pkt[i] = (uint8_t)(0x45 + i * 7); dmr_cap.n = 60; dmr_cap.shown = 0; for (int j = 0; j < 3; j++) for (int i = 0; i < 10; i++) dmr_cap.csbk[j][i] = (uint8_t)(0xA4 + j * 16 + i); dmr_cap.ncsbk = 3; dmr_cap.seq++; continue; }	// 1.6: tests: Tools > DMR check's raw page, filled (GitHub #75)
+			if (!strcmp(t, "redraw")) { ui_redraw(); continue; }	// tests: the whole screen again (what drawing by parts must equal)
+			if (!strncmp(t, "dmrcall:", 8)) {	// tests: a DMR call starts or changes on the air (src,dst,group 1/0), as the modem's LC would set it
+				unsigned a = 0, b = 0, g = 1; sscanf(t + 8, "%u,%u,%u", &a, &b, &g);
+				dmr_call.src = a; dmr_call.dst = b; dmr_call.group = (uint8_t)(g != 0); dmr_call.filtered = 0; dmr_call.active = 1; dmr_call.seq++;
+				continue;
+			}
+			if (!strcmp(t, "callst")) { int call_state(void); printf("%d|", call_state()); continue; }	// 1.8: tests: the Call app's state
 			if (!strcmp(t, "callend")) { dmr_call.active = 0; continue; }	// 1.6: tests: the DMR call heard ends
 			if (!strcmp(t, "notes")) { int a, b; ui_notes(&a, &b); printf("txt=%d call=%d|", a, b); continue; }	// 1.6: tests: the top bar's TXT and CALL counts
 			if (!strcmp(t, "fmp")) { int n = fmp_count(saved.x + FMP_AT); printf("%d", n); for (int i = 0; i < n; i++) printf(":%d", fmp_get(saved.x + FMP_AT, i)); printf("|"); continue; }	// 1.5.1: the FM presets
@@ -420,9 +522,12 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "apps")) { const char *ui_app_shown(int), *s; for (int i = 0; (s = ui_app_shown(i)); i++) printf("%s ", s); printf("|"); continue; }	// tests: the app screen's names, in order
 			if (!strcmp(t, "app")) { int ui_app_open(void); int a = ui_app_open(); if (a == -1) printf("home|"); else printf("%d|", a); continue; }	// tests: the app open, by its number
+			if (!strncmp(t, "kact:", 5)) { extern void ui_key_action(int); ui_key_action(atoi(t + 5)); for (int ms = 0; ms < 300; ms += 10) ui_tick(10); continue; }	// tests: a key action by its number (18 Next contact, 19 Previous)
+			if (!strcmp(t, "cypos")) { extern const char *ui_cy_pos(void); printf("[%s]|", ui_cy_pos()); continue; }	// tests: the contact's place shown on the home screen
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
+			if (!strcmp(t, "ran")) { printf("%d|", radio_nxdn_ran_now()); continue; }	// tests: the NXDN RAN in use (Pick RAN)
 			if (!strcmp(t, "cc")) { printf("%u|", (unsigned)rv.cc); continue; }	// 1.7: tests: the colour code in use (Quick settings)
 			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
 				void sim_station(int, uint32_t, int); void sim_stations(int); static int nst_used;
@@ -450,7 +555,7 @@ int main(int argc, char **argv)
 				if (ysf_wx_list) { ysf_wx_list_t *L = ysf_wx_list; L->n = 0; L->total = (uint16_t)tot;
 					static const char *const nm[] = { "FCS00100", "FCS00290", "FCS00291", "FCS00330", "FCS00464", "FCS00500", "FCS00515" };
 					static const char *const ds[] = { "REPEATER", "ESPANA", "ANDALUCIA", "UK", "NETHERLANDS", "SCANDINAVIA", "PORTUGAL" };
-					for (int i = 0; i < n && i < 20; i++) { L->r[i].id = (uint32_t)(10 + i); snprintf(L->r[i].name, 17, "%s", nm[i % 7]); snprintf(L->r[i].desc, 15, "%s", ds[i % 7]); L->r[i].users = (uint8_t)(i * 3 % 7); }
+					for (int i = 0; i < n && i < 20; i++) { snprintf(L->r[i].id, sizeof L->r[i].id, "%d", 10 + i);	/* 1.8 (PR #207): ids are text */ snprintf(L->r[i].name, 17, "%s", nm[i % 7]); snprintf(L->r[i].desc, 15, "%s", ds[i % 7]); L->r[i].users = (uint8_t)(i * 3 % 7); }
 					L->n = (uint8_t)(n > 20 ? 20 : n); L->done = (uint8_t)(cut ? 2 : 1); L->seq++; }
 				continue; }
 			if (!strcmp(t, "rdsdemo")) {	// EA7JRS: pictures: a station's RDS as rds.c takes it (pop, TP, RT+ artist / title)
@@ -463,7 +568,20 @@ int main(int argc, char **argv)
 				}
 				ui_redraw(); continue; }
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
+			if (!strcmp(t, "SK1DN") || !strcmp(t, "SK2DN") || !strcmp(t, "sk1dn") || !strcmp(t, "sk2dn")) {
+				int hk = t[2] == '1' ? K_SK1 : K_SK2;
+				ui_key_raw(hk); ui_key(hk);
+				continue;
+			}
+			if (!strcmp(t, "SK1UP") || !strcmp(t, "SK2UP") || !strcmp(t, "sk1up") || !strcmp(t, "sk2up")) {
+				ui_key_raw(0); radio_tick(10); ui_tick(10);
+				continue;
+			}
 			int k = key_of(t);
+			if (!strncmp(t, "poke:", 5)) { int at = 0, v = 0; if (sscanf(t + 5, "%d,%d", &at, &v) == 2 && at >= 0 && at < 255) saved.x[at] = (uint8_t)v; continue; }	// tests: a saved byte, as the PC's save leaves it (poke:206,8 then reapply)
+			if (!strcmp(t, "reapply")) { ui_reapply(); continue; }	// tests: what the PC's 'C' does once it has saved
+			if (!strcmp(t, "0knob+") || !strcmp(t, "0knob-")) { ui_key_raw(K_0); ui_key(K_0); ui_knob(t[5] == '+' ? 1 : -1); ui_key_raw(0); continue; }	// tests: the knob turned with 0 held (the 0 is typed first, as on the radio)
+			if (!strcmp(t, "knob+") || !strcmp(t, "knob-")) { ui_knob(t[4] == '+' ? 1 : -1); continue; }	// tests: the channel knob, a click clockwise (+) or back (-)
 			if (!strcmp(t, "watchkeys")) { fl_keys = 1; continue; }
 			if (!strcmp(t, "flkreset")) { fl_px = 0; fl_ticks = 0; continue; }	// tests: what blinked while setting up is not counted
 			if (k) {
@@ -475,6 +593,10 @@ int main(int argc, char **argv)
 			// with no key down, so that "sk1 sk1 sk1" is three presses as on the radio and not one held key
 			if (k == K_SK1 || k == K_SK2 || k == K_P1 || k == K_P2) { radio_tick(10); ui_tick(10); }
 		}
+		free(buf);
+		if (!repl) break;
+		printf("\n\x04\n"); fflush(stdout);
+	}
 	}
 	FILE *f = fopen(argc > 2 ? argv[2] : "out.rgb565", "wb");
 	fwrite(fb, sizeof fb, 1, f);
@@ -519,6 +641,7 @@ int main(int argc, char **argv)
 			int i = atoi(t + 1);
 			if (t[0] == 'v' && i >= 0 && i < 24) printf("v%d=%d\n", i, saved.v[i]);
 			if (t[0] == 'x' && i >= 0 && i < 255) printf("x%d=%d\n", i, saved.x[i]);
+			if (t[0] == 'w' && i >= 0 && i < WX_N) printf("w%d=%d\n", i, wxs[i]);
 		}
 	}
 	if (fl_on) printf("flicker: %ld pixels in %ld redraws\n", fl_px, fl_ticks);

@@ -27,6 +27,10 @@ void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10);	// receive; 108-136 MHz
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs);	// dcs: octal code, bit 15 inverted
 void rf_poll(int sq);			// the signal, the squelch, the speaker (every 20 ms)
 void rf_mute(int m);
+void rf_dcs_probe(uint16_t code);	// 1.8: the Tone finder: the chip's DCS decoder on this code (0 off)
+void rf_sub_scan(int on);		// 1.8 test7: the chip's own tone / code scan (Tone finder)
+int rf_sub_scan_read(uint16_t *v);	// 1 CTCSS (0.1 Hz), 2 DCS (low 12 bits of the word), 0 nothing
+int rf_dcs_probe_read(void);		// 1 the code as named, -1 upside down, 0 not known
 void rf_peek_mute(int on);	// 1.7: a look at a digital channel on FM (scan, dual watch): the squelch works, the speaker stays off
 void rf_decode(int on);			// audio to the HR_C7000 for the APRS / pager decoders			// hold the speaker off (broadcast FM, scope)
 int rf_level(void);			// one signal reading in dBm
@@ -40,6 +44,8 @@ void rf_sub_peek(void);			// 1.2.1: a look at the tone / code flags between rf_p
 // full factory range. Digital modes are ham-only in mode 0 (they aren't allowed on GMRS).
 int tx_policy(void);
 int tx_policy_ok(uint32_t hz, int digital);
+void rf_tx_lock(int on);		// the PC test link: no transmitting at all while on (not saved)
+int rf_tx_locked(void);
 void rf_tx_off(void);
 const char *rf_tx_why(uint32_t hz, int digital);	// why a transmission there is refused, in words (two lines)
 int rf_transmitting(void);
@@ -79,6 +85,7 @@ int rf_atten_on(void);
 void rf_cb_fm(int on);			// 1.1.3: CB in FM instead of AM
 void rf_cb_am_uk(int on);		// EA7JRS: CB in AM up to 27.995 MHz (the UK's 27/81 channels too)
 int rf_is_air(uint32_t hz);		// 1.3.1: 108-136 MHz
+void rf_cb_auto(int on);		// 1.8: 1 = CB is AM by the CB band setting (VFO), 0 = the channel's own mode
 int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
 int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)
 void bcast_rds_counts(uint16_t *groups, uint16_t *clean);	// 1.5: RDS groups heard since the tune, and the usable ones

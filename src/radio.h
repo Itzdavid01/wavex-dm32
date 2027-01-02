@@ -64,6 +64,7 @@ int radio_zone_ch_other(void);		// on a channel, and another zone in channel mod
 int radio_zone_ch_jump(void);		// to that zone's first channel; 0 if there is none
 void radio_vfo(uint32_t hz);		// VFO mode on hz
 int radio_is_vfo(void);
+void radio_vfo_steps(int n);		// n VFO steps with one retune (the knob's queued clicks)
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
 void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
@@ -79,6 +80,7 @@ void radio_set_wide(int w);		// VFO bandwidth
 int radio_wide(void);
 int radio_rpt_ok_take(void);		// 1 once after "Repeater answered"
 int radio_rpt_fail_take(void);		// 1 once after "Repeater didn't answer"
+int radio_tone_signal(void);		// 1.8: the finder hears a signal
 void radio_tone_find(int on);		// the flat audio to tonefind.c (the Tone app); no voice while it is on
 void radio_set_tone(uint16_t tone);	// the VFO's transmit tone or code (CTCSS 0.1 Hz or DCS 0x8000 | code)
 void radio_set_rtone(uint16_t tone);	// 1.2.1: and the one it listens for
@@ -102,6 +104,7 @@ int radio_repeater_mode_get(void);
 int radio_has_split(void);		// receive and transmit differ (a repeater channel)
 // Transmit
 int radio_ptt(int down);
+int radio_ptt_other(int down);	// transmit on the other side (dual watch's side) while down; 0 refused / ended
 void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
 const char *radio_tx_why(void);
 void radio_set_power(int p);		// 0 low (1 W), 1 mid (5 W), 2 high (8-9 W)
@@ -118,6 +121,7 @@ int radio_save_vfo(void);		// the VFO to the first free memory; its number, or 0
 void radio_delete(int z, int i);
 void radio_rename(int i, const char *name);	// a memory channel's name	// a memory channel
 int radio_free_memory(void);
+void radio_mon_cfg(int wide, int both, int stay);	// Settings > Monitor: 0 calls for anyone / 1 also other codes; both DMR slots; stays on over a channel change
 void radio_monitor(int on);		// hold the squelch open
 int radio_monitoring(void);
 void radio_hold(int on);
@@ -136,7 +140,12 @@ void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decode
 void radio_dual(int on);
 int radio_dual_on(void);
 void radio_set_b_side(int vfo, int z, int i, uint32_t hz, int mode);	// the other side: a channel, or the VFO on hz in mode (Settings > Mode)
+void radio_talk_b(int on);		// Talkaround on B: TX B on the receive frequency, with dual watch on or off (a side B without a split is as it was)
+int radio_talk_b_get(void);
 int radio_on_b(void);			// dual watch has side B on the receiver now
+void radio_set_b_squelch(int sq);	// 1.8: the other side's default squelch
+uint32_t radio_dmr_id_now(void);	// 1.8: the channel's own DMR ID, else yours
+void radio_call_hold(int on);		// 1.8: a call rings or is on (Call app): dual watch waits
 void radio_b_back(void);		// a key pressed: side A on the receiver again
 void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in use (0: the channel's own)
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
@@ -146,6 +155,7 @@ int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
 void scope_start(uint32_t center, uint32_t step);
+void scope_settle(int ticks);		// 1.8: extra 10 ms ticks before each reading (Hunt: 1; set back to 0 when it ends)
 void scope_stop(void);
 int scope_pass(void);			// full sweeps done
 extern int16_t scope_dbm[SCOPE_N];
@@ -173,6 +183,11 @@ const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 
 // DMR on the VFO, and your ID
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg);
 void radio_quick_tscc(int ts, int cc);	// Quick settings (PR #153): the DMR channel's slot and colour code for now (not saved)
+void radio_quick_ran(int ran);		// Pick RAN: this NXDN channel's RAN for now (0 every RAN heard); -1 the channel's own
+int radio_quick_ran_get(void);		// the RAN picked for this channel (-1 none)
+int radio_quick_tscc_active(void);	// a time slot / colour code picked for this channel (the home screen marks it)
+int radio_rxg_hear(int l);		// 1.7 Test: receive list l (1..16) is a "Hear only" list (default) or only for cycling
+void radio_rxg_set_hear(int l, int on);
 void radio_quick_clear(void);		// back to what the channel says (talk group, slot, colour code)
 int radio_quick_active(void);
 uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks to now
@@ -221,6 +236,7 @@ int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint
 int radio_share_position(void);
 void radio_set_c4fm_gps(int on);	// EA7JRS: Share GPS: our position in C4FM transmissions too, as a Yaesu sends it, and (PR #113) in M17's LSF META, as OpenRTX does
 int radio_ysf_wx(int cmd, uint32_t room, const char *name);	// EA7JRS (PR #120): also 4 the node's rooms, 5 a search by name (room: the first)
+int radio_ysf_wx_id(const char *id);	// connect to a browsed room by its exact ID (numeric or a node code like "***P0")
 int radio_ysf_dtmf(const char *keys);	// EA7JRS (PR #120): DTMF keys to YSFGateway (A290: FCS00290; #: off)
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 int radio_rpt_state(void);		// 1.7: DMR through a repeater, transmitting: 1 waking it, 2 it answered; 0 direct / not
@@ -273,3 +289,4 @@ void radio_wx_alert_start(uint32_t hz);	// a SAME header for you: the alert, on 
 void radio_wx_quiet(uint32_t ms);	// a SAME header not for you: the 1050 Hz tone that follows it doesn't sound
 int radio_peek(uint32_t hz);		// a quick reading of another frequency and back (-200: not now, something is heard)
 void radio_wake(void);				// a key was pressed: no nap now
+int radio_dstar_dev(int step);		// 1.8 (#175): the D-STAR transmit deviation, Hz; step >= 0 goes to the next (kept)

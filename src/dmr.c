@@ -42,6 +42,7 @@ int dmr_emergency;		// the service options' emergency bit on what we send
 dmr_stats_t dmr_stats;
 static volatile int active, txing, tx_want_end;
 static int want_ts;
+uint8_t dmr_mon, dmr_mon_both;	// Monitor (radio.c): 0 off, 1 every group, 2 every group on any colour code; both slots: follow whichever one calls (the channel's slot is still what PTT uses)
 
 // the speaker: voice.c
 static int playing;
@@ -127,6 +128,26 @@ const dmr_pos_t *dmr_pos_of(uint32_t id) { for (int i = 0; i < DMR_NPOS; i++) if
 static uint32_t rxg_tg[12]; static int rxg_n;
 void dmr_rx_groups(const uint32_t *tg, int n) { if (n > 12) n = 12; for (int i = 0; i < n; i++) rxg_tg[i] = tg[i]; rxg_n = n; }
 static int rxg_ok(uint32_t dst) { if (!rxg_n) return 1; for (int i = 0; i < rxg_n; i++) if (rxg_tg[i] == dst) return 1; return 0; }
+// What the channel lets through. With no receive list a channel is NOT open to every group: only its own talk group (the
+// one PTT sends), its own time slot (want_ts, taken by the modem path) and colour code, and private calls to this
+// radio's ID. A list replaces "own talk group" (as it did): its groups play. dmr_rx_own's functions are asked at each
+// call, so a temporary talk group or ID is followed. None given: no channel (the VFO), as before: everything plays
+static uint32_t (*own_tg_fn)(void), (*own_id_fn)(void);
+void dmr_rx_own(uint32_t (*tg)(void), uint32_t (*id)(void)) { own_tg_fn = tg; own_id_fn = id; }
+static int cc_gate(void) { return cc_any && dmr_cc_mode != 2 && dmr_mon < 2; }	// the classic RF section hears every code: checked here (mode 2 is the diagnostic's every code)
+int dmr_pass(int group, uint32_t dst, int cc)
+{
+	if (cc_gate() && cc != cur_cc) return 0;
+	if (group) {
+		if (dmr_mon) return 1;			// Monitor: calls for anyone, whatever the list or the channel's group
+		if (rxg_n) return rxg_ok(dst);
+		if (!own_tg_fn) return 1;
+		uint32_t t = own_tg_fn();
+		return dst == (t ? t : 9);		// (no talk group set: 9, as PTT sends)
+	}
+	uint32_t me = own_id_fn ? own_id_fn() : 0;
+	return !own_tg_fn || !me || dst == me;		// a private call: only to this radio
+}
 static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 private; dst bytes 3-5, src 6-8
 {
 	int flco = lc[0] & 0x3F;
@@ -159,7 +180,7 @@ static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 priva
 	dmr_call.dst = id24(lc + 3);
 	dmr_call.src = src;
 	if (!dmr_call.active) last_voice_t = board_ticks();	// 1.1.3: the call's clock starts at its LC (dmr_poll)
-	dmr_call.filtered = (uint8_t)(dmr_call.group && !rxg_ok(dmr_call.dst));
+	dmr_call.filtered = (uint8_t)!dmr_pass(dmr_call.group, dmr_call.dst, dmr_call.cc);
 	dmr_call.active = 1;
 	dmr_call.seq++;
 	dmr_stats.lcs += how;
@@ -213,12 +234,26 @@ uint16_t dmr_clock_min;
 uint32_t dmr_msg_seq;
 static uint8_t pkt[288];
 dmr_cap_t dmr_cap;		// 1.6 (GitHub #75): see dmr.h
-static int data_left, data_len, data_sap, data_dpf, data_group, data_pad, data_ns, data_ack, data_dd, data_padbits, data_bsize;	// 1.7: A bit, DD format, bit padding, block size
+static volatile int data_left, data_len;
+static int data_sap, data_dpf, data_group, data_pad, data_ns, data_ack, data_dd, data_padbits, data_bsize;	// 1.7: A bit, DD format, bit padding, block size
 static uint32_t data_src, data_dst;
 // 1.5 (GitHub #75: texts and private calls with Baofeng's own firmware): replies this radio owes another one (radio.c
 // sends them, when Settings > DMR & digital > DMR replies is on and it may transmit there): the answer to a private
 // call request, a radio check or a call alert (a CSBK), or the acknowledgement of a confirmed data packet
 uint32_t dmr_my_id;
+// A data burst needs the receiver to stay on this channel until the packet and UI event are complete.
+static volatile uint8_t data_hold;
+static volatile uint32_t data_at;
+static void data_touch(void) { data_at = board_ticks(); data_hold = 1; }
+static void data_clear(void) { data_hold = 0; data_left = data_len = 0; }
+int dmr_data_busy(void)
+{
+	uint32_t p = irq_off();
+	if ((data_hold || data_left) && board_ticks() - data_at > 250u * TICK_MS) data_clear();
+	int busy = active && !txing && data_hold;
+	irq_restore(p);
+	return busy;
+}
 static uint8_t rp_b[10], rp_type; static uint32_t rp_at;		// the reply, its burst type (0x30 CSBK, 0x60 header), when asked
 static uint32_t tms_to, tms_at; static uint8_t tms_seq, tms_hi;	// a Motorola text's own acknowledgement owed (UDP 4007)
 static uint32_t dd_c, dd_src, dd_t;		// the last confirmed packet shown (a copy sent again is not shown twice)
@@ -258,6 +293,8 @@ static void data_header(const volatile uint8_t *h)
 	else data_left = 0;
 	if (data_left > 24) data_left = 0;
 	data_len = 0;
+	data_at = board_ticks();
+	data_hold = data_left && (data_group || (dmr_my_id && data_dst == dmr_my_id));
 }
 dmr_sig_t dmr_sig;
 char dmr_offer[64]; uint32_t dmr_offer_from, dmr_offer_seq;		// the Call app's signals: a private text "#WXC R" (ring), A (answer), D (decline), E (end)
@@ -418,6 +455,7 @@ static void data_done(void)
 static void data_block(const volatile uint8_t *b, int size)
 {
 	int off = data_dpf == 3 ? 2 : 0, len = size - off;	// confirmed blocks: serial number and CRC-9 first
+	data_at = board_ticks();
 	data_bsize = size;
 	for (int i = 0; i < len && data_len < (int)sizeof pkt; i++) pkt[data_len++] = b[off + i];
 	if (--data_left == 0) data_done();
@@ -436,6 +474,7 @@ static void csbk_rx(const volatile uint8_t *d)
 		dmr_cap.seq++;
 	}
 	uint32_t a = id24(d + 4), b = id24(d + 7);
+	if (op == 0x3D && !fid && (d[2] & 0x80) && ((d[2] & 0x40) || (dmr_my_id && a == dmr_my_id))) data_touch();
 	uint8_t r[10];
 	if (!dmr_my_id) return;
 	for (int i = 0; i < 10; i++) r[i] = d[i];
@@ -451,16 +490,16 @@ static void csbk_rx(const volatile uint8_t *d)
 		if ((fid && fid != 0x10) || a != dmr_my_id) return;	// 1.7 (GitHub #75): Motorola's FID too, answered with it
 		r[0] = 0x80 | 0x20; r[4] = d[7]; r[5] = d[8]; r[6] = d[9];
 		r[7] = (uint8_t)(dmr_my_id >> 16); r[8] = (uint8_t)(dmr_my_id >> 8); r[9] = (uint8_t)dmr_my_id;
-		owe(r, 0x30); ev('L', b);
+		owe(r, 0x30); data_touch(); ev('L', b);
 		return;
 	case 0x20:				// our call alert acknowledged
-		if (a == dmr_my_id) ev('K', b);
+		if (a == dmr_my_id) { data_touch(); ev('K', b); }
 		return;
 	case 0x24: {				// a radio check. Motorola's form (FID 0x10): 4-6 the checker, 7-9 the radio checked,
 		int moto = fid == 0x10, req = moto ? !(d[3] & 0x80) : (d[3] & 0x80) != 0;	// asked with 00 in octet 3;
 		uint32_t checked = moto ? b : a, checker = moto ? a : b;	// ETSI's (FID 0): 4-6 the radio checked, asked with 80
 		if (req && checked == dmr_my_id) { r[3] ^= 0x80; owe(r, 0x30); ev('P', checker); }	// the answer: the request, bit 7 turned
-		else if (!req && checker == dmr_my_id) ev('Q', checked);	// our check answered
+		else if (!req && checker == dmr_my_id) { data_touch(); ev('Q', checked); }	// our check answered
 		return;
 	}
 	}
@@ -502,7 +541,7 @@ static void deframe(void)
 	if (!burst && (dtype == 3 || dtype == 4 || dtype == 5)) t3_rx(dtype, RXRAM, crc_ok, slot);	// Tier III control
 	if (!following) { following = 1; C7(0x408) = 0x40; }
 	if (burst) {
-		if (want_ts && ts && ts != want_ts) return;	// the other timeslot
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;	// the other timeslot
 		if (voice_slot >= 0 && slot != voice_slot) return;	// direct mode: stay with the first caller's slot
 		voice_slot = slot;
 		dmr_call.ts = (uint8_t)ts;
@@ -516,25 +555,26 @@ static void deframe(void)
 		last_voice_t = board_ticks();
 		dmr_stats.bursts++;
 	} else if (dtype == 1 && crc_ok) {
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		got_lc(RXRAM, 1);
 		crypt_rx_new((RXRAM[2] & 0x40) != 0);	// a voice LC header: a new call (its PI header follows)
 		voice_slot = slot;
 	} else if (dtype == 0 && crc_ok) {		// a PI header: the call is encrypted (algorithm, key ID, MI)
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		crypt_rx_pi(RXRAM);
 	} else if (dtype == 6 && crc_ok) {		// a data header: a packet starts
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		data_header(RXRAM);
 	} else if ((dtype == 7 || dtype == 8 || dtype == 10) && data_left) {	// a block of it: rate 1/2, 3/4 (1.5), 1 (1.5)
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		data_block(RXRAM, dtype == 8 ? 18 : dtype == 10 ? 24 : 12);
 	} else if (dtype == 3 && crc_ok) {		// 1.5: a CSBK: a private call request, a radio check, a call alert
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		csbk_rx(RXRAM);
 	} else if (dtype == 2 && crc_ok) {
-		if (want_ts && ts && ts != want_ts) return;
+		if (want_ts && !dmr_mon_both && ts && ts != want_ts) return;
 		dmr_call.active = 0; voice_slot = -1;
+		dmr_call.filtered = (uint8_t)(own_tg_fn || rxg_n);	// a burst before the next call's LC isn't played
 		crypt_rx_new(0);			// 1.1.2: the call's privacy state ends with it
 		dmr_stats.terms++;
 	}
@@ -585,7 +625,10 @@ static int nb, bi, data_mode;
 static int want_ts_tx = 1, tx_failed;
 
 // Talker alias send (1.1): every other superframe's embedded LC is the next talker alias LC (header FLCO 4, then
-// blocks FLCO 5-7), 8-bit ISO characters; the rest carry the voice LC as before
+// blocks FLCO 5-7); the rest carry the voice LC as before. Format 0, seven-bit characters (TS 102 361-2 7.2.18): the
+// header's 49 data bits and 56 a block hold 31 of them, and every receiver reads them from the first data bit (8-bit
+// text starts at a byte on some makes and a bit earlier on others: the 1.1 to 1.7 sender used it and what it sent read
+// back as ?s even on this radio's own receiver, tests/dmr_host.c)
 static uint8_t tas_lc[4][9]; static int tas_n;
 static char tas_text[28];
 void dmr_set_alias(const char *t) { int n = 0; while (t && t[n] && n < 27) { tas_text[n] = t[n]; n++; } tas_text[n] = 0; }
@@ -594,10 +637,11 @@ static void tas_build(void)
 	int len = 0; while (tas_text[len]) len++;
 	tas_n = 0;
 	if (!len) return;
-	uint8_t bits[217]; int nb = len * 8;
-	for (int i = 0; i < 217; i++) bits[i] = i < nb ? (uint8_t)((tas_text[i / 8] >> (7 - i % 8)) & 1) : 0;
+	uint8_t bits[217]; int nb = len * 7;
+	for (int i = 0; i < 217; i++) bits[i] = 0;
+	for (int c = 0; c < len; c++) { int v = (uint8_t)tas_text[c]; if (v < 32 || v > 126) v = '?'; for (int b = 0; b < 7; b++) bits[7 * c + b] = (uint8_t)((v >> (6 - b)) & 1); }
 	for (int k = 0; k < 4; k++) for (int i = 0; i < 9; i++) tas_lc[k][i] = 0;
-	tas_lc[0][0] = 0x04; tas_lc[0][2] = (uint8_t)(1 << 6 | (len & 31) << 1 | bits[0]);	// format 1 (8-bit ISO), length
+	tas_lc[0][0] = 0x04; tas_lc[0][2] = (uint8_t)(0 << 6 | (len & 31) << 1 | bits[0]);	// format 0 (7-bit), length in characters
 	for (int i = 0; i < 48; i++) tas_lc[0][3 + i / 8] |= (uint8_t)(bits[1 + i] << (7 - i % 8));
 	tas_n = 1;
 	for (int k = 1; k < 4 && 49 + 56 * (k - 1) < nb; k++) {
@@ -769,7 +813,7 @@ static void ts_isr(void)
 // has had +12 dB with the peak limiter since 1.1.2 (miclimit.h, header only); now the AMBE+2 modes too
 #include "mbe/miclimit.h"
 static miclimit_t mic_lim;
-#define MIC_GAIN_Q8 1019u	/* +12 dB */
+#define MIC_GAIN_Q8 511u	/* +6 dB (1.8, Discord "12 dB distortion": 1.7 had +12 dB, too hot for many; 1.6 had none) */
 // ---- the mic, 80 samples every 10 ms ----
 #define MQ 1024
 static int16_t micq[MQ];
@@ -792,6 +836,7 @@ static void pcm_wr_isr(void)
 static void clear_requests(void) { C7(0x3B0) = 7; C7(0x3A0) = C7(0x398); }
 static void rx_restart(void)
 {
+	data_clear();
 	clear_requests();			// the restart discards what they would report
 	c7_dmr_cc(cur_cc, cc_any);		// (RadioFoundry writes the color code at every restart too)
 	C7(0x100) = 0x80; C7(0x100) = 0x6E;	// 1.3: through FM, as every DMR entry (resets the chip's state machine)
@@ -810,7 +855,9 @@ static void rx_restart(void)
 // over then got no slot ticks (nothing sent) until another station's bursts gave the chip a timing again
 static void rx_after_tx(void)
 {
+	data_clear();
 	if (repeater) { rx_restart(); return; }
+	data_clear();
 	C7(0x388) = 0x02;
 	C7(0x400) = 0xC0;
 	C7(0x408) = 0x40;
@@ -845,13 +892,13 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 	// every code, as before. Tools > DMR check can set either on both (dmr_cc_mode 1 the channel's, 2 every code)
 	cur_cc = cc & 15;
 	tc_agree = 0; rpt_t = board_ticks() - 1000u * TICK_MS;	// a new channel: no repeater heard yet
-	cc_any = dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B');
+	cc_any = dmr_cc_mode == 2 || dmr_mon >= 2 || (dmr_cc_mode != 1 && rf.section != 'B');
 	dmr_diag.any = (uint8_t)cc_any;
 	c7_dmr_enter(cal_tx_center(), cal_modcal(rx_hz), cur_cc, cc_any);
 	rx_restart();
 	sys_seen = dmr_diag.sys_ints; sys_waiting = 0;	// the lost-request check starts over
 	memset(&dmr_call, 0, sizeof dmr_call);
-	rxg_n = 0;				// 1.1.3: the caller sets the channel's list after this, if it has one
+	rxg_n = 0; own_tg_fn = own_id_fn = 0;	// 1.1.3: the caller sets the channel's list and own IDs after this, if it has them
 	vq_head = vq_tail = 0;
 	active = 1;
 	irq_restore(p);
@@ -1056,7 +1103,9 @@ int dmr_send_sig(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, char kin
 	static const char h[] = "#WXC ";
 	uint8_t b[12];
 	for (int i = 0; i < 6; i++) { b[2 * i] = 0; b[2 * i + 1] = (uint8_t)(i < 5 ? h[i] : kind); }
-	return send_udp(tx_hz, power, dst, 0, src, 5016, b, 12);
+	// 1.8 test6: a ring and the end of a call with the texts' long preamble (1 s), so a radio with dual watch or the
+	// battery saver on is there by the time the signal itself comes; the answers go to a radio that waits for them
+	return send_udp_pre(tx_hz, power, dst, 0, src, 5016, b, 12, kind == 'R' || kind == 'E' ? 16 : 4);
 }
 int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text)	// ETSI IP text
 {
@@ -1237,6 +1286,7 @@ static void b_watch(void)
 void dmr_poll(void)
 {
 	if (!active) return;
+	(void)dmr_data_busy();
 	sys_stuck_check();
 	if (dd_c && board_ticks() - dd_t > 10000u * TICK_MS) dd_c = 0;	// 1.5 (the tick count comes round in 51 s)
 	if (txing) {					// encode whole 20 ms frames as the mic delivers them
@@ -1257,7 +1307,7 @@ void dmr_poll(void)
 	}
 	while (vq_head != vq_tail) {			// decode voice bursts: three frames each
 		if (dmr_call.filtered) { WX_SYNC(); vq_tail++; continue; }	// 1.1.3: a group not in the receive list: dropped
-		if (!voice_room()) break;
+		if (!voice_room_frames(3)) break;
 		const uint8_t *b = vq[vq_tail % VQ];
 		int burst = vqb[vq_tail % VQ];
 		for (int f = 0; f < 3; f++) {

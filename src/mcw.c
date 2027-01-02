@@ -22,6 +22,7 @@ static const char *at, *el;	// the next character, the next dot or dash of this 
 static mcw_code_t code_of;
 static int level, dot, left, len, tone, gap, phase, ending;
 static volatile uint8_t on, done;
+static void (*src)(int16_t *x, int n);	// not 0: another source in the microphone's place (the call sign ID)
 
 // The vocoder works in frames of 20 ms. A tone that starts or ends inside one comes out with a wrong level, louder or
 // missing (at 25 wpm nothing could be read on the PC), so every dot is a whole number of frames and the edges fall
@@ -36,7 +37,7 @@ int mcw_dot_ms(int wpm)
 void mcw_start(const char *s, int wpm, mcw_code_t code, int lvl)
 {
 	int n = 0;
-	on = 0; level = lvl;
+	on = 0; src = 0; level = lvl;
 	while (s[n] && n < MCW_MAX) { text[n] = s[n]; n++; }
 	text[n] = 0;
 	at = text; el = ""; code_of = code; dot = mcw_dot_ms(wpm) * MS;
@@ -61,6 +62,7 @@ static void next(void)		// the next stretch of tone or silence
 }
 void mcw_fill(int16_t *x, int n)
 {
+	if (src) { src(x, n); return; }
 	for (int i = 0; i < n; i++) {
 		if (done) { x[i] = 0; continue; }
 		while (!left && !done) next();
@@ -79,4 +81,5 @@ void mcw_fill(int16_t *x, int n)
 void mcw_stop(void) { done = 1; }
 int mcw_done(void) { return done; }
 int mcw_on(void) { return on; }
-void mcw_off(void) { on = 0; }
+void mcw_off(void) { on = 0; src = 0; }
+void mcw_start_src(void (*fill)(int16_t *x, int n)) { on = 0; done = 0; src = fill; on = 1; }
